@@ -63,7 +63,18 @@ Crop simulators such as PCSE/WOFOST, AquaCrop and DSSAT are strong because they
 separate crop genotype/cultivar parameters, soil or substrate state, weather and
 agromanagement.
 
-Missing modules:
+Implemented base modules:
+
+- `greenflux.actuation`
+  - shared greenhouse actuator command object
+  - command validation and clipping against actuator limits
+  - conversion to `GreenhouseUnitInputs`
+- `greenflux.management`
+  - static management policy
+  - day/night management policy
+  - daily time-window helper
+
+Remaining gaps:
 
 - `greenflux.crop.registry`
   - crop type registry

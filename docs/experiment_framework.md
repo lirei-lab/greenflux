@@ -53,13 +53,17 @@ problem = GreenhouseProblem(
 result = problem.environment(weather=weather).run()
 ```
 
-Actions are greenhouse controls such as vent opening, screen closure, heating,
-lighting, CO2 injection and vapour source/sink terms. Observations are compact
-records with temperature, RH, vapour pressure, CO2 and harvested dry mass.
+Actions are greenhouse actuation commands such as vent opening, screen closure,
+heating, lighting, CO2 injection and vapour source/sink terms. Observations are
+compact records with temperature, RH, vapour pressure, CO2 and harvested dry
+mass.
 
 The action contract itself lives in `greenflux.actuation`, so controllers,
 management policies and problem environments use the same physical command
 language without mixing actuator definitions with decision logic.
+
+See `docs/actuation_management.md` for the detailed boundary between equipment,
+actuation, controls, management and problem evaluation.
 
 Management policies live in `greenflux.management` and produce those
 actuation commands:

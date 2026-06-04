@@ -40,9 +40,8 @@ simulation file.
   dataclass layer is dependency-free; the optional Pydantic layer is enabled
   by the `config` extra.
 - `greenflux.projects`: project-level definitions for site, geometry,
-  envelope, equipment, crop and named simulation cases. This is the management
-  layer for creating reusable greenhouse projects before building executable
-  model parameters.
+  envelope, equipment, crop and named simulation cases. This is the project
+  definition layer used before building executable model parameters.
 - `greenflux.problems`: problem-centric wrappers over projects. A greenhouse
   problem binds one project, one simulation case, an objective, actuation
   schedule, weather forcing and initial conditions into a deterministic
@@ -110,8 +109,10 @@ See `docs/calibration_data_and_hardcoding_audit.md` for measured data sources
 and the current coefficient-hardcoding audit.
 See `docs/simulation_validation.md` for the latest simulation-comparison
 results used to validate the public package.
-See `docs/project_management.md` for the project-definition and simulation-case
-management layer.
+See `docs/project_management.md` for project definitions and simulation-case
+workflows.
+See `docs/actuation_management.md` for the equipment, actuation, controls and
+management-policy boundaries.
 See `docs/experiment_framework.md` for the problem, experiment and benchmark
 workflow inspired by enflow/emflow's problem-centric modelling philosophy.
 See `docs/weather_management.md` for EPW/TMY weather loading and project-level

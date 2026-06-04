@@ -84,11 +84,14 @@ greenhouse datasets:
 - Unit and integration tests across equations, equipment, projects, weather,
   crop, calibration and simulation runners.
 
-The implementation is intentionally modular: functions, flows, controls,
-components, examples, projects and validation tools live in separate files.
+The implementation is intentionally modular: equations, flows, equipment,
+actuation, management, systems, projects, problems, experiments and validation
+tools live in separate files.
 
 See [docs/project_structure.md](docs/project_structure.md) for the current
 module boundaries and optional dependency policy.
+See [docs/actuation_management.md](docs/actuation_management.md) for the
+equipment, actuation, controls and management boundaries.
 See [docs/experiment_framework.md](docs/experiment_framework.md) for the
 Project -> Problem -> Experiment -> Benchmark workflow.
 See [docs/simulation_validation.md](docs/simulation_validation.md) for the
