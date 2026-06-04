@@ -38,6 +38,14 @@ simulation file.
   envelope, equipment, crop and named simulation cases. This is the management
   layer for creating reusable greenhouse projects before building executable
   model parameters.
+- `greenflux.problems`: problem-centric wrappers over projects. A greenhouse
+  problem binds one project, one simulation case, an objective, controls,
+  weather forcing and initial conditions into a deterministic environment.
+- `greenflux.experiments`: reproducible experiment packages that run one
+  problem and emit compact summaries with objective metrics, final observations
+  and provenance.
+- `greenflux.benchmarks`: benchmark collections for running comparable
+  experiments against metric thresholds.
 - `greenflux.calibration`: calibration dataset registry and hardcoded
   coefficient audit metadata. This keeps dataset recommendations and
   calibratable-coefficient status available to code, tests and future CLI
@@ -98,5 +106,7 @@ See `docs/simulation_validation.md` for the latest simulation-comparison
 results used to validate the public package.
 See `docs/project_management.md` for the project-definition and simulation-case
 management layer.
+See `docs/experiment_framework.md` for the problem, experiment and benchmark
+workflow inspired by enflow/emflow's problem-centric modelling philosophy.
 See `docs/weather_management.md` for EPW/TMY weather loading and project-level
 weather-file references.

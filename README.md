@@ -15,6 +15,7 @@ not require cloned vendor repositories.
   irrigation and envelope losses
 - tomato crop and biomass models with calibration utilities
 - project definitions for site, geometry, equipment, crop and simulation cases
+- problem, experiment and benchmark wrappers for reproducible greenhouse studies
 - calibrated GreenLight HPS/LED Bleiswijk tomato projects
 - EPW/TMY weather adapters through optional `pvlib`
 - optional SciPy, pandas/xarray, plotting and performance extras
@@ -86,5 +87,7 @@ components, examples, projects and validation tools live in separate files.
 
 See [docs/project_structure.md](docs/project_structure.md) for the current
 module boundaries and optional dependency policy.
+See [docs/experiment_framework.md](docs/experiment_framework.md) for the
+Project -> Problem -> Experiment -> Benchmark workflow.
 See [docs/simulation_validation.md](docs/simulation_validation.md) for the
 latest simulation-comparison results.
