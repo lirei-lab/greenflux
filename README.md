@@ -92,6 +92,8 @@ See [docs/project_structure.md](docs/project_structure.md) for the current
 module boundaries and optional dependency policy.
 See [docs/actuation_management.md](docs/actuation_management.md) for the
 equipment, actuation, controls and management boundaries.
+See [docs/flow_coupling_validation.md](docs/flow_coupling_validation.md) for the
+crop, vapour, CO2 and ventilation exchange checks.
 See [docs/experiment_framework.md](docs/experiment_framework.md) for the
 Project -> Problem -> Experiment -> Benchmark workflow.
 See [docs/simulation_validation.md](docs/simulation_validation.md) for the

@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from greenflux.crop import StagedTomatoCropModel
 from greenflux.equipment import EnvelopeAssembly, EnvelopeBoundary, RoofVent
@@ -18,6 +19,15 @@ class GreenhouseUnitTest(unittest.TestCase):
             vapour_pressure_pa=1800.0,
             co2_mg_m3=1200.0,
             crop=crop,
+        )
+
+    def isolated_unit(self):
+        return GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.0, leakage_coefficient=0.0),
+            )
         )
 
     def test_heating_increases_air_temperature(self):
@@ -248,6 +258,188 @@ class GreenhouseUnitTest(unittest.TestCase):
         self.assertGreaterEqual(result.state.crop.buffer_mg_m2, 0.0)
         self.assertGreaterEqual(result.state.vapour_pressure_pa, 0.0)
         self.assertGreaterEqual(result.state.co2_mg_m3, 0.0)
+
+    def test_crop_co2_uptake_reduces_air_co2_when_isolated(self):
+        unit = self.isolated_unit()
+        state = self.initial_state()
+
+        result = unit.step(
+            state,
+            GreenhouseUnitInputs(
+                outside_temperature_k=293.15,
+                outside_relative_humidity_percent=70.0,
+                global_radiation_w_m2=600.0,
+                lighting_power_w_m2=75.0,
+            ),
+            dt_s=300.0,
+        )
+
+        self.assertAlmostEqual(result.fluxes.ventilation_exchange_m3_m2_s, 0.0)
+        self.assertGreater(result.fluxes.crop_co2_exchange_mg_m2_s, 0.0)
+        self.assertLess(result.state.co2_mg_m3, state.co2_mg_m3)
+
+    def test_co2_injection_increases_air_co2_and_is_reported(self):
+        unit = self.isolated_unit()
+        state = self.initial_state()
+        injection = 100.0
+
+        result = unit.step(
+            state,
+            GreenhouseUnitInputs(
+                outside_temperature_k=293.15,
+                outside_relative_humidity_percent=70.0,
+                co2_injection_mg_m2_s=injection,
+            ),
+            dt_s=60.0,
+        )
+
+        self.assertEqual(result.fluxes.co2_injection_mg_m2_s, injection)
+        self.assertGreater(result.state.co2_mg_m3, state.co2_mg_m3)
+
+    def test_lighting_increases_crop_co2_uptake_and_transpiration(self):
+        unit = self.isolated_unit()
+        state = self.initial_state()
+        inputs = dict(
+            outside_temperature_k=293.15,
+            outside_relative_humidity_percent=70.0,
+            global_radiation_w_m2=0.0,
+        )
+
+        dark = unit.step(state, GreenhouseUnitInputs(**inputs, lighting_power_w_m2=0.0), dt_s=60.0)
+        lit = unit.step(state, GreenhouseUnitInputs(**inputs, lighting_power_w_m2=100.0), dt_s=60.0)
+
+        self.assertGreater(lit.fluxes.crop_co2_exchange_mg_m2_s, dark.fluxes.crop_co2_exchange_mg_m2_s)
+        self.assertGreater(lit.fluxes.crop_transpiration_kg_m2_s, dark.fluxes.crop_transpiration_kg_m2_s)
+        self.assertGreater(lit.state.crop.buffer_mg_m2, dark.state.crop.buffer_mg_m2)
+
+    def test_screen_closure_reduces_canopy_solar_ventilation_and_transpiration(self):
+        unit = GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.2, leakage_coefficient=0.0),
+            )
+        )
+        state = self.initial_state()
+        inputs = dict(
+            outside_temperature_k=283.15,
+            outside_relative_humidity_percent=70.0,
+            global_radiation_w_m2=600.0,
+            wind_speed_m_s=2.0,
+            roof_opening=0.5,
+        )
+
+        open_screen = unit.step(state, GreenhouseUnitInputs(**inputs, screen_closure=0.0), dt_s=60.0)
+        closed_screen = unit.step(state, GreenhouseUnitInputs(**inputs, screen_closure=0.95), dt_s=60.0)
+
+        self.assertLess(closed_screen.fluxes.solar_canopy_w_m2, open_screen.fluxes.solar_canopy_w_m2)
+        self.assertLess(
+            closed_screen.fluxes.ventilation_exchange_m3_m2_s,
+            open_screen.fluxes.ventilation_exchange_m3_m2_s,
+        )
+        self.assertLess(
+            closed_screen.fluxes.crop_transpiration_kg_m2_s,
+            open_screen.fluxes.crop_transpiration_kg_m2_s,
+        )
+
+    def test_vapour_ventilation_removes_vapour_when_inside_is_more_humid(self):
+        unit = GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.2, leakage_coefficient=0.0),
+            )
+        )
+        state = replace(
+            self.initial_state(),
+            vapour_pressure_pa=2500.0,
+            crop=replace(self.initial_state().crop, leaf_mg_m2=0.0),
+        )
+
+        result = unit.step(
+            state,
+            GreenhouseUnitInputs(
+                outside_temperature_k=293.15,
+                outside_relative_humidity_percent=30.0,
+                wind_speed_m_s=2.0,
+                roof_opening=0.5,
+            ),
+            dt_s=60.0,
+        )
+
+        self.assertGreater(result.fluxes.vapour_ventilation_kg_s, 0.0)
+        self.assertAlmostEqual(result.fluxes.crop_transpiration_kg_m2_s, 0.0)
+        self.assertLess(result.state.vapour_pressure_pa, state.vapour_pressure_pa)
+
+    def test_vapour_pressure_state_matches_reported_flow_balance(self):
+        unit = GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.2, leakage_coefficient=0.0),
+            )
+        )
+        state = self.initial_state()
+        inputs = GreenhouseUnitInputs(
+            outside_temperature_k=288.15,
+            outside_relative_humidity_percent=55.0,
+            global_radiation_w_m2=500.0,
+            wind_speed_m_s=1.5,
+            roof_opening=0.35,
+            vapour_source_kg_m2_s=2.0e-6,
+            vapour_sink_kg_m2_s=1.0e-6,
+        )
+
+        result = unit.step(state, inputs, dt_s=60.0)
+
+        vapour_net_kg_s = unit.parameters.floor_area_m2 * (
+            result.fluxes.vapour_source_kg_m2_s
+            + result.fluxes.crop_transpiration_kg_m2_s
+            - result.fluxes.vapour_sink_kg_m2_s
+        ) - result.fluxes.vapour_ventilation_kg_s
+        expected_vapour_pressure = max(
+            0.0,
+            state.vapour_pressure_pa
+            + 60.0
+            * vapour_net_kg_s
+            * unit.parameters.vapour_capacity_pa_s_kg
+            / unit.parameters.floor_area_m2,
+        )
+
+        self.assertAlmostEqual(result.state.vapour_pressure_pa, expected_vapour_pressure)
+
+    def test_co2_state_matches_reported_flow_balance(self):
+        unit = GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.2, leakage_coefficient=0.0),
+            )
+        )
+        state = self.initial_state()
+        inputs = GreenhouseUnitInputs(
+            outside_temperature_k=288.15,
+            outside_relative_humidity_percent=55.0,
+            outside_co2_mg_m3=760.0,
+            global_radiation_w_m2=500.0,
+            wind_speed_m_s=1.5,
+            roof_opening=0.35,
+            co2_injection_mg_m2_s=12.0,
+        )
+
+        result = unit.step(state, inputs, dt_s=60.0)
+
+        co2_net_mg_m2_s = (
+            result.fluxes.co2_injection_mg_m2_s
+            - result.fluxes.co2_ventilation_mg_m2_s
+            - result.fluxes.crop_co2_exchange_mg_m2_s
+        )
+        expected_co2 = max(
+            0.0,
+            state.co2_mg_m3 + 60.0 * co2_net_mg_m2_s / unit.parameters.co2_capacity_m,
+        )
+
+        self.assertAlmostEqual(result.state.co2_mg_m3, expected_co2)
 
 
 if __name__ == "__main__":
