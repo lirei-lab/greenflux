@@ -1,0 +1,173 @@
+# Greenhouse Project Management
+
+The `greenflux.projects` package defines a project as a stable object that
+can be saved, loaded, validated and converted into executable model
+parameters.
+
+## Project Layers
+
+- `SiteDefinition`: location, timezone and weather/data source metadata.
+- `GreenhouseGeometryDefinition`: floor area, heights, zones, spans, bays and
+  derived volume.
+- `EnvelopeDefinition`: cover and screen thermal/solar parameters. It can
+  also define explicit `EnvelopeBoundaryDefinition` surfaces, which are
+  reduced to an effective cover U only when a model requires that scalar.
+- `EquipmentDefinition`: lighting, screens, ventilation, humidity control, CO2,
+  irrigation/fertigation and pipe heat split.
+- `CropDefinition`: crop type, cultivar and tomato crop/fruit-development
+  parameters.
+- `SimulationCaseDefinition`: named simulation windows and model target.
+- `GreenhouseCalibrationProfile`: objective score, record counts and calibrated
+  replay multipliers attached to a project.
+- `GreenhouseProject`: the full project definition.
+
+## Example
+
+```python
+from greenflux.projects import (
+    CO2SourceDefinition,
+    EnvelopeBoundaryDefinition,
+    EnvelopeDefinition,
+    EquipmentDefinition,
+    GreenhouseGeometryDefinition,
+    GreenhouseProject,
+    HumidityControlDefinition,
+    IrrigationDefinition,
+    LightingDefinition,
+    ProjectStore,
+    ScreenDefinition,
+    SimulationCaseDefinition,
+    SiteDefinition,
+    VentilationDefinition,
+    WeatherFileDefinition,
+    build_greenhouse_unit,
+    initial_greenhouse_unit_state,
+    resolve_project_weather,
+    simulate_project_greenhouse_unit,
+)
+
+project = GreenhouseProject(
+    project_id="bleiswijk_tomato",
+    name="Bleiswijk tomato",
+    site=SiteDefinition(
+        name="WUR Bleiswijk",
+        latitude_deg=52.03,
+        longitude_deg=4.53,
+        timezone="Europe/Amsterdam",
+        weather_source="greenlight_led_hps",
+        weather_file=WeatherFileDefinition(
+            path="weather/bleiswijk.epw",
+            file_type="epw",
+            coerce_year=2020,
+        ),
+    ),
+    geometry=GreenhouseGeometryDefinition(
+        floor_area_m2=144.0,
+        gutter_height_m=4.0,
+        roof_height_m=5.0,
+        zone_count=2,
+    ),
+    envelope=EnvelopeDefinition(
+        boundaries=(
+            EnvelopeBoundaryDefinition(name="roof", area_m2=156.0, u_w_m2_k=1.8),
+            EnvelopeBoundaryDefinition(
+                name="corridor_wall",
+                area_m2=80.0,
+                u_w_m2_k=4.0,
+                outdoor_exposure_fraction=0.25,
+            ),
+        ),
+    ),
+    equipment=EquipmentDefinition(
+        lighting=LightingDefinition(
+            fixture_type="led",
+            installed_power_w_m2=100.0,
+            par_efficiency_umol_j=2.7,
+        ),
+        screens=(
+            ScreenDefinition(name="thermal_screen", screen_type="thermal"),
+            ScreenDefinition(name="blackout_screen", screen_type="blackout"),
+        ),
+        ventilation=VentilationDefinition(
+            roof_vent_area_m2=18.0,
+            fan_max_flow_m3_s=8.0,
+        ),
+        humidity=HumidityControlDefinition(
+            dehumidifier_capacity_kg_m2_s=1.0e-5,
+            fogging_capacity_kg_m2_s=2.0e-5,
+        ),
+        co2=CO2SourceDefinition(source_type="tank", capacity_mg_m2_s=20.0),
+        irrigation=IrrigationDefinition(
+            emitter_flow_l_h=2.0,
+            emitters_per_m2=4.0,
+            ec_ds_m=2.5,
+            ph=5.8,
+        ),
+    ),
+    simulations=(
+        SimulationCaseDefinition(
+            name="winter_day",
+            stop_s=86400.0,
+            dt_s=300.0,
+            model="greenhouse_unit",
+            forcing_source="greenlight:HPS",
+        ),
+    ),
+)
+
+ProjectStore("projects").save(project)
+unit = build_greenhouse_unit(project)
+inventory = project.equipment_inventory()
+state = initial_greenhouse_unit_state(project)
+weather = resolve_project_weather(project, case_name="winter_day")
+result = simulate_project_greenhouse_unit(project, case_name="winter_day", weather=weather)
+```
+
+## Calibrated GreenLight Projects
+
+The GreenLight HPS/LED replay workflow exports calibrated projects instead of
+leaving calibration only in `outputs/calibration`.
+
+```bash
+UV_CACHE_DIR=/tmp/uv-cache uv run python examples/export_greenlight_calibrated_projects.py
+```
+
+This writes:
+
+- `projects/greenlight_hps_bleiswijk/project.json`
+- `projects/greenlight_led_bleiswijk/project.json`
+
+Each exported project has calibrated physical parameters applied to envelope,
+roof ventilation and CO2 equipment, plus a `measured_replay` calibration
+profile for replay controls such as pipe heat multiplier, measured-opening
+scale, CO2 pulse/memory and condensation multiplier.
+
+## Model Conversion
+
+`GreenhouseProject` can produce:
+
+- `GreenhouseUnitParameters` for the reusable explicit unit model.
+- `Greenhouse1Parameters` for the traceable `Greenhouse_1` bridge.
+- `Greenhouse` assets with one or more `GreenhouseZone` objects.
+- `EquipmentInventory` with ready-to-use lighting, screen, ventilation,
+  humidity, CO2 and irrigation equipment objects.
+- `WeatherDataset` forcing from `project.site.weather_file` or a case
+  `forcing_source` such as `greenlight:HPS` or `agc_2019:Reference`.
+
+For scalar greenhouse models, project conversion computes:
+
+- `effective cover U = sum(area * U * outdoor_exposure_fraction) / floor_area`
+  when boundaries are provided, otherwise it uses `cover_u_w_m2_k`.
+- `roof_to_floor_area_ratio = roof_vent_area_m2 / floor_area` when a physical
+  roof vent area is provided, otherwise it uses `roof_to_floor_area_ratio`.
+
+For `GreenhouseUnit`, explicit envelope boundaries are also passed through as
+an `EnvelopeAssembly`. The step result keeps the aggregate
+`fluxes.envelope_loss_w_m2` and adds `fluxes.envelope_boundary_losses`, so CSV
+or xarray-oriented analysis can inspect losses by names such as `roof` or
+`corridor_wall` while preserving the scalar balance used by the air model.
+
+This keeps project definition separate from equation implementation. Named
+simulation cases can now be run against real weather with
+`simulate_project_greenhouse_unit`; output writers can place the resulting time
+series under `outputs/projects/<project_id>/<case_name>/`.

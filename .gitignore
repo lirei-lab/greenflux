@@ -1,0 +1,31 @@
+# Local Codex/git bootstrap state
+.git-local/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Local datasets and generated outputs
+data/raw/
+data/downloads/
+outputs/
+
+# Reference repositories cloned during development; not part of the public repo
+vendor/
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*

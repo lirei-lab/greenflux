@@ -1,0 +1,348 @@
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
+
+from greenflux.projects import (
+    CO2SourceDefinition,
+    CropDefinition,
+    EnvelopeBoundaryDefinition,
+    EnvelopeDefinition,
+    EquipmentDefinition,
+    GreenhouseCalibrationProfile,
+    GreenhouseGeometryDefinition,
+    GreenhouseProject,
+    HumidityControlDefinition,
+    IrrigationDefinition,
+    LightingDefinition,
+    ProjectStore,
+    ScreenDefinition,
+    SimulationCaseDefinition,
+    SiteDefinition,
+    VentilationDefinition,
+    WeatherFileDefinition,
+    build_greenhouse_unit,
+    build_project_model_bundle,
+    greenhouse_unit_weather_input_schedule,
+    initial_greenhouse_unit_state,
+    resolve_project_weather,
+    simulate_project_greenhouse_unit,
+)
+from greenflux.systems.greenhouse_unit import GreenhouseUnit
+from greenflux.weather import WeatherDataset, WeatherRecord
+
+
+def _project() -> GreenhouseProject:
+    return GreenhouseProject(
+        project_id="bleiswijk_tomato",
+        name="Bleiswijk tomato demo",
+        site=SiteDefinition(
+            name="WUR Bleiswijk",
+            latitude_deg=52.03,
+            longitude_deg=4.53,
+            elevation_m=-5.0,
+            timezone="Europe/Amsterdam",
+            weather_source="greenlight_led_hps",
+            weather_file=WeatherFileDefinition(path="weather/bleiswijk.epw", file_type="epw", coerce_year=2020),
+        ),
+        geometry=GreenhouseGeometryDefinition(
+            floor_area_m2=144.0,
+            gutter_height_m=4.0,
+            roof_height_m=5.0,
+            zone_count=2,
+            cover_slope_rad=0.43,
+            span_count=4,
+            bay_count=6,
+        ),
+        equipment=EquipmentDefinition(
+            lighting=LightingDefinition(fixture_type="led", installed_power_w_m2=100.0, par_efficiency_umol_j=2.7),
+            screens=(
+                ScreenDefinition(name="thermal_screen", screen_type="thermal"),
+                ScreenDefinition(name="blackout_screen", screen_type="blackout"),
+            ),
+            ventilation=VentilationDefinition(roof_to_floor_area_ratio=0.12, fan_max_flow_m3_s=8.0),
+            humidity=HumidityControlDefinition(dehumidifier_capacity_kg_m2_s=1.0e-5, fogging_capacity_kg_m2_s=2.0e-5),
+            co2=CO2SourceDefinition(source_type="tank", capacity_mg_m2_s=20.0, purity=0.99),
+            irrigation=IrrigationDefinition(
+                emitter_flow_l_h=2.0,
+                emitters_per_m2=4.0,
+                uniformity=0.92,
+                ec_ds_m=2.5,
+                ph=5.8,
+                nutrient_concentration_mg_l={"N": 180.0, "K": 260.0},
+            ),
+        ),
+        crop=CropDefinition(crop_type="tomato", cultivar="Sunstream"),
+        simulations=(SimulationCaseDefinition(name="winter_day", stop_s=86400.0, dt_s=300.0, forcing_source="greenlight:HPS"),),
+        metadata={"owner": "research"},
+    )
+
+
+class GreenhouseProjectTest(unittest.TestCase):
+    def test_project_validates_and_builds_parameters(self):
+        project = _project()
+
+        project.validate()
+        unit_parameters = project.to_greenhouse_unit_parameters()
+        greenhouse_1_parameters = project.to_greenhouse_1_parameters()
+
+        self.assertEqual(unit_parameters.floor_area_m2, 144.0)
+        self.assertEqual(unit_parameters.height_m, 4.5)
+        self.assertEqual(unit_parameters.lighting_par_umol_j, 2.7)
+        self.assertEqual(greenhouse_1_parameters.surface_m2, 144.0)
+        self.assertEqual(greenhouse_1_parameters.illumination_power_w_m2, 100.0)
+
+    def test_geometry_creates_asset_with_zones(self):
+        asset = _project().greenhouse_asset()
+
+        self.assertEqual(asset.name, "bleiswijk_tomato")
+        self.assertEqual(asset.volume_m3, 648.0)
+        self.assertEqual(len(asset.zones), 2)
+        self.assertEqual(asset.zones[0].floor_area_m2, 72.0)
+
+    def test_project_mapping_roundtrip(self):
+        profile = GreenhouseCalibrationProfile(
+            name="measured_replay",
+            source="unit-test",
+            score=1.2,
+            valid_record_count=12,
+            dropped_record_count=1,
+            pipe_heat_transfer_multiplier=0.7,
+            effective_envelope_u_w_m2_k=1.8,
+            ventilation_opening_scale=0.2,
+            condensation_multiplier=0.6,
+            co2_pulse_gain=0.25,
+            co2_pulse_time_constant_s=900.0,
+        )
+        project = replace(_project(), calibration_profiles=(profile,))
+
+        loaded = GreenhouseProject.from_mapping(project.to_mapping())
+
+        self.assertEqual(loaded.project_id, project.project_id)
+        self.assertEqual(loaded.site.timezone, "Europe/Amsterdam")
+        self.assertEqual(loaded.site.weather_file.file_type, "epw")
+        self.assertEqual(loaded.crop.cultivar, "Sunstream")
+        self.assertEqual(len(loaded.equipment.screens), 2)
+        self.assertEqual(loaded.equipment.ventilation.fan_max_flow_m3_s, 8.0)
+        self.assertEqual(loaded.equipment.irrigation.nutrient_concentration_mg_l["K"], 260.0)
+        self.assertEqual(loaded.simulation_case("winter_day").dt_s, 300.0)
+        self.assertAlmostEqual(loaded.calibration_profile().score, 1.2)
+        self.assertAlmostEqual(loaded.calibration_profile().co2_pulse_time_constant_s, 900.0)
+
+    def test_project_rejects_duplicate_calibration_profiles(self):
+        profile = GreenhouseCalibrationProfile(name="measured_replay")
+        project = replace(_project(), calibration_profiles=(profile, profile))
+
+        with self.assertRaises(ValueError):
+            project.validate()
+
+    def test_envelope_boundaries_drive_effective_cover_u(self):
+        envelope = EnvelopeDefinition(
+            cover_u_w_m2_k=5.5,
+            boundaries=(
+                EnvelopeBoundaryDefinition(name="roof", area_m2=156.0, u_w_m2_k=1.8),
+                EnvelopeBoundaryDefinition(
+                    name="corridor_wall",
+                    area_m2=80.0,
+                    u_w_m2_k=4.0,
+                    outdoor_exposure_fraction=0.25,
+                ),
+            ),
+        )
+        project = replace(_project(), envelope=envelope)
+
+        expected_u = (156.0 * 1.8 + 80.0 * 4.0 * 0.25) / 144.0
+        loaded = GreenhouseProject.from_mapping(project.to_mapping())
+        unit_parameters = loaded.to_greenhouse_unit_parameters()
+        greenhouse_1_parameters = loaded.to_greenhouse_1_parameters()
+
+        self.assertAlmostEqual(loaded.envelope.effective_cover_u_w_m2_k(floor_area_m2=144.0), expected_u)
+        self.assertAlmostEqual(unit_parameters.envelope_u_w_m2_k, expected_u)
+        self.assertIsNotNone(unit_parameters.envelope_assembly)
+        self.assertEqual(unit_parameters.envelope_assembly.boundaries[0].name, "roof")
+        self.assertAlmostEqual(greenhouse_1_parameters.cover_u_w_m2_k, expected_u)
+        self.assertEqual(loaded.envelope.boundaries[1].name, "corridor_wall")
+
+    def test_ventilation_can_use_real_roof_vent_area(self):
+        ventilation = VentilationDefinition(roof_to_floor_area_ratio=0.12, roof_vent_area_m2=18.0)
+
+        self.assertAlmostEqual(ventilation.effective_roof_to_floor_area_ratio(floor_area_m2=144.0), 0.125)
+        self.assertAlmostEqual(ventilation.to_roof_vent(floor_area_m2=144.0).roof_to_floor_area_ratio, 0.125)
+        with self.assertRaises(ValueError):
+            ventilation.to_roof_vent()
+
+    def test_project_passes_ventilation_resistance_to_unit_parameters(self):
+        project = replace(
+            _project(),
+            equipment=replace(
+                _project().equipment,
+                ventilation=VentilationDefinition(
+                    roof_to_floor_area_ratio=0.12,
+                    flow_resistance_coefficient=12.0,
+                    screen_flow_resistance_coefficient=4.0,
+                ),
+            ),
+        )
+
+        unit_parameters = project.to_greenhouse_unit_parameters()
+
+        self.assertAlmostEqual(unit_parameters.roof_vent.flow_resistance_coefficient, 12.0)
+        self.assertAlmostEqual(unit_parameters.roof_vent.screen_flow_resistance_coefficient, 4.0)
+
+    def test_project_store_saves_and_loads(self):
+        project = _project()
+        with tempfile.TemporaryDirectory() as directory:
+            store = ProjectStore(directory)
+            path = store.save(project)
+            loaded = store.load("bleiswijk_tomato")
+
+        self.assertEqual(path.name, "project.json")
+        self.assertEqual(loaded.name, project.name)
+        self.assertEqual(loaded.equipment.lighting.fixture_type, "led")
+
+    def test_equipment_definition_creates_inventory_models(self):
+        project = _project()
+
+        screens = project.equipment.screen_models()
+        roof_vent = project.equipment.ventilation.to_roof_vent()
+        fan = project.equipment.ventilation.to_fan_ventilator(floor_area_m2=project.geometry.floor_area_m2)
+        infiltration = project.equipment.ventilation.to_infiltration()
+        dehumidifier = project.equipment.humidity.to_dehumidifier()
+        fogging = project.equipment.humidity.to_fogging_system()
+        co2_source = project.equipment.co2.to_source()
+        dripper = project.equipment.irrigation.to_dripper_line()
+        solution = project.equipment.irrigation.to_solution()
+        inventory = project.equipment_inventory()
+
+        self.assertEqual([screen.name for screen in screens], ["thermal_screen", "blackout_screen"])
+        self.assertLess(screens[1].effect(1.0).transmitted_shortwave_fraction, 0.05)
+        self.assertEqual(roof_vent.roof_to_floor_area_ratio, 0.12)
+        self.assertAlmostEqual(fan.output(0.5).air_exchange_m3_m2_s, 4.0 / 144.0)
+        self.assertGreater(infiltration.output(wind_speed_m_s=3.0).air_exchange_m3_m2_s, 0.0)
+        self.assertAlmostEqual(dehumidifier.output(control=1.0).vapour_removed_kg_m2_s, 1.0e-5)
+        self.assertAlmostEqual(fogging.output(0.5).vapour_added_kg_m2_s, 1.0e-5)
+        self.assertAlmostEqual(co2_source.dose(1.0).co2_flow_mg_m2_s, 19.8)
+        self.assertAlmostEqual(dripper.max_flow_kg_m2_s, 8.0 / 3600.0)
+        self.assertEqual(solution.ph, 5.8)
+        self.assertEqual(inventory.fan_ventilator.max_flow_m3_s, 8.0)
+        self.assertEqual(inventory.fertigation_solution.ec_ds_m, 2.5)
+
+    def test_co2_capacity_and_loss_multipliers_reach_unit_and_inventory(self):
+        project = replace(
+            _project(),
+            equipment=replace(
+                _project().equipment,
+                co2=CO2SourceDefinition(
+                    source_type="tank",
+                    capacity_mg_m2_s=5.0,
+                    capacity_multiplier=1.5,
+                    ventilation_loss_multiplier=0.6,
+                ),
+            ),
+        )
+
+        unit_parameters = project.to_greenhouse_unit_parameters()
+        inventory = project.equipment_inventory()
+
+        self.assertAlmostEqual(unit_parameters.co2_ventilation_exchange_multiplier, 0.6)
+        self.assertAlmostEqual(inventory.co2_source.dose(1.0).co2_flow_mg_m2_s, 7.5 * 0.999)
+
+    def test_builder_creates_unit_and_initial_state(self):
+        project = _project()
+
+        unit = build_greenhouse_unit(project)
+        state = initial_greenhouse_unit_state(project, air_temperature_c=21.0, relative_humidity_percent=75.0, co2_ppm=420.0)
+        bundle = build_project_model_bundle(project, case_name="winter_day", output_root=Path("outputs/projects"))
+
+        self.assertIsInstance(unit, GreenhouseUnit)
+        self.assertGreater(state.vapour_pressure_pa, 0.0)
+        self.assertAlmostEqual(state.co2_mg_m3, 814.8)
+        self.assertEqual(bundle.output_dir, Path("outputs/projects/bleiswijk_tomato/winter_day"))
+
+    def test_resolve_project_weather_uses_declared_weather_file(self):
+        project = replace(
+            _project(),
+            simulations=(SimulationCaseDefinition(name="epw_case", stop_s=3600.0, dt_s=900.0),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="epw", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=3600.0, timestamp=None, source="epw", temperature_c=6.0, relative_humidity_percent=78.0),
+            ),
+            source_path="weather/bleiswijk.epw",
+        )
+
+        with patch("greenflux.projects.builder.load_weather_file", return_value=dataset) as loader:
+            resolved = resolve_project_weather(project, case_name="epw_case", project_root=Path("/project/root"))
+
+        self.assertEqual(resolved.records[-1].temperature_c, 6.0)
+        loader.assert_called_once_with(Path("/project/root/weather/bleiswijk.epw"), file_type="epw", coerce_year=2020)
+
+    def test_forcing_source_resolves_greenlight_real_weather(self):
+        weather_path = Path("data/raw/greenlight_led_hps/Raw data/Weather raw.csv")
+        if not weather_path.exists():
+            self.skipTest("GreenLight raw dataset is not available")
+        project = _project()
+
+        weather = resolve_project_weather(project, case_name="winter_day")
+
+        self.assertGreater(len(weather.records), 10)
+        self.assertEqual(weather.records[0].source, "greenlight:HPS")
+        self.assertIsNotNone(weather.records[0].temperature_c)
+        self.assertIsNotNone(weather.records[0].global_horizontal_w_m2)
+
+    def test_weather_input_schedule_uses_measured_record_at_time(self):
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(
+                    time_s=900.0,
+                    timestamp=None,
+                    source="measured",
+                    temperature_c=7.0,
+                    relative_humidity_percent=75.0,
+                    global_horizontal_w_m2=50.0,
+                    wind_speed_m_s=3.0,
+                ),
+            )
+        )
+        schedule = greenhouse_unit_weather_input_schedule(dataset)
+
+        inputs = schedule(1000.0, initial_greenhouse_unit_state(_project()))
+
+        self.assertAlmostEqual(inputs.outside_temperature_k, 280.15)
+        self.assertEqual(inputs.outside_relative_humidity_percent, 75.0)
+        self.assertEqual(inputs.global_radiation_w_m2, 50.0)
+        self.assertEqual(inputs.wind_speed_m_s, 3.0)
+
+    def test_simulate_project_greenhouse_unit_runs_against_weather_dataset(self):
+        project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),))
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+                WeatherRecord(time_s=1800.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=76.0),
+            )
+        )
+
+        result = simulate_project_greenhouse_unit(project, case_name="weather_case", weather=dataset)
+
+        self.assertEqual(result.times_s, (0.0, 900.0, 1800.0))
+        self.assertAlmostEqual(result.records[1].inputs.outside_temperature_k, 278.15)
+        self.assertAlmostEqual(result.records[2].inputs.outside_temperature_k, 279.15)
+
+    def test_project_rejects_invalid_geometry(self):
+        project = GreenhouseProject(
+            project_id="bad",
+            name="Bad",
+            site=SiteDefinition(name="site"),
+            geometry=GreenhouseGeometryDefinition(floor_area_m2=0.0),
+        )
+
+        with self.assertRaises(ValueError):
+            project.validate()
+
+
+if __name__ == "__main__":
+    unittest.main()

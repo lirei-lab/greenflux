@@ -1,0 +1,178 @@
+# Real-Data Greenhouse Validation
+
+Audit date: 2026-06-04
+
+The package can now build a greenhouse project from the real GreenLight
+LED/HPS Bleiswijk tomato dataset and compare an open-loop Python simulation
+against measured indoor climate.
+
+## Data Source
+
+Dataset: GreenLight LED/HPS evaluation data, Bleiswijk, 2009-2010.
+
+The project builder uses the methodology metadata:
+
+- crop: tomato `Sunstream`
+- compartment floor area: 144 m2
+- eave height: 5.7 m
+- ridge height: 6.7 m
+- roof slope: 23 deg
+- HPS top-lighting: 110 W/m2, 1.8 umol PAR/J
+- LED top-lighting: 116 W/m2, 1.6 umol PAR/J
+- CO2 injection capacity: 720 mg/s per compartment, or 5 mg/m2/s
+- measured actuators: lighting, vents, energy screen, blackout screen, pipe
+  temperatures and CO2 dosing state
+
+## Reproducible Command
+
+```bash
+UV_CACHE_DIR=/tmp/uv-cache uv run python examples/validate_greenlight_real_data.py --installation HPS --hours 24 --calibration-hours 6
+UV_CACHE_DIR=/tmp/uv-cache uv run python examples/validate_greenlight_real_data.py --installation LED --hours 24 --calibration-hours 6
+UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
+UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 300
+UV_CACHE_DIR=/tmp/uv-cache uv run python examples/export_greenlight_calibrated_projects.py
+UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_agc_crop.py --team Reference --days 100
+```
+
+Outputs:
+
+- `outputs/validation/greenlight_hps_24h/report.md`
+- `outputs/validation/greenlight_hps_24h/timeseries.csv`
+- `outputs/validation/greenlight_led_24h/report.md`
+- `outputs/validation/greenlight_led_24h/timeseries.csv`
+- `outputs/calibration/greenlight_hps_24h_24h/calibration_report.md`
+- `outputs/calibration/greenlight_led_24h_24h/calibration_report.md`
+- `outputs/calibration/greenlight_hps_replay/parameters.json`
+- `outputs/calibration/greenlight_hps_replay/calibration_report.md`
+- `outputs/calibration/greenlight_led_replay/parameters.json`
+- `outputs/calibration/greenlight_led_replay/calibration_report.md`
+- `projects/greenlight_hps_bleiswijk/project.json`
+- `projects/greenlight_led_bleiswijk/project.json`
+- `outputs/calibration/agc_reference_crop/crop_parameters.json`
+- `outputs/calibration/agc_reference_crop/crop_calibration_report.md`
+
+## 24 h Result
+
+| Installation | Pipe heat multiplier | Effective U | Vent scale | CO2 duty factor | Condensation multiplier | Temperature RMSE | RH RMSE | CO2 RMSE | Assessment |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| HPS | 1.0 | 2.5 W m-2 K-1 | 2.0 | 0.75 | 1.0 | 3.04 C | 9.18 percentage points | 92 ppm | usable but needs calibration |
+| LED | 1.0 | 2.5 W m-2 K-1 | 1.0 | 1.0 | 1.0 | 3.98 C | 9.56 percentage points | 192 ppm | usable but needs calibration |
+
+## Measured-Replay Calibration
+
+The replay runner filters records missing required outdoor/indoor climate
+fields, uses measured GreenLight weather and actuator states, fits the same
+climate parameter set, and writes reusable parameter artifacts. The default
+runner now uses a two-stage calibration workflow: a deterministic bounded grid
+for a stable seed, followed by `scipy.optimize.minimize` with Powell search for
+continuous bounded refinement. Heat, vapour and CO2 losses now share the same
+project-defined `RoofVent` exchange rate instead of using separate ventilation
+proxies. The joint environmental objective includes temperature, RH, vapour
+pressure and CO2. CO2 dosing also includes a short-term pulse/memory term so
+measured on/off commands can represent recent local enrichment instead of only
+instantaneous mass flow.
+
+| Installation | Valid records | Dropped records | Score | Pipe heat multiplier | Effective U | Opening gain | Vent area multiplier | Cd | Flow resistance | CO2 capacity | CO2 vent loss | CO2 timing | CO2 pulse gain | CO2 pulse tau | CO2 duty | Condensation multiplier | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| HPS | 289 | 0 | 1.537 | 0.680 | 1.84 W m-2 K-1 | 0.101 | 1.01 | 0.750 | 0.005 | 0.999 | 1.42 | 0.255 | 0.261 | 916 s | 0.892 | 0.683 | 2.19 C | 6.68 percentage points | 267 Pa | 80.7 ppm |
+| LED | 289 | 0 | 1.705 | 0.479 | 0.874 W m-2 K-1 | 0.196 | 0.999 | 0.749 | 0.003 | 1.14 | 1.32 | 0.190 | 0.219 | 60 s | 0.991 | 0.651 | 1.51 C | 6.39 percentage points | 298 Pa | 171 ppm |
+
+The score is the normalized sum of temperature, RH, vapour pressure and CO2
+RMSE using scales of 5 C, 20 percentage points, 500 Pa and 350 ppm. Lower is
+better. The JSON files in
+`outputs/calibration/greenlight_*_replay/parameters.json` are the current best
+calibrated artifacts for short GreenLight measured replay.
+
+The exported GreenLight project files apply the physical parts of those
+artifacts directly to the project definition: effective envelope U, roof-vent
+area/discharge/resistance and CO2 capacity/loss multipliers. The same files
+also store a `measured_replay` calibration profile with the replay-only
+parameters, including pipe heat multiplier, measured-opening scale,
+condensation multiplier and CO2 pulse/memory terms.
+
+The physical ventilation integration changes the interpretation of the fit.
+The old scalar model could achieve a slightly lower HPS score by inflating a
+single ventilation opening proxy, but heat, vapour and CO2 did not share a
+common exchange rate. The current result is more coherent: the same
+project-defined roof vent exchange drives all three balances, and the
+calibration now has an explicit flow-resistance term, a
+measured-opening-to-effective-opening gain, CO2 dosing capacity/timing terms,
+a CO2 ventilation-loss multiplier and a bounded CO2 pulse/memory term. With
+that extra degree of freedom HPS returns to nominal roof area and discharge
+coefficient instead of needing artificial flow resistance, while CO2 RMSE drops
+from the original post-ventilation value of about 105 ppm to 80.7 ppm. LED
+remains within the current short-replay CO2 target but the pulse model is not a
+clear improvement over the previous no-pulse fit (`169 -> 171 ppm` RMSE).
+Corrected regime diagnostics show LED is most biased during measured
+`co2_injection_on` events, so the next LED work should target local
+distribution, dosing capacity during pulses or sensor mixing volume rather than
+more climate scalar tuning.
+
+## AGC Crop Calibration
+
+The crop calibration runner uses AGC 2019 Reference indoor climate, PAR and
+production records to fit a small, identifiable tomato crop parameter set. The
+first executable target is cumulative fresh yield.
+
+| Team | Calibration climate records | Full-resolution climate records | Crop observations | Quality records | Production records | Calibration RMSE | Full-resolution RMSE | LAI max | Photosynthesis multiplier | Fruit growth multiplier | Harvest time constant | Dry matter fraction |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reference | 2286 | 28761 | 23 | 8 | 8 | 0.348 kg m-2 | 0.356 kg m-2 | 2.7 | 0.5 | 0.5 | 14 d | 0.0901 |
+
+This result uses measured indoor PAR, plant-density observations and fruit
+dry-matter content. The calibration uses an hourly crop step for efficient
+parameter search, then the selected parameters are checked at the native
+5-minute climate resolution. The remaining error is now small for cumulative
+yield over this 100-day window, but the selected photosynthesis/source
+multiplier should still be validated against LAI, biomass pools and harvest
+timing before treating it as a cultivar-level parameter.
+
+## Train/Validation Split
+
+The split workflow fits parameters on the first 24 h and evaluates the same
+parameters unchanged on the following 24 h.
+
+| Installation | Split | Temperature RMSE | RH RMSE | CO2 RMSE | Assessment |
+| --- | --- | ---: | ---: | ---: | --- |
+| HPS | train | 3.04 C | 6.28 percentage points | 92 ppm | usable but needs calibration |
+| HPS | validation | 2.56 C | 15.0 percentage points | 179 ppm | usable but needs calibration |
+| LED | train | 3.25 C | 7.66 percentage points | 189 ppm | usable but needs calibration |
+| LED | validation | 2.34 C | 14.1 percentage points | 112 ppm | usable but needs calibration |
+
+## Interpretation
+
+The result is useful because it proves the real-data pathway works: measured
+weather and actuator traces can drive a project-defined greenhouse model.
+
+Both HPS and LED are now in a useful first-order range after replacing the old
+heating proxy with real pipe geometry, calibrating an effective compartment U
+value and allowing a bounded effective ventilation-opening scale. The effective
+U is lower than a single exposed-glass cover coefficient because the
+experimental compartments share boundaries with neighbouring compartments and
+corridors.
+
+The remaining gaps are structural:
+
+- heating uses real pipe rail and grow-pipe lengths/diameters, but still needs
+  calibrated radiation/convection split and water-side dynamics
+- humidity now supports explicit vapour sources/sinks, crop transpiration, an
+  approximate condensation sink and vapour-pressure validation, but lacks
+  equipment-driven fogging/dehumidification in the real-data workflow
+- CO2 has measured dosing capacity, ventilation loss, pulse/memory replay and
+  crop uptake, but still lacks full controller timing and compartment mixing
+  fidelity
+- envelope heat loss is now represented with an effective U, but still lacks
+  explicit roof/wall/corridor boundary components
+- the ventilation-opening scale is identifiable enough to improve HPS, but
+  should become a true vent geometry/discharge model instead of a scalar
+
+## Next Implementation Targets
+
+1. Add equipment-driven fogging/dehumidification to the real-data workflow.
+2. Split the effective envelope into roof, neighbouring compartment and
+   corridor boundary components.
+3. Replace the scalar ventilation-opening scale with vent geometry, discharge
+   and screen pressure-loss components.
+4. Add a LED-specific lamp heat partition and water-cooling sink based on the
+   GreenLight methodology.
+5. Improve AGC crop calibration with LAI/plant-density observations, fruit dry
+   matter measurements and resource constraints.

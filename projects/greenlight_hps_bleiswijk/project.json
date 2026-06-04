@@ -1,0 +1,214 @@
+{
+  "calibration_profiles": [
+    {
+      "co2_capacity_multiplier": 0.9986014874384977,
+      "co2_injection_duty_factor": 0.8915718522068786,
+      "co2_injection_timing_blend": 0.2554701556222944,
+      "co2_pulse_gain": 0.26091681518472354,
+      "co2_pulse_time_constant_s": 915.558707112952,
+      "co2_ventilation_loss_multiplier": 1.4152596070375598,
+      "condensation_multiplier": 0.6828907436496855,
+      "dropped_record_count": 0,
+      "effective_envelope_u_w_m2_k": 1.8360188655355731,
+      "name": "measured_replay",
+      "pipe_heat_transfer_multiplier": 0.6804920432121468,
+      "score": 1.5367951357476302,
+      "source": "outputs/calibration/greenlight_hps_replay/parameters.json",
+      "valid_record_count": 289,
+      "vent_area_multiplier": 1.0072665300712504,
+      "vent_discharge_coefficient": 0.750380631763797,
+      "vent_flow_resistance_coefficient": 0.005041190074352517,
+      "ventilation_opening_scale": 0.10065090263864697
+    }
+  ],
+  "crop": {
+    "crop_type": "tomato",
+    "cultivar": "Sunstream",
+    "fruit_development": {
+      "development_intercept_s": -7.64e-09,
+      "development_temperature_s_c": 1.16e-08,
+      "fruit_set_intercept_s": -1.71e-07,
+      "fruit_set_temperature_s_c": 7.31e-07,
+      "max_fruit_set_flow_mg_m2_s": 0.05,
+      "max_fruit_weight_mg": 10000.0,
+      "n_dev": 50
+    },
+    "parameters": {
+      "buffer_max_mg_m2": 20000.0,
+      "buffer_min_mg_m2": 1000.0,
+      "fruit_growth_respiration": 0.27,
+      "fruit_initial_mg_m2": 0.0,
+      "fruit_maintenance_s": 1.16e-07,
+      "harvest_time_constant_s": 2419200.0,
+      "lai_initial": 1.06,
+      "lai_max": 2.7,
+      "leaf_growth_respiration": 0.28,
+      "leaf_initial_mg_m2": 40000.0,
+      "leaf_maintenance_s": 3.47e-07,
+      "leaf_pruning_time_constant_s": 3600.0,
+      "modelica_leaf_pruning": false,
+      "photosynthesis_multiplier": 1.0,
+      "rg_fruit_mg_m2_s": 0.328,
+      "rg_leaf_mg_m2_s": 0.095,
+      "rg_stem_mg_m2_s": 0.074,
+      "specific_leaf_area_m2_mg": 2.66e-05,
+      "stem_growth_respiration": 0.3,
+      "stem_initial_mg_m2": 30000.0,
+      "stem_maintenance_s": 1.47e-07
+    }
+  },
+  "empirical": {
+    "canopy_extinction_coefficient": 0.7,
+    "canopy_solar_temperature_gain_k_m2_w": 0.015,
+    "canopy_vent_temperature_drop_k": 0.1,
+    "co2_control_gain_mg_m2_s_ppm": 0.03,
+    "co2_mixing_depth_m": 4.0,
+    "co2_ppm_to_mg_m3": 1.94,
+    "co2_top_outside_weight": 0.25,
+    "co2_top_previous_weight": 0.75,
+    "co2_vent_loss_s_per_opening": 0.0002,
+    "cover_air_temperature_weight": 0.35,
+    "cover_sky_emissivity": 0.84,
+    "floor_screen_temperature_drop_k": 0.2,
+    "floor_solar_temperature_gain_k_m2_w": 0.03,
+    "lighting_par_umol_per_w": 1.8,
+    "mv_can_air_lai_solar_gain": 1e-07,
+    "pid_mdot_gain_kg_s_k": 0.7,
+    "pid_mdot_max_kg_s": 86.75,
+    "q_cnv_air_cov_envelope_fraction": 0.42,
+    "q_cnv_air_scr_envelope_fraction": 0.22,
+    "q_cnv_can_air_solar_fraction": 0.22,
+    "q_cnv_flr_air_solar_fraction": 0.18,
+    "q_rad_can_cov_solar_fraction": 0.16,
+    "q_rad_flr_can_solar_fraction": 0.1,
+    "q_rad_flr_cov_solar_fraction": 0.08,
+    "q_ven_air_out_cooling_fraction": 0.75,
+    "q_ven_air_top_screen_gain": 0.12,
+    "q_ven_top_out_cooling_fraction": 0.25,
+    "rh_max_percent": 85.0,
+    "rh_min_percent": 45.0,
+    "rh_screen_gain_percent": 8.0,
+    "rh_vent_reduction_percent": 12.0,
+    "screen_temperature_drop_k": 0.8,
+    "soil_conduction_w_m2_k": 1.7,
+    "soil_reference_temperature_k": 276.15,
+    "solar_par_umol_per_w": 2.3,
+    "stefan_boltzmann_w_m2_k4": 5.67e-08,
+    "top_screen_temperature_drop_k": 0.5,
+    "top_vent_temperature_drop_k": 0.25,
+    "top_vp_air_weight": 0.65,
+    "vent_rh_gain": 0.012,
+    "vent_rh_threshold_percent": 80.0,
+    "vent_temperature_gain": 0.12
+  },
+  "envelope": {
+    "boundaries": [],
+    "cover_u_w_m2_k": 1.8360188655355731,
+    "screen_heat_loss_reduction": 0.35,
+    "screen_solar_reduction": 0.45
+  },
+  "equipment": {
+    "co2": {
+      "capacity_mg_m2_s": 5.0,
+      "capacity_multiplier": 0.9986014874384977,
+      "capture_efficiency": 0.85,
+      "co2_yield_mg_j": 0.05,
+      "contaminant_fraction": 0.0,
+      "max_fuel_power_w_m2": 0.0,
+      "purity": 1.0,
+      "source_type": "tank",
+      "ventilation_loss_multiplier": 1.4152596070375598
+    },
+    "humidity": {
+      "dehumidifier_capacity_kg_m2_s": 0.0,
+      "dehumidifier_electric_power_w_per_kg_s": 1200000.0,
+      "dehumidifier_sensible_heat_fraction": 0.65,
+      "fogging_capacity_kg_m2_s": 0.0,
+      "fogging_pump_power_w_per_kg_s": 50000.0
+    },
+    "irrigation": {
+      "ec_ds_m": null,
+      "emitter_flow_l_h": 2.0,
+      "emitters_per_m2": 2.5,
+      "nutrient_concentration_mg_l": null,
+      "ph": null,
+      "uniformity": 0.9
+    },
+    "lighting": {
+      "fixture_type": "hps",
+      "heat_fraction": 0.7,
+      "installed_power_w_m2": 110.0,
+      "par_efficiency_umol_j": 1.8
+    },
+    "low_pipe_heat_share": 0.68,
+    "screens": [
+      {
+        "heat_loss_reduction_closed": null,
+        "light_pollution_reduction_closed": null,
+        "name": "thermal_screen",
+        "screen_type": "thermal",
+        "shortwave_transmissivity_closed": null
+      },
+      {
+        "heat_loss_reduction_closed": null,
+        "light_pollution_reduction_closed": null,
+        "name": "blackout_screen",
+        "screen_type": "blackout",
+        "shortwave_transmissivity_closed": null
+      }
+    ],
+    "upper_pipe_heat_share": 0.32,
+    "ventilation": {
+      "discharge_coefficient": 0.750380631763797,
+      "fan_max_flow_m3_s": 0.0,
+      "fan_specific_power_w_per_m3_s": 600.0,
+      "flow_resistance_coefficient": 0.005041190074352517,
+      "infiltration_base_exchange_m3_m2_s": 0.00015,
+      "infiltration_wind_gain_m3_m2_s_per_m_s": 2e-05,
+      "leakage_coefficient": 0.00015,
+      "roof_to_floor_area_ratio": 0.12087198360855005,
+      "roof_vent_area_m2": null,
+      "screen_flow_resistance_coefficient": 0.0,
+      "vent_height_m": 0.68,
+      "wind_pressure_coefficient": 0.09
+    }
+  },
+  "geometry": {
+    "bay_count": null,
+    "cover_slope_rad": 0.4014257279586958,
+    "floor_area_m2": 144.0,
+    "gutter_height_m": 5.7,
+    "roof_height_m": 6.7,
+    "span_count": 2,
+    "zone_count": 1
+  },
+  "metadata": {
+    "calibration_runner": "examples/calibrate_greenlight_replay.py",
+    "calibration_source": "outputs/calibration/greenlight_hps_replay/parameters.json",
+    "calibration_status": "calibrated",
+    "source": "GreenLight LED/HPS 2009-2010 dataset",
+    "trial": "Bleiswijk tomato Sunstream"
+  },
+  "name": "GreenLight HPS Bleiswijk calibrated",
+  "project_id": "greenlight_hps_bleiswijk",
+  "simulations": [
+    {
+      "dt_s": 300.0,
+      "forcing_source": "greenlight:HPS",
+      "model": "greenhouse_unit",
+      "name": "measured_open_loop",
+      "notes": "",
+      "start_s": 0.0,
+      "stop_s": 86400.0
+    }
+  ],
+  "site": {
+    "elevation_m": null,
+    "latitude_deg": 52.03,
+    "longitude_deg": 4.53,
+    "name": "WUR Bleiswijk",
+    "timezone": "Europe/Amsterdam",
+    "weather_file": null,
+    "weather_source": "greenlight_led_hps"
+  }
+}

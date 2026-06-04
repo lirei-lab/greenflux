@@ -1,0 +1,17 @@
+[simulation]
+start_s = 0.0
+stop_s = 1728000.0
+dt_s = 300.0
+
+[greenhouse_unit]
+floor_area_m2 = 14000.0
+height_m = 4.0
+envelope_u_w_m2_k = 5.5
+
+[crop]
+lai_max = 2.7
+specific_leaf_area_m2_mg = 2.66e-5
+
+[crop.fruit_development]
+n_dev = 50
+max_fruit_weight_mg = 10000.0

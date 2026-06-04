@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=64.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "greenflux"
+version = "0.1.0"
+description = "Modular Python simulator for greenhouse climate, crop, energy, CO2 and project calibration workflows."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [
+    { name = "lirei-uqtr" },
+]
+keywords = ["greenhouse", "simulation", "crop", "energy", "climate", "calibration"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    "numpy>=1.24",
+]
+
+[project.scripts]
+greenflux = "greenflux.cli:main"
+
+[project.optional-dependencies]
+simulation = ["numpy>=1.21", "scipy>=1.8"]
+data = ["pandas>=2.0", "xarray>=2024.1"]
+config = ["pydantic>=2", "tomli>=2; python_version < '3.11'"]
+scenarios = ["pyyaml>=6"]
+edm = ["energydatamodel>=0.7.0; python_version >= '3.12'"]
+dev = ["pytest>=7"]
+plots = ["matplotlib>=3.7", "numpy>=1.24"]
+solar = ["pvlib>=0.10"]
+units = ["pint>=0.23"]
+psychrometrics = ["psychrolib>=2.5"]
+performance = ["numba>=0.59"]
+all = [
+    "energydatamodel>=0.7.0; python_version >= '3.12'",
+    "matplotlib>=3.7",
+    "numba>=0.59",
+    "pandas>=2.0",
+    "pint>=0.23",
+    "psychrolib>=2.5",
+    "pydantic>=2",
+    "pyyaml>=6",
+    "pvlib>=0.10",
+    "scipy>=1.8",
+    "tomli>=2; python_version < '3.11'",
+    "xarray>=2024.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+greenflux = ["resources/modelica_examples/*.txt"]
+
+[project.urls]
+Homepage = "https://github.com/lirei-uqtr/greenflux"
+Repository = "https://github.com/lirei-uqtr/greenflux.git"
+Issues = "https://github.com/lirei-uqtr/greenflux/issues"

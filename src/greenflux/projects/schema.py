@@ -1,0 +1,868 @@
+"""Project-level greenhouse definitions."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
+from typing import Any
+
+from greenflux.assets import Greenhouse, GreenhouseZone, Illumination, ThermalScreen
+from greenflux.config import SimulationConfig
+from greenflux.crop import FruitDevelopmentParameters, TomatoCropParameters
+from greenflux.equipment import (
+    CO2Tank,
+    Dehumidifier,
+    DripperLine,
+    EnvelopeAssembly,
+    EnvelopeBoundary,
+    FanVentilator,
+    FertigationSolution,
+    FlueGasCO2Source,
+    FoggingSystem,
+    InfiltrationLeakage,
+    LampFixture,
+    MovableScreen,
+    RoofVent,
+    ScreenMaterial,
+)
+from greenflux.systems.greenhouse_1 import Greenhouse1EmpiricalCoefficients, Greenhouse1Parameters
+from greenflux.systems.greenhouse_unit import GreenhouseUnitParameters
+
+
+@dataclass(frozen=True)
+class WeatherFileDefinition:
+    path: str
+    file_type: str = "epw"
+    coerce_year: int | None = None
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "WeatherFileDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if not self.path:
+            raise ValueError("weather.path must not be empty")
+        if self.file_type not in {"epw", "tmy3"}:
+            raise ValueError("weather.file_type must be epw or tmy3")
+
+
+@dataclass(frozen=True)
+class SiteDefinition:
+    name: str
+    latitude_deg: float | None = None
+    longitude_deg: float | None = None
+    elevation_m: float | None = None
+    timezone: str = "UTC"
+    weather_source: str | None = None
+    weather_file: WeatherFileDefinition | None = None
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "SiteDefinition":
+        values = dict(mapping)
+        weather_file = values.pop("weather_file", None)
+        return cls(
+            weather_file=WeatherFileDefinition.from_mapping(dict(weather_file)) if weather_file is not None else None,
+            **_reject_unknown(cls, values),
+        )
+
+    def validate(self) -> None:
+        if not self.name:
+            raise ValueError("site.name must not be empty")
+        if self.latitude_deg is not None and not -90.0 <= self.latitude_deg <= 90.0:
+            raise ValueError("site.latitude_deg must be in [-90, 90]")
+        if self.longitude_deg is not None and not -180.0 <= self.longitude_deg <= 180.0:
+            raise ValueError("site.longitude_deg must be in [-180, 180]")
+        if self.weather_file is not None:
+            self.weather_file.validate()
+
+
+@dataclass(frozen=True)
+class GreenhouseGeometryDefinition:
+    floor_area_m2: float
+    gutter_height_m: float = 4.0
+    roof_height_m: float | None = None
+    zone_count: int = 1
+    cover_slope_rad: float | None = None
+    span_count: int | None = None
+    bay_count: int | None = None
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "GreenhouseGeometryDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    @property
+    def effective_height_m(self) -> float:
+        if self.roof_height_m is None:
+            return self.gutter_height_m
+        return 0.5 * (self.gutter_height_m + self.roof_height_m)
+
+    @property
+    def volume_m3(self) -> float:
+        return self.floor_area_m2 * self.effective_height_m
+
+    @property
+    def zone_floor_area_m2(self) -> float:
+        return self.floor_area_m2 / self.zone_count
+
+    def validate(self) -> None:
+        if self.floor_area_m2 <= 0.0:
+            raise ValueError("geometry.floor_area_m2 must be positive")
+        if self.gutter_height_m <= 0.0:
+            raise ValueError("geometry.gutter_height_m must be positive")
+        if self.roof_height_m is not None and self.roof_height_m < self.gutter_height_m:
+            raise ValueError("geometry.roof_height_m must be greater than or equal to gutter_height_m")
+        if self.zone_count <= 0:
+            raise ValueError("geometry.zone_count must be positive")
+        if self.span_count is not None and self.span_count <= 0:
+            raise ValueError("geometry.span_count must be positive")
+        if self.bay_count is not None and self.bay_count <= 0:
+            raise ValueError("geometry.bay_count must be positive")
+
+    def to_greenhouse_asset(self, *, name: str = "greenhouse") -> Greenhouse:
+        self.validate()
+        zones = [
+            GreenhouseZone(name=f"{name}_zone_{index + 1}", floor_area_m2=self.zone_floor_area_m2, height_m=self.effective_height_m)
+            for index in range(self.zone_count)
+        ]
+        return Greenhouse(
+            name=name,
+            floor_area_m2=self.floor_area_m2,
+            height_m=self.effective_height_m,
+            zones=zones,
+        )
+
+
+@dataclass(frozen=True)
+class EnvelopeBoundaryDefinition:
+    name: str
+    area_m2: float
+    u_w_m2_k: float
+    outdoor_exposure_fraction: float = 1.0
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "EnvelopeBoundaryDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        self.to_boundary()
+
+    def to_boundary(self) -> EnvelopeBoundary:
+        return EnvelopeBoundary(
+            name=self.name,
+            area_m2=self.area_m2,
+            u_w_m2_k=self.u_w_m2_k,
+            outdoor_exposure_fraction=self.outdoor_exposure_fraction,
+        )
+
+
+@dataclass(frozen=True)
+class EnvelopeDefinition:
+    cover_u_w_m2_k: float = 5.5
+    screen_heat_loss_reduction: float = 0.35
+    screen_solar_reduction: float = 0.45
+    boundaries: tuple[EnvelopeBoundaryDefinition, ...] = field(default_factory=tuple)
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "EnvelopeDefinition":
+        values = dict(mapping)
+        boundaries = tuple(EnvelopeBoundaryDefinition.from_mapping(dict(item)) for item in values.pop("boundaries", ()))
+        return cls(boundaries=boundaries, **_reject_unknown(cls, values))
+
+    def validate(self) -> None:
+        if self.cover_u_w_m2_k < 0.0:
+            raise ValueError("envelope.cover_u_w_m2_k must be non-negative")
+        if not 0.0 <= self.screen_heat_loss_reduction <= 1.0:
+            raise ValueError("envelope.screen_heat_loss_reduction must be in [0, 1]")
+        if not 0.0 <= self.screen_solar_reduction <= 1.0:
+            raise ValueError("envelope.screen_solar_reduction must be in [0, 1]")
+        for boundary in self.boundaries:
+            boundary.validate()
+
+    def to_assembly(self, *, floor_area_m2: float) -> EnvelopeAssembly | None:
+        self.validate()
+        if not self.boundaries:
+            return None
+        return EnvelopeAssembly(
+            floor_area_m2=floor_area_m2,
+            boundaries=tuple(boundary.to_boundary() for boundary in self.boundaries),
+        )
+
+    def effective_cover_u_w_m2_k(self, *, floor_area_m2: float) -> float:
+        assembly = self.to_assembly(floor_area_m2=floor_area_m2)
+        if assembly is None:
+            return self.cover_u_w_m2_k
+        return assembly.effective_u_w_m2_k
+
+
+@dataclass(frozen=True)
+class LightingDefinition:
+    fixture_type: str = "led"
+    installed_power_w_m2: float = 0.0
+    par_efficiency_umol_j: float = 2.3
+    heat_fraction: float = 0.58
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "LightingDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if self.fixture_type not in {"hps", "led", "custom"}:
+            raise ValueError("lighting.fixture_type must be hps, led or custom")
+        if self.installed_power_w_m2 < 0.0:
+            raise ValueError("lighting.installed_power_w_m2 must be non-negative")
+        if self.par_efficiency_umol_j < 0.0:
+            raise ValueError("lighting.par_efficiency_umol_j must be non-negative")
+        if not 0.0 <= self.heat_fraction <= 1.0:
+            raise ValueError("lighting.heat_fraction must be in [0, 1]")
+
+    def to_fixture(self) -> LampFixture:
+        self.validate()
+        if self.fixture_type == "hps":
+            return LampFixture.hps(self.installed_power_w_m2)
+        if self.fixture_type == "led":
+            return LampFixture.led(self.installed_power_w_m2)
+        return LampFixture(
+            installed_power_w_m2=self.installed_power_w_m2,
+            par_fraction=0.0,
+            nir_fraction=0.0,
+            fir_fraction=0.0,
+            convective_heat_fraction=self.heat_fraction,
+        )
+
+    def to_asset(self, *, name: str = "illumination") -> Illumination:
+        self.validate()
+        return Illumination(name=name, installed_power_w=self.installed_power_w_m2, par_efficiency_umol_j=self.par_efficiency_umol_j)
+
+
+@dataclass(frozen=True)
+class ScreenDefinition:
+    name: str = "thermal_screen"
+    screen_type: str = "thermal"
+    shortwave_transmissivity_closed: float | None = None
+    heat_loss_reduction_closed: float | None = None
+    light_pollution_reduction_closed: float | None = None
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "ScreenDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if not self.name:
+            raise ValueError("screen.name must not be empty")
+        if self.screen_type not in {"thermal", "blackout", "shade", "custom"}:
+            raise ValueError("screen.screen_type must be thermal, blackout, shade or custom")
+        for name, value in (
+            ("screen.shortwave_transmissivity_closed", self.shortwave_transmissivity_closed),
+            ("screen.heat_loss_reduction_closed", self.heat_loss_reduction_closed),
+            ("screen.light_pollution_reduction_closed", self.light_pollution_reduction_closed),
+        ):
+            if value is not None and not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must be in [0, 1]")
+
+    def to_material(self) -> ScreenMaterial:
+        self.validate()
+        if self.screen_type == "thermal":
+            material = ScreenMaterial.thermal()
+        elif self.screen_type == "blackout":
+            material = ScreenMaterial.blackout()
+        elif self.screen_type == "shade":
+            material = ScreenMaterial.shade()
+        else:
+            material = ScreenMaterial()
+        return ScreenMaterial(
+            shortwave_transmissivity_open=material.shortwave_transmissivity_open,
+            shortwave_transmissivity_closed=(
+                material.shortwave_transmissivity_closed
+                if self.shortwave_transmissivity_closed is None
+                else self.shortwave_transmissivity_closed
+            ),
+            heat_loss_reduction_closed=(
+                material.heat_loss_reduction_closed
+                if self.heat_loss_reduction_closed is None
+                else self.heat_loss_reduction_closed
+            ),
+            light_pollution_reduction_closed=(
+                material.light_pollution_reduction_closed
+                if self.light_pollution_reduction_closed is None
+                else self.light_pollution_reduction_closed
+            ),
+        )
+
+    def to_screen(self) -> MovableScreen:
+        return MovableScreen(material=self.to_material(), name=self.name)
+
+
+@dataclass(frozen=True)
+class VentilationDefinition:
+    roof_to_floor_area_ratio: float = 0.1
+    roof_vent_area_m2: float | None = None
+    discharge_coefficient: float = 0.75
+    wind_pressure_coefficient: float = 0.09
+    vent_height_m: float = 0.68
+    leakage_coefficient: float = 1.5e-4
+    flow_resistance_coefficient: float = 0.0
+    screen_flow_resistance_coefficient: float = 0.0
+    fan_max_flow_m3_s: float = 0.0
+    fan_specific_power_w_per_m3_s: float = 600.0
+    infiltration_base_exchange_m3_m2_s: float = 1.5e-4
+    infiltration_wind_gain_m3_m2_s_per_m_s: float = 2.0e-5
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "VentilationDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        RoofVent(
+            roof_to_floor_area_ratio=self.roof_to_floor_area_ratio,
+            discharge_coefficient=self.discharge_coefficient,
+            wind_pressure_coefficient=self.wind_pressure_coefficient,
+            vent_height_m=self.vent_height_m,
+            leakage_coefficient=self.leakage_coefficient,
+            flow_resistance_coefficient=self.flow_resistance_coefficient,
+            screen_flow_resistance_coefficient=self.screen_flow_resistance_coefficient,
+        )
+        if self.roof_vent_area_m2 is not None and self.roof_vent_area_m2 < 0.0:
+            raise ValueError("ventilation.roof_vent_area_m2 must be non-negative")
+        InfiltrationLeakage(
+            base_exchange_m3_m2_s=self.infiltration_base_exchange_m3_m2_s,
+            wind_gain_m3_m2_s_per_m_s=self.infiltration_wind_gain_m3_m2_s_per_m_s,
+        )
+        if self.fan_max_flow_m3_s < 0.0:
+            raise ValueError("ventilation.fan_max_flow_m3_s must be non-negative")
+        if self.fan_specific_power_w_per_m3_s < 0.0:
+            raise ValueError("ventilation.fan_specific_power_w_per_m3_s must be non-negative")
+
+    def effective_roof_to_floor_area_ratio(self, *, floor_area_m2: float | None = None) -> float:
+        self.validate()
+        if self.roof_vent_area_m2 is None:
+            return self.roof_to_floor_area_ratio
+        if floor_area_m2 is None:
+            raise ValueError("floor_area_m2 is required when roof_vent_area_m2 is set")
+        if floor_area_m2 <= 0.0:
+            raise ValueError("floor_area_m2 must be positive")
+        return self.roof_vent_area_m2 / floor_area_m2
+
+    def to_roof_vent(self, *, floor_area_m2: float | None = None) -> RoofVent:
+        self.validate()
+        return RoofVent(
+            roof_to_floor_area_ratio=self.effective_roof_to_floor_area_ratio(floor_area_m2=floor_area_m2),
+            discharge_coefficient=self.discharge_coefficient,
+            wind_pressure_coefficient=self.wind_pressure_coefficient,
+            vent_height_m=self.vent_height_m,
+            leakage_coefficient=self.leakage_coefficient,
+            flow_resistance_coefficient=self.flow_resistance_coefficient,
+            screen_flow_resistance_coefficient=self.screen_flow_resistance_coefficient,
+        )
+
+    def to_fan_ventilator(self, *, floor_area_m2: float) -> FanVentilator | None:
+        self.validate()
+        if self.fan_max_flow_m3_s == 0.0:
+            return None
+        return FanVentilator(
+            max_flow_m3_s=self.fan_max_flow_m3_s,
+            floor_area_m2=floor_area_m2,
+            specific_power_w_per_m3_s=self.fan_specific_power_w_per_m3_s,
+        )
+
+    def to_infiltration(self) -> InfiltrationLeakage:
+        self.validate()
+        return InfiltrationLeakage(
+            base_exchange_m3_m2_s=self.infiltration_base_exchange_m3_m2_s,
+            wind_gain_m3_m2_s_per_m_s=self.infiltration_wind_gain_m3_m2_s_per_m_s,
+        )
+
+
+@dataclass(frozen=True)
+class HumidityControlDefinition:
+    dehumidifier_capacity_kg_m2_s: float = 0.0
+    dehumidifier_electric_power_w_per_kg_s: float = 1.2e6
+    dehumidifier_sensible_heat_fraction: float = 0.65
+    fogging_capacity_kg_m2_s: float = 0.0
+    fogging_pump_power_w_per_kg_s: float = 5.0e4
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "HumidityControlDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        Dehumidifier(
+            capacity_kg_m2_s=self.dehumidifier_capacity_kg_m2_s,
+            electric_power_w_per_kg_s=self.dehumidifier_electric_power_w_per_kg_s,
+            sensible_heat_fraction=self.dehumidifier_sensible_heat_fraction,
+        )
+        FoggingSystem(
+            capacity_kg_m2_s=self.fogging_capacity_kg_m2_s,
+            pump_power_w_per_kg_s=self.fogging_pump_power_w_per_kg_s,
+        )
+
+    def to_dehumidifier(self) -> Dehumidifier | None:
+        self.validate()
+        if self.dehumidifier_capacity_kg_m2_s == 0.0:
+            return None
+        return Dehumidifier(
+            capacity_kg_m2_s=self.dehumidifier_capacity_kg_m2_s,
+            electric_power_w_per_kg_s=self.dehumidifier_electric_power_w_per_kg_s,
+            sensible_heat_fraction=self.dehumidifier_sensible_heat_fraction,
+        )
+
+    def to_fogging_system(self) -> FoggingSystem | None:
+        self.validate()
+        if self.fogging_capacity_kg_m2_s == 0.0:
+            return None
+        return FoggingSystem(
+            capacity_kg_m2_s=self.fogging_capacity_kg_m2_s,
+            pump_power_w_per_kg_s=self.fogging_pump_power_w_per_kg_s,
+        )
+
+
+@dataclass(frozen=True)
+class CO2SourceDefinition:
+    source_type: str = "tank"
+    capacity_mg_m2_s: float = 27.0
+    capacity_multiplier: float = 1.0
+    ventilation_loss_multiplier: float = 1.0
+    purity: float = 0.999
+    co2_yield_mg_j: float = 0.05
+    max_fuel_power_w_m2: float = 0.0
+    capture_efficiency: float = 0.85
+    contaminant_fraction: float = 0.0
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "CO2SourceDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if self.source_type not in {"tank", "flue_gas"}:
+            raise ValueError("co2.source_type must be tank or flue_gas")
+        if self.capacity_multiplier < 0.0:
+            raise ValueError("co2.capacity_multiplier must be non-negative")
+        if self.ventilation_loss_multiplier < 0.0:
+            raise ValueError("co2.ventilation_loss_multiplier must be non-negative")
+        if self.source_type == "tank":
+            CO2Tank(capacity_mg_m2_s=self.capacity_mg_m2_s * self.capacity_multiplier, purity=self.purity)
+        else:
+            FlueGasCO2Source(
+                co2_yield_mg_j=self.co2_yield_mg_j,
+                max_fuel_power_w_m2=self.max_fuel_power_w_m2 * self.capacity_multiplier,
+                capture_efficiency=self.capture_efficiency,
+                contaminant_fraction=self.contaminant_fraction,
+            )
+
+    def to_source(self) -> CO2Tank | FlueGasCO2Source:
+        self.validate()
+        if self.source_type == "tank":
+            return CO2Tank(capacity_mg_m2_s=self.capacity_mg_m2_s * self.capacity_multiplier, purity=self.purity)
+        return FlueGasCO2Source(
+            co2_yield_mg_j=self.co2_yield_mg_j,
+            max_fuel_power_w_m2=self.max_fuel_power_w_m2 * self.capacity_multiplier,
+            capture_efficiency=self.capture_efficiency,
+            contaminant_fraction=self.contaminant_fraction,
+        )
+
+
+@dataclass(frozen=True)
+class IrrigationDefinition:
+    emitter_flow_l_h: float = 2.0
+    emitters_per_m2: float = 2.5
+    uniformity: float = 0.9
+    ec_ds_m: float | None = None
+    ph: float | None = None
+    nutrient_concentration_mg_l: dict[str, float] | None = None
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "IrrigationDefinition":
+        values = dict(mapping)
+        nutrients = values.pop("nutrient_concentration_mg_l", None)
+        return cls(
+            nutrient_concentration_mg_l=dict(nutrients) if nutrients is not None else None,
+            **_reject_unknown(cls, values),
+        )
+
+    def validate(self) -> None:
+        DripperLine(
+            emitter_flow_l_h=self.emitter_flow_l_h,
+            emitters_per_m2=self.emitters_per_m2,
+            uniformity=self.uniformity,
+        )
+        self.to_solution()
+
+    def to_dripper_line(self) -> DripperLine:
+        self.validate()
+        return DripperLine(
+            emitter_flow_l_h=self.emitter_flow_l_h,
+            emitters_per_m2=self.emitters_per_m2,
+            uniformity=self.uniformity,
+        )
+
+    def to_solution(self) -> FertigationSolution:
+        return FertigationSolution(
+            ec_ds_m=self.ec_ds_m,
+            ph=self.ph,
+            nutrient_concentration_mg_l=self.nutrient_concentration_mg_l,
+        )
+
+
+@dataclass(frozen=True)
+class EquipmentInventory:
+    lighting: LampFixture
+    screens: tuple[MovableScreen, ...]
+    roof_vent: RoofVent
+    fan_ventilator: FanVentilator | None
+    infiltration: InfiltrationLeakage
+    dehumidifier: Dehumidifier | None
+    fogging_system: FoggingSystem | None
+    co2_source: CO2Tank | FlueGasCO2Source
+    dripper_line: DripperLine
+    fertigation_solution: FertigationSolution
+
+
+@dataclass(frozen=True)
+class EquipmentDefinition:
+    lighting: LightingDefinition = field(default_factory=LightingDefinition)
+    screens: tuple[ScreenDefinition, ...] = field(default_factory=lambda: (ScreenDefinition(),))
+    ventilation: VentilationDefinition = field(default_factory=VentilationDefinition)
+    humidity: HumidityControlDefinition = field(default_factory=HumidityControlDefinition)
+    co2: CO2SourceDefinition = field(default_factory=CO2SourceDefinition)
+    irrigation: IrrigationDefinition = field(default_factory=IrrigationDefinition)
+    low_pipe_heat_share: float = 0.68
+    upper_pipe_heat_share: float = 0.32
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "EquipmentDefinition":
+        values = dict(mapping)
+        lighting = LightingDefinition.from_mapping(dict(values.pop("lighting", {})))
+        screens = tuple(ScreenDefinition.from_mapping(dict(item)) for item in values.pop("screens", ()))
+        ventilation = VentilationDefinition.from_mapping(dict(values.pop("ventilation", {})))
+        humidity = HumidityControlDefinition.from_mapping(dict(values.pop("humidity", {})))
+        co2 = CO2SourceDefinition.from_mapping(dict(values.pop("co2", {})))
+        irrigation = IrrigationDefinition.from_mapping(dict(values.pop("irrigation", {})))
+        return cls(
+            lighting=lighting,
+            screens=screens or (ScreenDefinition(),),
+            ventilation=ventilation,
+            humidity=humidity,
+            co2=co2,
+            irrigation=irrigation,
+            **_reject_unknown(cls, values),
+        )
+
+    def validate(self) -> None:
+        self.lighting.validate()
+        for screen in self.screens:
+            screen.validate()
+        self.ventilation.validate()
+        self.humidity.validate()
+        self.co2.validate()
+        self.irrigation.validate()
+        if self.low_pipe_heat_share < 0.0 or self.upper_pipe_heat_share < 0.0:
+            raise ValueError("pipe heat shares must be non-negative")
+        if self.low_pipe_heat_share + self.upper_pipe_heat_share <= 0.0:
+            raise ValueError("at least one pipe heat share must be positive")
+
+    def thermal_screen_asset(self, *, name: str = "thermal_screen") -> ThermalScreen | None:
+        for screen in self.screens:
+            if screen.screen_type == "thermal":
+                return ThermalScreen(name=name)
+        return None
+
+    def screen_models(self) -> tuple[MovableScreen, ...]:
+        self.validate()
+        return tuple(screen.to_screen() for screen in self.screens)
+
+    def to_inventory(self, *, floor_area_m2: float) -> EquipmentInventory:
+        self.validate()
+        return EquipmentInventory(
+            lighting=self.lighting.to_fixture(),
+            screens=self.screen_models(),
+            roof_vent=self.ventilation.to_roof_vent(floor_area_m2=floor_area_m2),
+            fan_ventilator=self.ventilation.to_fan_ventilator(floor_area_m2=floor_area_m2),
+            infiltration=self.ventilation.to_infiltration(),
+            dehumidifier=self.humidity.to_dehumidifier(),
+            fogging_system=self.humidity.to_fogging_system(),
+            co2_source=self.co2.to_source(),
+            dripper_line=self.irrigation.to_dripper_line(),
+            fertigation_solution=self.irrigation.to_solution(),
+        )
+
+    @property
+    def effective_co2_injection_capacity_mg_m2_s(self) -> float:
+        source = self.co2.to_source()
+        if isinstance(source, CO2Tank):
+            return source.capacity_mg_m2_s * source.purity
+        return source.dose(1.0).co2_flow_mg_m2_s
+
+
+@dataclass(frozen=True)
+class CropDefinition:
+    crop_type: str = "tomato"
+    cultivar: str | None = None
+    parameters: TomatoCropParameters = field(default_factory=TomatoCropParameters)
+    fruit_development: FruitDevelopmentParameters = field(default_factory=FruitDevelopmentParameters)
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "CropDefinition":
+        values = dict(mapping)
+        parameters = _dataclass_from_mapping(TomatoCropParameters, dict(values.pop("parameters", {})))
+        fruit = _dataclass_from_mapping(FruitDevelopmentParameters, dict(values.pop("fruit_development", {})))
+        return cls(parameters=parameters, fruit_development=fruit, **_reject_unknown(cls, values))
+
+    def validate(self) -> None:
+        if self.crop_type != "tomato":
+            raise ValueError("only tomato crop projects are supported today")
+        if self.parameters.lai_max <= 0.0:
+            raise ValueError("crop.parameters.lai_max must be positive")
+        if self.fruit_development.n_dev <= 0:
+            raise ValueError("crop.fruit_development.n_dev must be positive")
+
+
+@dataclass(frozen=True)
+class SimulationCaseDefinition:
+    name: str
+    start_s: float = 0.0
+    stop_s: float = 86400.0
+    dt_s: float = 300.0
+    model: str = "greenhouse_unit"
+    forcing_source: str | None = None
+    notes: str = ""
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "SimulationCaseDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if not self.name:
+            raise ValueError("simulation case name must not be empty")
+        if self.model not in {"greenhouse_unit", "greenhouse_1"}:
+            raise ValueError("simulation case model must be greenhouse_unit or greenhouse_1")
+        self.to_simulation_config().validate()
+
+    def to_simulation_config(self) -> SimulationConfig:
+        return SimulationConfig(start_s=self.start_s, stop_s=self.stop_s, dt_s=self.dt_s)
+
+
+@dataclass(frozen=True)
+class GreenhouseCalibrationProfile:
+    name: str = "measured_replay"
+    source: str = ""
+    score: float | None = None
+    valid_record_count: int | None = None
+    dropped_record_count: int | None = None
+    pipe_heat_transfer_multiplier: float = 1.0
+    effective_envelope_u_w_m2_k: float | None = None
+    ventilation_opening_scale: float = 1.0
+    condensation_multiplier: float = 1.0
+    vent_area_multiplier: float = 1.0
+    vent_discharge_coefficient: float = 0.75
+    vent_flow_resistance_coefficient: float = 0.0
+    co2_capacity_multiplier: float = 1.0
+    co2_ventilation_loss_multiplier: float = 1.0
+    co2_injection_duty_factor: float = 1.0
+    co2_injection_timing_blend: float = 0.0
+    co2_pulse_gain: float = 0.0
+    co2_pulse_time_constant_s: float = 300.0
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "GreenhouseCalibrationProfile":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if not self.name:
+            raise ValueError("calibration profile name must not be empty")
+        if self.score is not None and self.score < 0.0:
+            raise ValueError("calibration score must be non-negative")
+        if self.valid_record_count is not None and self.valid_record_count < 0:
+            raise ValueError("valid_record_count must be non-negative")
+        if self.dropped_record_count is not None and self.dropped_record_count < 0:
+            raise ValueError("dropped_record_count must be non-negative")
+        if self.pipe_heat_transfer_multiplier < 0.0:
+            raise ValueError("pipe_heat_transfer_multiplier must be non-negative")
+        if self.effective_envelope_u_w_m2_k is not None and self.effective_envelope_u_w_m2_k < 0.0:
+            raise ValueError("effective_envelope_u_w_m2_k must be non-negative")
+        if self.ventilation_opening_scale < 0.0:
+            raise ValueError("ventilation_opening_scale must be non-negative")
+        if self.condensation_multiplier < 0.0:
+            raise ValueError("condensation_multiplier must be non-negative")
+        if self.vent_area_multiplier < 0.0:
+            raise ValueError("vent_area_multiplier must be non-negative")
+        if self.vent_discharge_coefficient < 0.0:
+            raise ValueError("vent_discharge_coefficient must be non-negative")
+        if self.vent_flow_resistance_coefficient < 0.0:
+            raise ValueError("vent_flow_resistance_coefficient must be non-negative")
+        if self.co2_capacity_multiplier < 0.0:
+            raise ValueError("co2_capacity_multiplier must be non-negative")
+        if self.co2_ventilation_loss_multiplier < 0.0:
+            raise ValueError("co2_ventilation_loss_multiplier must be non-negative")
+        if self.co2_injection_duty_factor < 0.0:
+            raise ValueError("co2_injection_duty_factor must be non-negative")
+        if not 0.0 <= self.co2_injection_timing_blend <= 1.0:
+            raise ValueError("co2_injection_timing_blend must be in [0, 1]")
+        if self.co2_pulse_gain < 0.0:
+            raise ValueError("co2_pulse_gain must be non-negative")
+        if self.co2_pulse_time_constant_s <= 0.0:
+            raise ValueError("co2_pulse_time_constant_s must be positive")
+
+
+@dataclass(frozen=True)
+class GreenhouseProject:
+    project_id: str
+    name: str
+    site: SiteDefinition
+    geometry: GreenhouseGeometryDefinition
+    envelope: EnvelopeDefinition = field(default_factory=EnvelopeDefinition)
+    equipment: EquipmentDefinition = field(default_factory=EquipmentDefinition)
+    crop: CropDefinition = field(default_factory=CropDefinition)
+    simulations: tuple[SimulationCaseDefinition, ...] = field(default_factory=tuple)
+    calibration_profiles: tuple[GreenhouseCalibrationProfile, ...] = field(default_factory=tuple)
+    empirical: Greenhouse1EmpiricalCoefficients = field(default_factory=Greenhouse1EmpiricalCoefficients)
+    metadata: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "GreenhouseProject":
+        values = dict(mapping)
+        site = SiteDefinition.from_mapping(dict(values.pop("site")))
+        geometry = GreenhouseGeometryDefinition.from_mapping(dict(values.pop("geometry")))
+        envelope = EnvelopeDefinition.from_mapping(dict(values.pop("envelope", {})))
+        equipment = EquipmentDefinition.from_mapping(dict(values.pop("equipment", {})))
+        crop = CropDefinition.from_mapping(dict(values.pop("crop", {})))
+        simulations = tuple(SimulationCaseDefinition.from_mapping(dict(item)) for item in values.pop("simulations", ()))
+        calibration_profiles = tuple(
+            GreenhouseCalibrationProfile.from_mapping(dict(item)) for item in values.pop("calibration_profiles", ())
+        )
+        empirical = _dataclass_from_mapping(Greenhouse1EmpiricalCoefficients, dict(values.pop("empirical", {})))
+        metadata = dict(values.pop("metadata", {}))
+        return cls(
+            site=site,
+            geometry=geometry,
+            envelope=envelope,
+            equipment=equipment,
+            crop=crop,
+            simulations=simulations,
+            calibration_profiles=calibration_profiles,
+            empirical=empirical,
+            metadata=metadata,
+            **_reject_unknown(cls, values),
+        )
+
+    def validate(self) -> None:
+        if not self.project_id:
+            raise ValueError("project_id must not be empty")
+        if not self.name:
+            raise ValueError("project name must not be empty")
+        self.site.validate()
+        self.geometry.validate()
+        self.envelope.validate()
+        self.equipment.validate()
+        self.crop.validate()
+        for case in self.simulations:
+            case.validate()
+        profile_names: set[str] = set()
+        for profile in self.calibration_profiles:
+            profile.validate()
+            if profile.name in profile_names:
+                raise ValueError(f"duplicate calibration profile: {profile.name}")
+            profile_names.add(profile.name)
+
+    def to_mapping(self) -> dict[str, Any]:
+        return _to_mapping(self)
+
+    def simulation_case(self, name: str) -> SimulationCaseDefinition:
+        for case in self.simulations:
+            if case.name == name:
+                return case
+        raise KeyError(f"unknown simulation case: {name}")
+
+    def calibration_profile(self, name: str = "measured_replay") -> GreenhouseCalibrationProfile:
+        for profile in self.calibration_profiles:
+            if profile.name == name:
+                return profile
+        raise KeyError(f"unknown calibration profile: {name}")
+
+    def to_greenhouse_unit_parameters(self) -> GreenhouseUnitParameters:
+        self.validate()
+        envelope_assembly = self.envelope.to_assembly(floor_area_m2=self.geometry.floor_area_m2)
+        return GreenhouseUnitParameters(
+            floor_area_m2=self.geometry.floor_area_m2,
+            height_m=self.geometry.effective_height_m,
+            roof_vent=self.equipment.ventilation.to_roof_vent(floor_area_m2=self.geometry.floor_area_m2),
+            envelope_u_w_m2_k=self.envelope.effective_cover_u_w_m2_k(floor_area_m2=self.geometry.floor_area_m2),
+            envelope_assembly=envelope_assembly,
+            lighting_heat_fraction=self.equipment.lighting.heat_fraction,
+            lighting_par_umol_j=self.equipment.lighting.par_efficiency_umol_j,
+            co2_ventilation_exchange_multiplier=self.equipment.co2.ventilation_loss_multiplier,
+        )
+
+    def to_greenhouse_1_parameters(self) -> Greenhouse1Parameters:
+        self.validate()
+        total_share = self.equipment.low_pipe_heat_share + self.equipment.upper_pipe_heat_share
+        return Greenhouse1Parameters(
+            surface_m2=self.geometry.floor_area_m2,
+            base_height_m=self.geometry.gutter_height_m,
+            screen_extra_height_m=max(0.0, self.geometry.effective_height_m - self.geometry.gutter_height_m),
+            cover_slope_rad=self.geometry.cover_slope_rad or Greenhouse1Parameters().cover_slope_rad,
+            cover_u_w_m2_k=self.envelope.effective_cover_u_w_m2_k(floor_area_m2=self.geometry.floor_area_m2),
+            screen_heat_loss_reduction=self.envelope.screen_heat_loss_reduction,
+            screen_solar_reduction=self.envelope.screen_solar_reduction,
+            illumination_power_w_m2=self.equipment.lighting.installed_power_w_m2,
+            illumination_heat_fraction=self.equipment.lighting.heat_fraction,
+            low_pipe_heat_share=self.equipment.low_pipe_heat_share / total_share,
+            upper_pipe_heat_share=self.equipment.upper_pipe_heat_share / total_share,
+            co2_injection_capacity_mg_m2_s=self.equipment.effective_co2_injection_capacity_mg_m2_s,
+            empirical=self.empirical,
+        )
+
+    def greenhouse_asset(self) -> Greenhouse:
+        return self.geometry.to_greenhouse_asset(name=self.project_id)
+
+    def equipment_inventory(self) -> EquipmentInventory:
+        self.validate()
+        return self.equipment.to_inventory(floor_area_m2=self.geometry.floor_area_m2)
+
+
+def _dataclass_from_mapping(model_type, mapping: dict[str, Any]):
+    allowed = {field.name for field in fields(model_type)}
+    unknown = set(mapping) - allowed
+    if unknown:
+        joined = ", ".join(sorted(unknown))
+        raise ValueError(f"Unknown fields for {model_type.__name__}: {joined}")
+    return model_type(**mapping)
+
+
+def _reject_unknown(model_type, mapping: dict[str, Any]) -> dict[str, Any]:
+    allowed = {field.name for field in fields(model_type)}
+    unknown = set(mapping) - allowed
+    if unknown:
+        joined = ", ".join(sorted(unknown))
+        raise ValueError(f"Unknown fields for {model_type.__name__}: {joined}")
+    return mapping
+
+
+def _to_mapping(value):
+    if is_dataclass(value):
+        return {key: _to_mapping(item) for key, item in asdict(value).items()}
+    if isinstance(value, tuple):
+        return [_to_mapping(item) for item in value]
+    if isinstance(value, list):
+        return [_to_mapping(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _to_mapping(item) for key, item in value.items()}
+    return value
+
+
+__all__ = [
+    "CO2SourceDefinition",
+    "CropDefinition",
+    "EnvelopeBoundaryDefinition",
+    "EnvelopeDefinition",
+    "EquipmentDefinition",
+    "EquipmentInventory",
+    "GreenhouseCalibrationProfile",
+    "GreenhouseGeometryDefinition",
+    "GreenhouseProject",
+    "HumidityControlDefinition",
+    "IrrigationDefinition",
+    "LightingDefinition",
+    "ScreenDefinition",
+    "SimulationCaseDefinition",
+    "SiteDefinition",
+    "VentilationDefinition",
+    "WeatherFileDefinition",
+]

@@ -1,0 +1,191 @@
+from datetime import datetime, timedelta
+import tempfile
+import unittest
+from pathlib import Path
+
+from greenflux.analysis import (
+    GreenLightCalibrationParameters,
+    GreenLightCalibrationObjective,
+    build_greenlight_project,
+    calibrate_and_validate_greenlight,
+    calibrate_greenlight_environment,
+    calibrate_greenlight_parameters,
+    calibrate_greenlight_replay,
+    choose_climate_parameters,
+    choose_co2_injection_duty_factor,
+    choose_condensation_multiplier,
+    choose_effective_envelope_u,
+    filter_greenlight_replay_records,
+    simulate_greenlight_open_loop,
+    split_calibration_records,
+    write_greenlight_replay_calibration_outputs,
+)
+from greenflux.io.calibration_data import CalibrationClimateRecord
+
+
+def _record(index: int) -> CalibrationClimateRecord:
+    return CalibrationClimateRecord(
+        time_s=300.0 * index,
+        timestamp=datetime(2009, 10, 19, 15, 15) + timedelta(minutes=5 * index),
+        source="greenlight:HPS",
+        outside_temperature_c=10.0,
+        outside_relative_humidity_percent=60.0,
+        global_radiation_w_m2=100.0,
+        wind_speed_m_s=3.0,
+        indoor_temperature_c=22.0,
+        indoor_relative_humidity_percent=70.0,
+        indoor_co2_ppm=650.0,
+        lighting_percent=50.0,
+        energy_screen_percent=20.0,
+        blackout_screen_percent=0.0,
+        vent_lee_percent=5.0,
+        vent_wind_percent=5.0,
+        pipe_grow_temperature_c=35.0,
+        pipe_low_temperature_c=45.0,
+        co2_injection=1.0,
+    )
+
+
+class GreenLightValidationTest(unittest.TestCase):
+    def test_builds_greenlight_project_from_methodology(self):
+        project = build_greenlight_project("HPS")
+
+        self.assertEqual(project.geometry.floor_area_m2, 144.0)
+        self.assertEqual(project.geometry.gutter_height_m, 5.7)
+        self.assertEqual(project.equipment.lighting.installed_power_w_m2, 110.0)
+        self.assertAlmostEqual(project.equipment.co2.capacity_mg_m2_s, 5.0)
+
+    def test_simulates_open_loop_samples(self):
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
+
+        self.assertEqual(len(result.samples), 2)
+        self.assertIn("air_temperature_c", result.metrics)
+        self.assertIn("vapour_pressure_pa", result.metrics)
+        self.assertGreater(result.samples[0].measured_vapour_pressure_pa, 0.0)
+        self.assertGreater(result.samples[0].simulated_vapour_pressure_pa, 0.0)
+        self.assertGreater(result.samples[0].lighting_power_w_m2, 0.0)
+        self.assertGreater(result.samples[0].co2_injection_mg_m2_s, 0.0)
+        self.assertGreaterEqual(result.samples[0].vapour_condensation_kg_m2_s, 0.0)
+
+    def test_selects_co2_duty_factor(self):
+        duty = choose_co2_injection_duty_factor(tuple(_record(index) for index in range(3)), installation="HPS")
+
+        self.assertGreaterEqual(duty, 0.0)
+        self.assertLessEqual(duty, 1.0)
+
+    def test_selects_effective_envelope_u(self):
+        value = choose_effective_envelope_u(tuple(_record(index) for index in range(3)), installation="HPS")
+
+        self.assertGreater(value, 0.0)
+
+    def test_selects_joint_climate_parameters(self):
+        pipe, envelope_u, ventilation_scale = choose_climate_parameters(tuple(_record(index) for index in range(3)), installation="HPS")
+
+        self.assertGreater(pipe, 0.0)
+        self.assertGreater(envelope_u, 0.0)
+        self.assertGreater(ventilation_scale, 0.0)
+
+    def test_selects_condensation_multiplier(self):
+        multiplier = choose_condensation_multiplier(tuple(_record(index) for index in range(3)), installation="HPS")
+
+        self.assertGreaterEqual(multiplier, 0.0)
+
+    def test_splits_records_for_train_validation(self):
+        train, validation = split_calibration_records(
+            tuple(_record(index) for index in range(6)),
+            train_hours=0.1,
+            validation_hours=0.2,
+        )
+
+        self.assertGreaterEqual(len(train), 2)
+        self.assertGreaterEqual(len(validation), 2)
+        self.assertLess(train[-1].time_s, validation[0].time_s)
+
+    def test_calibrates_and_validates_with_fixed_parameters(self):
+        records = tuple(_record(index) for index in range(8))
+
+        parameters = calibrate_greenlight_parameters(records[:4], installation="HPS")
+        split = calibrate_and_validate_greenlight(records, installation="HPS", train_hours=0.25, validation_hours=0.25)
+
+        self.assertGreater(parameters.effective_envelope_u_w_m2_k, 0.0)
+        self.assertEqual(split.installation, "HPS")
+        self.assertIn("air_temperature_c", split.validation.metrics)
+
+    def test_filters_records_without_required_replay_fields(self):
+        valid = _record(0)
+        invalid = CalibrationClimateRecord(
+            time_s=300.0,
+            timestamp=datetime(2009, 10, 19, 15, 20),
+            source="greenlight:HPS",
+            outside_temperature_c=None,
+            outside_relative_humidity_percent=60.0,
+            indoor_temperature_c=22.0,
+            indoor_relative_humidity_percent=70.0,
+            indoor_co2_ppm=650.0,
+            lighting_percent=50.0,
+        )
+
+        records, dropped = filter_greenlight_replay_records((valid, invalid))
+
+        self.assertEqual(records, (valid,))
+        self.assertEqual(dropped, 1)
+
+    def test_calibrates_replay_and_writes_artifacts(self):
+        records = tuple(_record(index) for index in range(5))
+
+        result = calibrate_greenlight_replay(records, installation="HPS", objective=GreenLightCalibrationObjective())
+
+        self.assertEqual(result.installation, "HPS")
+        self.assertEqual(result.valid_record_count, 5)
+        self.assertEqual(result.dropped_record_count, 0)
+        self.assertGreaterEqual(result.score, 0.0)
+        with tempfile.TemporaryDirectory() as directory:
+            parameters_path, report_path, csv_path = write_greenlight_replay_calibration_outputs(result, Path(directory))
+
+            self.assertTrue(parameters_path.exists())
+            self.assertTrue(report_path.exists())
+            self.assertTrue(csv_path.exists())
+            self.assertIn("pipe_heat_transfer_multiplier", parameters_path.read_text(encoding="utf-8"))
+
+    def test_objective_can_score_vapour_pressure(self):
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
+        objective = GreenLightCalibrationObjective(
+            temperature_weight=0.0,
+            humidity_weight=0.0,
+            vapour_pressure_weight=1.0,
+            co2_weight=0.0,
+        )
+
+        self.assertGreaterEqual(objective.score(result), 0.0)
+
+    def test_calibrates_environment_with_joint_objective(self):
+        records = tuple(_record(index) for index in range(5))
+        initial = GreenLightCalibrationParameters(
+            pipe_heat_transfer_multiplier=1.0,
+            effective_envelope_u_w_m2_k=2.0,
+            ventilation_opening_scale=1.0,
+            co2_injection_duty_factor=1.0,
+            condensation_multiplier=1.0,
+        )
+
+        result = calibrate_greenlight_environment(
+            records,
+            installation="HPS",
+            initial_parameters=initial,
+            rounds=1,
+            candidate_pipe_multipliers=(1.0,),
+            candidate_u_w_m2_k=(2.0,),
+            candidate_ventilation_scales=(1.0,),
+            candidate_co2_duty_factors=(1.0,),
+            candidate_condensation_multipliers=(0.0, 1.0),
+            use_scipy=False,
+        )
+
+        self.assertEqual(result.installation, "HPS")
+        self.assertGreaterEqual(result.score, 0.0)
+        self.assertGreaterEqual(len(result.score_history), 1)
+        self.assertIn("vapour_pressure_pa", result.validation.metrics)
+
+
+if __name__ == "__main__":
+    unittest.main()
