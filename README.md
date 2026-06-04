@@ -13,6 +13,8 @@ not require cloned vendor repositories.
 - reusable equations for psychrometrics, heat, vapour, CO2 and ventilation
 - equipment models for lighting, screens, heating, humidity control, CO2,
   irrigation and envelope losses
+- shared actuation commands and management policies for controllable greenhouse
+  operation
 - tomato crop and biomass models with calibration utilities
 - project definitions for site, geometry, equipment, crop and simulation cases
 - problem, experiment and benchmark wrappers for reproducible greenhouse studies

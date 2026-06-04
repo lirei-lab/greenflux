@@ -33,20 +33,21 @@ A project answers: what greenhouse are we modelling?
 - one `GreenhouseProject`
 - one simulation case
 - an objective
-- default control actions
+- default actuation commands
 - initial climate conditions
 - resolved weather forcing
 
 The environment exposes a deterministic sequential interface:
 
 ```python
-from greenflux.problems import GreenhouseAction, GreenhouseProblem
+from greenflux.actuation import GreenhouseActuation
+from greenflux.problems import GreenhouseProblem
 
 problem = GreenhouseProblem(
     problem_id="winter_climate",
     project=project,
     case_name="winter_day",
-    default_action=GreenhouseAction(heating_power_w_m2=60.0),
+    default_action=GreenhouseActuation(heating_power_w_m2=60.0),
 )
 
 result = problem.environment(weather=weather).run()
@@ -55,6 +56,27 @@ result = problem.environment(weather=weather).run()
 Actions are greenhouse controls such as vent opening, screen closure, heating,
 lighting, CO2 injection and vapour source/sink terms. Observations are compact
 records with temperature, RH, vapour pressure, CO2 and harvested dry mass.
+
+The action contract itself lives in `greenflux.actuation`, so controllers,
+management policies and problem environments use the same physical command
+language without mixing actuator definitions with decision logic.
+
+Management policies live in `greenflux.management` and produce those
+actuation commands:
+
+```python
+from greenflux.actuation import GreenhouseActuation
+from greenflux.management import DayNightManagementPolicy
+
+policy = DayNightManagementPolicy(
+    day_command=GreenhouseActuation(lighting_power_w_m2=80.0),
+    night_command=GreenhouseActuation(screen_closure=1.0, heating_power_w_m2=40.0),
+)
+
+result = problem.environment(weather=weather).run(
+    action_schedule=lambda time_s, state: policy.action(time_s=time_s, state=state)
+)
+```
 
 ## Experiment
 

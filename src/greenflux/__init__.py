@@ -142,6 +142,7 @@ from greenflux.simulators import (
     simulate_fixed_step,
     simulate_ivp,
 )
+from greenflux.actuation import ActuationLimits, GreenhouseActuation
 from greenflux.problems import (
     GreenhouseAction,
     GreenhouseEnvironment,
@@ -159,8 +160,10 @@ from greenflux.benchmarks import (
     GreenhouseBenchmarkCaseResult,
     GreenhouseBenchmarkResult,
 )
+from greenflux.management import DayNightManagementPolicy, ManagementPolicy, StaticManagementPolicy, TimeWindow
 
 __all__ = [
+    "ActuationLimits",
     "AirState",
     "AirVapourPressure",
     "BenchmarkThreshold",
@@ -189,6 +192,7 @@ __all__ = [
     "EquipmentInventory",
     "Floor",
     "Greenhouse",
+    "GreenhouseActuation",
     "GreenhouseAction",
     "GreenhouseAir",
     "GreenhouseAirParameters",
@@ -225,6 +229,7 @@ __all__ = [
     "IrrigationDefinition",
     "KNOWN_CALIBRATION_DATA_SOURCES",
     "LightingDefinition",
+    "ManagementPolicy",
     "ObjectiveEvaluation",
     "PressureDrop",
     "PIDController",
@@ -240,6 +245,9 @@ __all__ = [
     "SiteDefinition",
     "ThermalScreen",
     "ThermalLayer",
+    "StaticManagementPolicy",
+    "DayNightManagementPolicy",
+    "TimeWindow",
     "TomatoCropModel",
     "TomatoCropConfig",
     "TomatoCropParameters",

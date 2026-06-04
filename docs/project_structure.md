@@ -13,6 +13,11 @@ simulation file.
 - `greenflux.components`: physical component models such as air zones,
   cover, canopy, floor, thermal screen and solar balance.
 - `greenflux.controls`: climate and low-level controls.
+- `greenflux.actuation`: shared physical actuator command objects used by
+  controls, management policies and problem environments. This centralizes the
+  language of actions without embedding decision logic.
+- `greenflux.management`: high-level operational policies that produce
+  actuation commands, such as static or day/night management schedules.
 - `greenflux.hvac`: HVAC equipment, storage components and HVAC controls.
 - `greenflux.equipment`: first-class greenhouse equipment models such as
   lamps, boilers, pipe circuits, screens, ventilation, humidity control, CO2
@@ -39,8 +44,9 @@ simulation file.
   layer for creating reusable greenhouse projects before building executable
   model parameters.
 - `greenflux.problems`: problem-centric wrappers over projects. A greenhouse
-  problem binds one project, one simulation case, an objective, controls,
-  weather forcing and initial conditions into a deterministic environment.
+  problem binds one project, one simulation case, an objective, actuation
+  schedule, weather forcing and initial conditions into a deterministic
+  environment.
 - `greenflux.experiments`: reproducible experiment packages that run one
   problem and emit compact summaries with objective metrics, final observations
   and provenance.

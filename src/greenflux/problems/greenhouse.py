@@ -2,47 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from statistics import mean
 
+from greenflux.actuation import ActionSchedule, GreenhouseActuation, GreenhouseAction
 from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure
 from greenflux.projects import GreenhouseProject, resolve_project_weather
 from greenflux.projects.builder import build_greenhouse_unit, initial_greenhouse_unit_state
 from greenflux.simulators import SimulationResult, simulate_fixed_step
 from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState, GreenhouseUnitStep
 from greenflux.weather import WeatherDataset
-
-
-@dataclass(frozen=True)
-class GreenhouseAction:
-    """Controllable greenhouse inputs for one decision step."""
-
-    roof_opening: float = 0.0
-    screen_closure: float = 0.0
-    heating_power_w_m2: float = 0.0
-    lighting_power_w_m2: float = 0.0
-    co2_injection_mg_m2_s: float = 0.0
-    vapour_source_kg_m2_s: float = 0.0
-    vapour_sink_kg_m2_s: float = 0.0
-
-    def validate(self) -> None:
-        if not 0.0 <= self.roof_opening <= 1.0:
-            raise ValueError("action.roof_opening must be in [0, 1]")
-        if not 0.0 <= self.screen_closure <= 1.0:
-            raise ValueError("action.screen_closure must be in [0, 1]")
-        for name, value in (
-            ("action.heating_power_w_m2", self.heating_power_w_m2),
-            ("action.lighting_power_w_m2", self.lighting_power_w_m2),
-            ("action.co2_injection_mg_m2_s", self.co2_injection_mg_m2_s),
-            ("action.vapour_source_kg_m2_s", self.vapour_source_kg_m2_s),
-            ("action.vapour_sink_kg_m2_s", self.vapour_sink_kg_m2_s),
-        ):
-            if value < 0.0:
-                raise ValueError(f"{name} must be non-negative")
-
-
-ActionSchedule = Callable[[float, GreenhouseUnitState], GreenhouseAction]
 
 
 @dataclass(frozen=True)
@@ -150,7 +119,7 @@ class GreenhouseProblem:
     project: GreenhouseProject
     case_name: str
     objective: GreenhouseObjective = GreenhouseObjective()
-    default_action: GreenhouseAction = GreenhouseAction()
+    default_action: GreenhouseActuation = GreenhouseActuation()
     outside_co2_mg_m3: float = 700.0
     initial_air_temperature_c: float = 20.0
     initial_relative_humidity_percent: float = 70.0
@@ -204,23 +173,10 @@ class GreenhouseEnvironment:
             co2_ppm=self.problem.initial_co2_ppm,
         )
 
-    def inputs_at(self, time_s: float, state: GreenhouseUnitState, action: GreenhouseAction | None = None) -> GreenhouseUnitInputs:
+    def inputs_at(self, time_s: float, state: GreenhouseUnitState, action: GreenhouseActuation | None = None) -> GreenhouseUnitInputs:
         selected_action = action or self.problem.default_action
-        selected_action.validate()
         record = self.weather.record_at(time_s)
-        base = record.to_greenhouse_unit_inputs(
-            outside_co2_mg_m3=self.problem.outside_co2_mg_m3,
-            roof_opening=selected_action.roof_opening,
-            screen_closure=selected_action.screen_closure,
-            heating_power_w_m2=selected_action.heating_power_w_m2,
-            lighting_power_w_m2=selected_action.lighting_power_w_m2,
-        )
-        return replace(
-            base,
-            co2_injection_mg_m2_s=selected_action.co2_injection_mg_m2_s,
-            vapour_source_kg_m2_s=selected_action.vapour_source_kg_m2_s,
-            vapour_sink_kg_m2_s=selected_action.vapour_sink_kg_m2_s,
-        )
+        return selected_action.to_greenhouse_unit_inputs(record, outside_co2_mg_m3=self.problem.outside_co2_mg_m3)
 
     def run(
         self,

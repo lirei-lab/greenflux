@@ -21,7 +21,7 @@ UV_CACHE_DIR=/tmp/uv-cache uv build
 The latest full test run completed with:
 
 ```text
-Ran 276 tests
+Ran 283 tests
 OK
 ```
 
