@@ -98,6 +98,12 @@ vendored reference repositories; see
 [docs/data_access.md](docs/data_access.md) for download instructions, licenses
 and the expected local dataset layout.
 
+To download and prepare the supported calibration datasets automatically:
+
+```bash
+uv run python scripts/download_calibration_data.py --dataset all
+```
+
 ## Typical Workflows
 
 ### Simulate a Project

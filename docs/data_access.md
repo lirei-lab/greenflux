@@ -104,6 +104,37 @@ current GreenFlux calibration and validation workflows.
 
 ## Verify The Data Layout
 
+GreenFlux includes a helper script that can download and prepare the supported
+external datasets:
+
+```bash
+uv run python scripts/download_calibration_data.py --dataset all
+```
+
+The script downloads files into `data/downloads/` and extracts them into
+`data/raw/`. GreenLight archives are extracted with Python's standard `zipfile`
+module. The AGC archive is a `.7z` file, so extraction requires a local `7z`,
+`7zz` or `7za` executable. If no 7zip executable is installed, the script still
+downloads the AGC archive and tells you where to extract it manually.
+
+Useful variants:
+
+```bash
+uv run python scripts/download_calibration_data.py --dataset greenlight
+uv run python scripts/download_calibration_data.py --dataset agc --no-extract
+uv run python scripts/download_calibration_data.py --verify-only
+```
+
+If you already downloaded the archives manually, reuse them:
+
+```bash
+uv run python scripts/download_calibration_data.py \
+  --dataset greenlight \
+  --no-download \
+  --greenlight-raw-archive data/raw/greenlight_Raw_data.zip \
+  --greenlight-processed-archive data/raw/greenlight_Processed_data.zip
+```
+
 Run the dataset inspection script after extraction:
 
 ```bash
