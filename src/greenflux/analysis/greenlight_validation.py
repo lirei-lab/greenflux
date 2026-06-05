@@ -10,7 +10,7 @@ from math import radians
 from pathlib import Path
 from statistics import mean
 
-from greenflux.analysis.metrics import RegressionMetrics
+from greenflux.analysis.metrics import DynamicRegressionMetrics, RegressionMetrics
 from greenflux.analysis.optimization import BoundedOptimizationOptions, BoundedParameter, minimize_bounded_parameters
 from greenflux.equations.psychrometrics import (
     relative_humidity_from_vapour_pressure,
@@ -104,6 +104,11 @@ class GreenLightValidationResult:
         """Return validation metrics split by physical operating regime."""
 
         return greenlight_regime_metrics(self.samples, min_samples=min_samples)
+
+    def dynamic_metrics(self, *, window_s: float | None = 86400.0) -> dict[str, DynamicRegressionMetrics]:
+        """Return layered dynamic validation metrics for each climate state."""
+
+        return greenlight_dynamic_metrics(self.samples, window_s=window_s)
 
 
 @dataclass(frozen=True)
@@ -1161,6 +1166,42 @@ def _metrics(
     }
 
 
+def greenlight_dynamic_metrics(
+    samples: tuple[GreenLightSimulationSample, ...] | list[GreenLightSimulationSample],
+    *,
+    window_s: float | None = 86400.0,
+) -> dict[str, DynamicRegressionMetrics]:
+    if len(samples) < 2:
+        raise ValueError("dynamic GreenLight metrics require at least two samples")
+    times = tuple(sample.time_s for sample in samples)
+    return {
+        "air_temperature_c": DynamicRegressionMetrics.from_time_series(
+            times,
+            (sample.measured_air_temperature_c for sample in samples),
+            (sample.simulated_air_temperature_c for sample in samples),
+            window_s=window_s,
+        ),
+        "relative_humidity_percent": DynamicRegressionMetrics.from_time_series(
+            times,
+            (sample.measured_relative_humidity_percent for sample in samples),
+            (sample.simulated_relative_humidity_percent for sample in samples),
+            window_s=window_s,
+        ),
+        "vapour_pressure_pa": DynamicRegressionMetrics.from_time_series(
+            times,
+            (sample.measured_vapour_pressure_pa for sample in samples),
+            (sample.simulated_vapour_pressure_pa for sample in samples),
+            window_s=window_s,
+        ),
+        "co2_ppm": DynamicRegressionMetrics.from_time_series(
+            times,
+            (sample.measured_co2_ppm for sample in samples),
+            (sample.simulated_co2_ppm for sample in samples),
+            window_s=window_s,
+        ),
+    }
+
+
 def _write_samples_csv(samples: tuple[GreenLightSimulationSample, ...], path: Path) -> None:
     fieldnames = tuple(GreenLightSimulationSample.__dataclass_fields__)
     with path.open("w", encoding="utf-8", newline="") as handle:
@@ -1200,6 +1241,7 @@ def _write_report(result: GreenLightValidationResult, path: Path, *, plot_writte
             f"| `{variable}` | {metrics.rmse:.3g} | {metrics.mae:.3g} | {metrics.bias:.3g} | "
             f"{metrics.mean_observed:.3g} | {metrics.mean_predicted:.3g} |"
         )
+    _append_dynamic_metrics_table(lines, result.dynamic_metrics())
     _append_regime_metrics_table(lines, result.regime_metrics())
     if plot_written:
         lines.extend(["", "## Plot", "", "![Measured versus simulated comparison](comparison.png)"])
@@ -1510,6 +1552,49 @@ def _append_regime_metrics_table(lines: list[str], regime_metrics: dict[str, dic
             )
 
 
+def _append_dynamic_metrics_table(lines: list[str], dynamic_metrics: dict[str, DynamicRegressionMetrics]) -> None:
+    if not dynamic_metrics:
+        return
+    lines.extend(
+        [
+            "",
+            "## Dynamic Diagnostics",
+            "",
+            "| Variable | Level RMSE | Increment RMSE | Increment-rate RMSE h-1 | Final error | Drift day-1 | Max abs error |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for variable, metrics in dynamic_metrics.items():
+        lines.append(
+            f"| `{variable}` | {metrics.level.rmse:.3g} | {metrics.increments.rmse:.3g} | "
+            f"{metrics.increment_rates_per_s.rmse * 3600.0:.3g} | {metrics.drift.final_error:.3g} | "
+            f"{metrics.drift.drift_per_hour * 24.0:.3g} | {metrics.drift.max_abs_error:.3g} |"
+        )
+
+    window_rows = [
+        (variable, window)
+        for variable, metrics in dynamic_metrics.items()
+        for window in metrics.windows
+    ]
+    if not window_rows:
+        return
+    lines.extend(
+        [
+            "",
+            "### Horizon Windows",
+            "",
+            "| Variable | Window | Samples | RMSE | MAE | Bias |",
+            "| --- | --- | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for variable, window in window_rows:
+        metrics = window.metrics
+        lines.append(
+            f"| `{variable}` | `{window.label}` | {metrics.count} | {metrics.rmse:.3g} | "
+            f"{metrics.mae:.3g} | {metrics.bias:.3g} |"
+        )
+
+
 def _metrics_payload(regime_metrics: dict[str, dict[str, RegressionMetrics]]) -> dict[str, dict[str, dict[str, float]]]:
     return {
         regime: {
@@ -1549,6 +1634,7 @@ __all__ = [
     "choose_effective_envelope_u",
     "choose_pipe_heat_transfer_multiplier",
     "filter_greenlight_replay_records",
+    "greenlight_dynamic_metrics",
     "greenlight_regime_metrics",
     "simulate_greenlight_open_loop",
     "split_calibration_records",

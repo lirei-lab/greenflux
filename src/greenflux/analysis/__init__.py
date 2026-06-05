@@ -21,6 +21,7 @@ from greenflux.analysis.greenlight_validation import (
     choose_effective_envelope_u,
     choose_pipe_heat_transfer_multiplier,
     filter_greenlight_replay_records,
+    greenlight_dynamic_metrics,
     greenlight_regime_metrics,
     simulate_greenlight_open_loop,
     split_calibration_records,
@@ -37,7 +38,16 @@ from greenflux.analysis.crop_calibration import (
     simulate_agc_tomato_crop,
     write_crop_calibration_outputs,
 )
-from greenflux.analysis.metrics import RegressionMetrics, bias, mae, rmse
+from greenflux.analysis.metrics import (
+    DriftMetrics,
+    DynamicRegressionMetrics,
+    RegressionMetrics,
+    WindowedRegressionMetrics,
+    bias,
+    dynamic_metrics,
+    mae,
+    rmse,
+)
 from greenflux.analysis.optimization import (
     BoundedOptimizationOptions,
     BoundedOptimizationResult,
@@ -55,6 +65,8 @@ __all__ = [
     "CropCalibrationParameters",
     "CropCalibrationResult",
     "CropCalibrationSample",
+    "DriftMetrics",
+    "DynamicRegressionMetrics",
     "GreenLightCalibrationParameters",
     "GreenLightCalibrationSplitResult",
     "GreenLightCalibrationObjective",
@@ -64,6 +76,7 @@ __all__ = [
     "GreenLightValidationResult",
     "RegressionMetrics",
     "SweepCase",
+    "WindowedRegressionMetrics",
     "bias",
     "build_greenlight_project",
     "calibrate_agc_tomato_crop",
@@ -77,8 +90,10 @@ __all__ = [
     "choose_effective_envelope_u",
     "choose_pipe_heat_transfer_multiplier",
     "filter_greenlight_replay_records",
+    "greenlight_dynamic_metrics",
     "greenlight_regime_metrics",
     "dataclass_parameter_sweep",
+    "dynamic_metrics",
     "mae",
     "minimize_bounded_parameters",
     "parameter_grid",

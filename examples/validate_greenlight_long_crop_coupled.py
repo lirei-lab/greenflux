@@ -98,6 +98,7 @@ def _summary_payload(result) -> dict[str, object]:
     final = result.samples[-1]
     mean_transpiration = sum(sample.crop_transpiration_kg_m2_s for sample in result.samples) / len(result.samples)
     mean_co2_exchange = sum(sample.crop_co2_exchange_mg_m2_s for sample in result.samples) / len(result.samples)
+    dynamic_metrics = result.dynamic_metrics()
     return {
         "installation": result.installation,
         "assessment": result.assessment(),
@@ -111,6 +112,17 @@ def _summary_payload(result) -> dict[str, object]:
                 "mean_predicted": metrics.mean_predicted,
             }
             for name, metrics in result.metrics.items()
+        },
+        "dynamic_metrics": {
+            name: {
+                "level_rmse": metrics.level.rmse,
+                "increment_rmse": metrics.increments.rmse,
+                "increment_rate_rmse_per_h": metrics.increment_rates_per_s.rmse * 3600.0,
+                "final_error": metrics.drift.final_error,
+                "drift_per_day": metrics.drift.drift_per_hour * 24.0,
+                "max_abs_error": metrics.drift.max_abs_error,
+            }
+            for name, metrics in dynamic_metrics.items()
         },
         "final_crop": {
             "lai": final.crop_lai,

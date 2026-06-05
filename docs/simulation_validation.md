@@ -38,6 +38,27 @@ dosing on/off and high/normal humidity. The optional calibration objective can
 also add a regime-weighted penalty, which makes post-calibration checks harder
 to game with one good average fit.
 
+## Dynamic Error Layers
+
+Validation reports include layered metrics for time-aligned state variables:
+
+- **Level error**: conventional RMSE/MAE/bias on the simulated state value.
+- **Increment error**: RMSE/MAE/bias on `x[t] - x[t-1]`, which checks whether
+  the model responds with the correct step-to-step dynamics even when the
+  absolute level is shifted.
+- **Increment-rate error**: the same increment comparison normalized by `dt`,
+  reported per hour in GreenLight reports.
+- **Drift**: final error, drift per day and maximum absolute error, which
+  separates slow accumulated state error from short-term response error.
+- **Horizon windows**: daily windows by default, so a long replay can show when
+  the calibration starts losing validity.
+
+Increment error is especially important for greenhouse climate and crop-coupled
+states because errors propagate through heat, vapour, CO2 and biomass balances.
+A model can have a tolerable RMSE while still reacting too slowly to lighting,
+ventilation or dosing events; conversely, it can have good increments but a
+biased initial condition or storage state.
+
 ## GreenLight Climate Replay
 
 Dataset: GreenLight LED/HPS Bleiswijk tomato data, 2009-2010.
