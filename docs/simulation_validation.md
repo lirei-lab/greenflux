@@ -1,6 +1,6 @@
 # Simulation Validation
 
-Audit date: 2026-06-04
+Audit date: 2026-06-05
 
 GreenFlux validation is based on running the Python simulator against measured
 greenhouse datasets and checking that the simulated trajectories stay within
@@ -21,7 +21,7 @@ uv build
 The latest full test run completed with:
 
 ```text
-Ran 305 tests
+Ran 316 tests
 OK
 ```
 
@@ -32,11 +32,12 @@ exchange, convection-condensation, convection-evaporation and coupled
 ventilation heat/vapour transfer. See `docs/flow_coupling_validation.md` for
 the current coupling contract.
 
-GreenLight replay reports now include operating-regime diagnostics for
-heating on/off, roof open/closed, screen open/closed, lighting on/off, CO2
-dosing on/off and high/normal humidity. The optional calibration objective can
-also add a regime-weighted penalty, which makes post-calibration checks harder
-to game with one good average fit.
+GreenLight replay reports now include operating-regime diagnostics for heating
+on/off, roof open/closed, screen open/closed, lighting on/off, CO2 dosing
+on/off and high/normal humidity. The calibration objective can also add
+regime-weighted penalties and now includes default residual-aware penalties for
+hidden heat, vapour and CO2 correction terms. This makes post-calibration
+checks harder to game with one good average fit.
 
 ## Dynamic Error Layers
 
@@ -68,6 +69,9 @@ roof vent openings, thermal and blackout screens, pipe temperatures and CO2
 injection state. The model is compared against measured indoor air temperature,
 relative humidity, vapour pressure and CO2 concentration.
 
+The current exported project JSON files use the accepted short-replay
+calibration artifacts below.
+
 | Installation | Valid records | Score | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | Main interpretation |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | HPS | 289 | 1.537 | 2.19 C | 6.68 pp | 267 Pa | 80.7 ppm | Acceptable short replay; CO2 and ventilation are physically coherent. |
@@ -89,6 +93,33 @@ These projects store calibrated physical parameters for envelope heat loss,
 roof ventilation and CO2 equipment. Replay-only parameters such as measured vent
 opening scale, pipe heat multiplier, CO2 timing/pulse and condensation
 multiplier are stored in each project's `measured_replay` calibration profile.
+
+## Residual-Aware Calibration Check
+
+The default replay calibration objective now adds moderate penalties for hidden
+heat, vapour and CO2 residuals reconstructed from state increments. The score
+below is not directly comparable with the exported-project score above because
+it includes residual terms. It is useful for deciding whether a calibration is
+physically cleaner, not only lower in pointwise RMSE.
+
+Command:
+
+```bash
+uv run --extra optimization python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 120
+uv run --extra optimization python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 120
+```
+
+| Installation | Objective score | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | Heat residual RMS | Vapour residual RMS | CO2 residual RMS | Main interpretation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| HPS | 2.086 | 2.74 C | 7.33 pp | 312 Pa | 91.2 ppm | 5.50 W m-2 | 1.90e-6 kg m-2 s-1 | 0.550 mg m-2 s-1 | Lower hidden vapour and CO2 residuals, with similar climate fit. |
+| LED | 2.087 | 1.58 C | 7.15 pp | 332 Pa | 176 ppm | 4.29 W m-2 | 1.56e-6 kg m-2 s-1 | 0.517 mg m-2 s-1 | Lower CO2 residual, but LED CO2 level error still needs better dosing/mixing physics. |
+
+Compared with a state-RMSE-only objective on the same 24 h window, the
+residual-aware run reduced the HPS vapour residual substantially and reduced
+the LED CO2 residual while preserving the same order of climate error. The
+next accepted project export should use a longer search budget and then
+regenerate `projects/greenlight_*_bleiswijk/project.json` only if residuals,
+state errors and operating-regime diagnostics all improve together.
 
 ## Longer Crop-Coupled Replay
 

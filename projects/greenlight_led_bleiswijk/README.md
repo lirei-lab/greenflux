@@ -43,6 +43,10 @@ workflow documented in `docs/real_data_validation.md`.
 
 The public repository stores the exported calibrated `project.json`; raw
 datasets and generated calibration artifacts are intentionally external/local.
+New calibration runs use the residual-aware objective by default, so a fresh
+`scripts/calibrate.py` run can produce different candidate parameters. Reexport
+`project.json` only after the candidate improves state errors, hidden residuals
+and operating-regime diagnostics together.
 
 ## Run With CLI
 

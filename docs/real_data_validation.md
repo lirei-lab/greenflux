@@ -1,6 +1,6 @@
 # Real-Data Greenhouse Validation
 
-Audit date: 2026-06-04
+Audit date: 2026-06-05
 
 The package can now build a greenhouse project from the real GreenLight
 LED/HPS Bleiswijk tomato dataset and compare an open-loop Python simulation
@@ -62,15 +62,17 @@ Outputs:
 
 The replay runner filters records missing required outdoor/indoor climate
 fields, uses measured GreenLight weather and actuator states, fits the same
-climate parameter set, and writes reusable parameter artifacts. The default
-runner now uses a two-stage calibration workflow: a deterministic bounded grid
-for a stable seed, followed by `scipy.optimize.minimize` with Powell search for
-continuous bounded refinement. Heat, vapour and CO2 losses now share the same
-project-defined `RoofVent` exchange rate instead of using separate ventilation
-proxies. The joint environmental objective includes temperature, RH, vapour
-pressure and CO2. CO2 dosing also includes a short-term pulse/memory term so
-measured on/off commands can represent recent local enrichment instead of only
-instantaneous mass flow.
+climate parameter set, and writes reusable parameter artifacts. The runner uses
+a two-stage calibration workflow: a deterministic bounded grid for a stable
+seed, followed by `scipy.optimize.minimize` with Powell search for continuous
+bounded refinement. Heat, vapour and CO2 losses share the same project-defined
+`RoofVent` exchange rate instead of using separate ventilation proxies. CO2
+dosing also includes a short-term pulse/memory term so measured on/off commands
+can represent recent local enrichment instead of only instantaneous mass flow.
+
+The current exported projects use the accepted measured-replay artifacts below.
+They optimize the joint environmental objective with temperature, RH, vapour
+pressure and CO2 level errors.
 
 | Installation | Valid records | Dropped records | Score | Pipe heat multiplier | Effective U | Opening gain | Vent area multiplier | Cd | Flow resistance | CO2 capacity | CO2 vent loss | CO2 timing | CO2 pulse gain | CO2 pulse tau | CO2 duty | Condensation multiplier | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -85,6 +87,24 @@ and the objective can optionally penalize regime-specific failures with
 `regime_weight`. The JSON files in
 `outputs/calibration/greenlight_*_replay/parameters.json` are the current best
 calibrated artifacts for short GreenLight measured replay.
+
+The default calibration objective has since been tightened with residual-aware
+penalties for hidden heat, vapour and CO2 corrections. These residual terms are
+computed from state increments, so they measure whether the simulator needed an
+unmodelled source/sink to explain the observed next state. The latest 24 h
+residual-aware checks used the same 289-record windows and a 120-evaluation
+Powell refinement:
+
+| Installation | Objective score | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | Heat residual RMS | Vapour residual RMS | CO2 residual RMS | Interpretation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| HPS | 2.086 | 2.74 C | 7.33 pp | 312 Pa | 91.2 ppm | 5.50 W m-2 | 1.90e-6 kg m-2 s-1 | 0.550 mg m-2 s-1 | More physically conservative vapour/CO2 balance; temperature remains usable. |
+| LED | 2.087 | 1.58 C | 7.15 pp | 332 Pa | 176 ppm | 4.29 W m-2 | 1.56e-6 kg m-2 s-1 | 0.517 mg m-2 s-1 | CO2 residual improves, but CO2 level error still points to dosing/mixing gaps. |
+
+These objective scores include residual penalties and should not be compared
+numerically with the earlier level-RMSE score. They are best read as candidate
+artifacts: before reexporting project JSON, run with a larger search budget and
+accept the new parameters only if state errors, residuals and operating-regime
+tables improve together.
 
 The exported GreenLight project files apply the physical parts of those
 artifacts directly to the project definition: effective envelope U, roof-vent

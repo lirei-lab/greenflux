@@ -90,6 +90,11 @@ equivalent hidden heat, vapour and CO2 source terms.
 The default GreenLight environment calibration also uses a residual-aware
 objective, which penalizes large hidden heat, vapour and CO2 corrections in
 addition to state RMSE.
+Recent residual-aware GreenLight replay checks over the first 289 five-minute
+records reduced hidden dynamic residuals while keeping climate RMSE in the same
+useful range. The residual-aware objective is now the default for new
+calibration runs; exported project JSON files should be regenerated after
+accepting a new calibrated artifact.
 
 ### Build Control and Observability Studies
 
@@ -164,6 +169,9 @@ greenhouse datasets:
 - Packaged reference-table greenhouse examples.
 - Unit and integration tests across equations, equipment, projects, weather,
   crop, calibration and simulation runners.
+
+The latest full local validation run completed 316 unit/integration tests and
+`uv build` successfully.
 
 The implementation is intentionally modular: equations, flows, equipment,
 actuation, management, systems, projects, problems, experiments and validation

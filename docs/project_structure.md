@@ -88,6 +88,7 @@ The core package should stay small and importable for simulation workloads:
 - Plotting: `matplotlib` via the `plots` extra
 - Data analysis: `pandas` and `xarray` via the `data` extra
 - Numerical solvers: `scipy` via the `simulation` extra
+- Parameter-search backends: `optuna` via the `optimization` extra
 - Configuration validation: `pydantic` via the `config` extra
 - Scenario files: `pyyaml` via the `scenarios` extra for YAML; TOML uses the
   standard library on Python 3.11+ and `tomli` through the `config` extra on

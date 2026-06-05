@@ -35,7 +35,8 @@ sensor observability research.
 ## Validation And Calibration
 
 - [Simulation Validation](simulation_validation.md): measured replay,
-  crop-coupled replay, dynamic error layers and latest validation numbers.
+  crop-coupled replay, dynamic error layers, residual-aware objectives and
+  latest validation numbers.
 - [Real Data Validation](real_data_validation.md): measured-data validation
   notes and calibration outputs.
 - [Calibration Data And Hardcoding Audit](calibration_data_and_hardcoding_audit.md):

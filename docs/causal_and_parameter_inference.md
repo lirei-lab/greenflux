@@ -294,6 +294,14 @@ This does not replace state-error calibration. It prevents the optimizer from
 choosing parameters that look acceptable in aggregate while requiring large
 unexplained heat, vapour or CO2 sources at each dynamic step.
 
+The first residual-aware GreenLight checks confirm the trade-off expected from
+this objective. On the 289-record HPS replay, hidden vapour residual RMS dropped
+to `1.90e-6 kg m-2 s-1` while temperature RMSE stayed in a usable range
+(`2.74 C`). On LED, hidden CO2 residual RMS dropped to `0.517 mg m-2 s-1`,
+but CO2 level RMSE remained high (`176 ppm`). That pattern is useful: it tells
+us when a parameter search is making the dynamic balance cleaner, and when a
+structural mechanism such as CO2 mixing/distribution is still missing.
+
 ## Recommended Implementation Order
 
 1. Done: add residual attribution utilities for heat, vapour and CO2 balances.
