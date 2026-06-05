@@ -21,14 +21,16 @@ UV_CACHE_DIR=/tmp/uv-cache uv build
 The latest full test run completed with:
 
 ```text
-Ran 290 tests
+Ran 297 tests
 OK
 ```
 
 The test suite now includes explicit flow-coupling checks for crop
 transpiration, CO2 uptake/injection, ventilation exchange and the reconstructed
-vapour/CO2 state balances. See
-`docs/flow_coupling_validation.md` for the current coupling contract.
+vapour/CO2 state balances. It also includes residual checks for screen air
+exchange, convection-condensation, convection-evaporation and coupled
+ventilation heat/vapour transfer. See `docs/flow_coupling_validation.md` for
+the current coupling contract.
 
 ## GreenLight Climate Replay
 

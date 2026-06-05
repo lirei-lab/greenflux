@@ -51,6 +51,24 @@ co2_next =
     max(0, co2 + dt * co2_net_mg_m2_s / co2_capacity)
 ```
 
+## Component Residual Checks
+
+The lower-level heat-and-vapour tests also verify residual equations before
+they are assembled into the greenhouse unit:
+
+- `air_through_screen` reports heat and vapour coefficients that reconstruct
+  the returned heat and vapour flows from the same air-exchange rate.
+- `convection_condensation` uses the expected cover, floor, air-side,
+  top-air-side and screen-side heat-exchange branches.
+- Condensation is non-negative: humid air condenses onto a lower vapour-pressure
+  surface, while the reversed vapour gradient produces zero condensation.
+- `convection_evaporation` is bounded by both the convective transfer
+  coefficient and the upstream screen vapour supply.
+- Zero screen closure blocks the evaporation-side screen exchange.
+- `ventilation_heat_and_vapour` reports natural, forced, leakage and resistance
+  terms separately, and its heat/vapour signs reverse when the inside/outside
+  thermal and vapour gradients reverse.
+
 ## Sensitivity Checks
 
 The following physical responses are covered by unit tests:
@@ -73,8 +91,8 @@ The following physical responses are covered by unit tests:
 
 ## Current Scope
 
-These tests validate the implemented one-zone coupling and sign conventions.
-They do not claim full equation-by-equation equivalence with any external
-Modelica source. Deeper parity work should add component-level residual tests
-for multi-zone air, cover and screen ports before changing these public flux
-contracts.
+These tests validate the implemented one-zone coupling, sign conventions and
+core component residuals. They do not claim full equation-by-equation
+equivalence with any external Modelica source. Deeper parity work should add
+multi-zone air/top-air state balances and cover/screen thermal state dynamics
+before changing these public flux contracts.
