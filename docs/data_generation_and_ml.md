@@ -46,6 +46,12 @@ Priority fault families:
 Each fault dataset should store the fault type, start time, severity, affected
 asset and affected measured variables.
 
+Fault datasets should also support causal analysis: the injected fault is the
+known intervention, the simulator state is the latent truth and the measurement
+stream is what a detector or controller would observe. See
+`docs/causal_and_parameter_inference.md` for the causal-schema and residual
+attribution plan.
+
 ### Stochastic And Optimal Control
 
 GreenFlux problems expose deterministic simulation environments today, but they
@@ -159,6 +165,8 @@ and incorrect state-response dynamics.
 4. Add benchmark cases for anomaly detection and fault detection.
 5. Add stochastic weather/control scenario sampling with explicit random seeds.
 6. Add observability utilities for sensor-subset experiments.
+7. Add residual-attribution and causal-schema exporters for hidden equipment,
+   control and sensor effects.
 
 These additions should build on the existing `projects`, `problems`,
 `experiments`, `benchmarks`, `analysis` and `io` packages instead of replacing

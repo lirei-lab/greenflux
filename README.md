@@ -176,5 +176,8 @@ See [docs/experiment_framework.md](docs/experiment_framework.md) for the
 Project -> Problem -> Experiment -> Benchmark workflow.
 See [docs/data_generation_and_ml.md](docs/data_generation_and_ml.md) for
 dataset generation, anomaly/fault, control and observability workflows.
+See [docs/causal_and_parameter_inference.md](docs/causal_and_parameter_inference.md)
+for causal analysis, hidden-residual attribution and optional Optuna-style
+optimization backends.
 See [docs/simulation_validation.md](docs/simulation_validation.md) for the
 latest simulation-comparison results.

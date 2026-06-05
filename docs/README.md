@@ -17,6 +17,8 @@ sensor observability research.
   studies.
 - [Data Generation And ML Workflows](data_generation_and_ml.md): how to use
   GreenFlux as a simulation-based data generator for downstream algorithms.
+- [Causal And Parameter Inference](causal_and_parameter_inference.md): causal
+  analysis, hidden-residual attribution and optional optimization backends.
 
 ## Physical Model Documentation
 
@@ -58,7 +60,7 @@ Keep docs tied to one of four questions:
 3. **How do we trust generated data?** Use measured replay, dynamic metrics,
    regime diagnostics and balance checks.
 4. **How can generated data feed algorithms?** Use ML dataset, control,
-   observability and fault-study docs.
+   observability, causal-inference and fault-study docs.
 
 When adding a new model, dataset or control workflow, update the smallest doc
 that answers one of those questions and link it from this index.

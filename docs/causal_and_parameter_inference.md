@@ -1,0 +1,208 @@
+# Causal And Parameter Inference
+
+GreenFlux should support causal analysis and parameter estimation, but these
+capabilities should enter as optional analysis backends instead of core
+simulation dependencies.
+
+The simulator's core job is to produce physically coherent trajectories with
+known states, controls, equipment responses, weather forcing and fluxes. Causal
+and optimization frameworks should then consume those trajectories to answer
+well-scoped questions.
+
+## Local Status
+
+Current GreenFlux capabilities:
+
+- deterministic parameter grids in `greenflux.analysis.sensitivity`
+- bounded SciPy minimization in `greenflux.analysis.optimization`
+- GreenLight replay calibration workflows
+- crop calibration workflows
+- dynamic validation metrics: level error, increment error, drift and horizon
+  windows
+- project-local outputs with state, actuation, crop and flux time series
+
+Current gaps:
+
+- no causal graph or structural causal model API
+- no treatment/outcome/confounder schema
+- no causal discovery workflow
+- no Optuna backend for larger or conditional parameter spaces
+- no posterior/uncertainty-oriented calibration workflow
+- no explicit residual attribution layer for hidden equipment/control effects
+
+## Parameter Estimation Recommendation
+
+### Keep SciPy For Local Calibration
+
+SciPy remains appropriate for small, smooth or moderately sized bounded
+calibration problems:
+
+- envelope heat-transfer correction
+- ventilation coefficients
+- CO2 duty/capacity multipliers
+- condensation/dehumidification multipliers
+- crop scalar multipliers
+
+It is deterministic, familiar and already integrated.
+
+### Add Optuna As The Next Optional Backend
+
+Optuna is the best next backend for GreenFlux calibration because greenhouse
+parameter spaces will become conditional and multi-regime:
+
+- use one search branch when dehumidification is present
+- use another branch when CO2 injection is pulse-based
+- tune different screen/ventilation coefficients by installation
+- optimize multi-objective climate/crop/resource losses
+- prune expensive simulation trials
+- store and resume studies
+
+Recommended package design:
+
+```text
+greenflux.analysis.optimization
+  BoundedParameter
+  BoundedOptimizationResult
+  minimize_bounded_parameters       # SciPy backend
+  optimize_bounded_parameters_optuna # future optional backend
+```
+
+Optuna should live behind an optional extra such as:
+
+```toml
+optimization = ["optuna>=4"]
+```
+
+Do not make Optuna a required dependency. The core simulator should stay small.
+
+### Later: Bayesian Calibration
+
+For uncertainty quantification, use a Bayesian workflow later, probably through
+PyMC or CausalPy/PyMC models. This is useful for credible intervals on inferred
+hidden flows, but it is heavier than needed for the next calibration step.
+
+## Causal Inference Recommendation
+
+### Start With A GreenFlux Causal Schema
+
+Before adopting a causal library, define our own project-level causal schema:
+
+```text
+weather forcing -> greenhouse state
+actuation command -> equipment response -> greenhouse state
+greenhouse state -> crop fluxes -> crop state
+hidden control/equipment residual -> greenhouse state
+sensor model -> measured variables
+```
+
+This schema should identify:
+
+- treatment variables: heating, vents, screens, lighting, CO2 injection,
+  dehumidification, irrigation
+- outcomes: temperature, vapour pressure, CO2, crop growth, resource use,
+  anomaly score
+- confounders: weather, time of day, crop state, controller setpoints,
+  previous state
+- mediators: equipment response, ventilation exchange, crop transpiration,
+  CO2 uptake
+- hidden variables: unobserved controller logic, sensor bias, unmeasured
+  dehumidification, leakage, mixing volume
+
+### Use DoWhy For Explicit Assumption Checks
+
+DoWhy is the most natural first causal-inference adapter because it makes the
+causal graph and assumptions explicit, then separates modeling, identification,
+estimation and refutation. That matches GreenFlux's goal: avoid treating
+correlation as causality when controllers and hidden equipment affect the data.
+
+Recommended use cases:
+
+- effect of CO2 injection on measured CO2 after adjusting for ventilation and
+  previous CO2
+- effect of screen closure on heat loss after adjusting for outside weather and
+  heating state
+- effect of ventilation on vapour pressure after adjusting for crop
+  transpiration, outside humidity and temperature
+- effect of lighting on air temperature and crop assimilation through heat and
+  radiation mediators
+
+DoWhy should be an optional adapter, not a core dependency.
+
+### Use Causal Discovery Only As Exploratory Evidence
+
+Causal discovery packages such as causal-learn can help propose edges from
+large generated datasets, but observational greenhouse data are strongly
+confounded by controllers, setpoints and hidden equipment. Discovery results
+must therefore be treated as hypotheses, not proof.
+
+Recommended use:
+
+- compare learned graphs against the physics graph
+- find unexpected lagged associations
+- flag candidate hidden variables
+- prioritize residual attribution studies
+
+Do not let causal discovery overwrite the physical model.
+
+### Do Not Start With EconML/CausalML
+
+EconML and CausalML are useful for heterogeneous treatment effects and uplift
+modeling, but they are not the first need. GreenFlux first needs explicit
+causal graphs, residual attribution and generated treatment/intervention
+datasets. Heterogeneous effect estimation can come after that.
+
+### CausalPy Is Useful Later For Interventions
+
+CausalPy is attractive for quasi-experiments such as interrupted time series,
+synthetic controls and difference-in-differences. It becomes useful when we
+have project runs with known interventions:
+
+- dehumidifier added at a known date
+- CO2 controller changed
+- screen strategy changed
+- sensor replacement or calibration event
+
+## Residual Attribution Workflow
+
+The immediate goal is not full causal automation. The immediate goal is to
+turn model gaps into interpretable inferred residuals:
+
+```text
+observed state change
+  - simulated known physics
+  = inferred hidden forcing
+```
+
+Priority residuals:
+
+- inferred heating correction `W m-2`
+- inferred dehumidification or condensation `kg m-2 s-1`
+- inferred CO2 source/sink `mg m-2 s-1`
+- inferred ventilation/leakage exchange `m3 m-2 s-1`
+- inferred sensor bias or drift
+
+Those residuals then become candidate hidden causes for causal analysis.
+
+## Recommended Implementation Order
+
+1. Add residual attribution utilities for heat, vapour and CO2 balances.
+2. Add an Optuna backend for bounded, conditional parameter search.
+3. Add a causal schema/dataframe exporter for project results.
+4. Add a DoWhy adapter for explicit graph-based causal-effect checks.
+5. Add fault/sensor perturbation datasets with known interventions.
+6. Add causal discovery as exploratory comparison against the physical graph.
+7. Add CausalPy/EconML/CausalML only when the project has enough intervention
+   datasets to justify treatment-effect workflows.
+
+## Dependency Policy
+
+Recommended optional extras:
+
+```toml
+optimization = ["optuna>=4"]
+causal = ["dowhy>=0.12"]
+causal-discovery = ["causal-learn>=0.1"]
+```
+
+These should not be added to `all` until Python-version compatibility and
+dependency weight are verified in CI.
