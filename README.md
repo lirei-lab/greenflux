@@ -230,6 +230,9 @@ turning the simulator into a single monolithic script.
 
 ## Documentation Map
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution rules, branch naming,
+testing expectations and PR/MR workflow.
+
 Start with [docs/README.md](docs/README.md) for the documentation structure.
 See [docs/project_structure.md](docs/project_structure.md) for the current
 module boundaries and optional dependency policy.
