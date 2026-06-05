@@ -28,6 +28,9 @@ sensor observability research.
   references and project-level weather forcing.
 - [Flow Coupling Validation](flow_coupling_validation.md): crop
   transpiration, CO2 exchange, ventilation and state-balance checks.
+- [Equipment, Environment And Crop Fidelity Review](equipment_environment_crop_fidelity_review.md):
+  literature/state-of-art check of current equipment, greenhouse environment
+  and crop-model fidelity.
 - [Simulator Capability Review](simulator_capability_review.md): current
   strengths and gaps compared with GreenLight, crop simulators and
   building-energy-style greenhouse models.

@@ -9,6 +9,10 @@ GreenFlux is also intended to become a reliable generator of physically
 coherent datasets for anomaly detection, fault diagnosis, stochastic/optimal
 control and sensor observability studies.
 
+For a more detailed literature/state-of-art audit of the implemented equipment,
+greenhouse environment and crop modules, see
+`docs/equipment_environment_crop_fidelity_review.md`.
+
 ## References Reviewed
 
 - GreenLight: open-source greenhouse and crop model focused on climate, crop and
