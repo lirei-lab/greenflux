@@ -195,6 +195,60 @@ class GreenLightValidationTest(unittest.TestCase):
 
         self.assertGreaterEqual(objective.score(result), 0.0)
 
+    def test_objective_can_penalize_hidden_residuals(self):
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
+        smooth = (
+            _sample(
+                0,
+                measured_air_temperature_c=20.0,
+                simulated_air_temperature_c=20.0,
+                measured_vapour_pressure_pa=1000.0,
+                simulated_vapour_pressure_pa=1000.0,
+                measured_co2_ppm=400.0,
+                simulated_co2_ppm=400.0,
+            ),
+            _sample(
+                1,
+                measured_air_temperature_c=20.0,
+                simulated_air_temperature_c=20.0,
+                measured_vapour_pressure_pa=1000.0,
+                simulated_vapour_pressure_pa=1000.0,
+                measured_co2_ppm=400.0,
+                simulated_co2_ppm=400.0,
+            ),
+        )
+        jumpy = (
+            smooth[0],
+            _sample(
+                1,
+                measured_air_temperature_c=21.0,
+                simulated_air_temperature_c=20.0,
+                measured_vapour_pressure_pa=1150.0,
+                simulated_vapour_pressure_pa=1000.0,
+                measured_co2_ppm=450.0,
+                simulated_co2_ppm=400.0,
+            ),
+        )
+        objective = GreenLightCalibrationObjective(
+            temperature_weight=0.0,
+            humidity_weight=0.0,
+            vapour_pressure_weight=0.0,
+            co2_weight=0.0,
+            heat_residual_weight=1.0,
+            vapour_residual_weight=1.0,
+            co2_residual_weight=1.0,
+        )
+
+        smooth_score = objective.score(replace(result, samples=smooth))
+        jumpy_score = objective.score(replace(result, samples=jumpy))
+
+        self.assertEqual(smooth_score, 0.0)
+        self.assertGreater(jumpy_score, smooth_score)
+
+    def test_objective_rejects_non_positive_scales(self):
+        with self.assertRaises(ValueError):
+            GreenLightCalibrationObjective(heat_residual_scale_w_m2=0.0)
+
     def test_regime_metrics_cover_operating_modes(self):
         samples = tuple(_sample(index) for index in range(6))
 
@@ -307,6 +361,9 @@ class GreenLightValidationTest(unittest.TestCase):
         self.assertGreaterEqual(result.score, 0.0)
         self.assertGreaterEqual(len(result.score_history), 1)
         self.assertIn("vapour_pressure_pa", result.validation.metrics)
+        self.assertGreater(result.objective.heat_residual_weight, 0.0)
+        self.assertGreater(result.objective.vapour_residual_weight, 0.0)
+        self.assertGreater(result.objective.co2_residual_weight, 0.0)
 
 
 if __name__ == "__main__":

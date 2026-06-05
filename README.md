@@ -87,6 +87,9 @@ increment error, increment-rate error, drift, horizon-window metrics and
 physical residual attribution. GreenLight validation folders now include both
 `timeseries.csv` and `residuals.csv`, so calibration gaps can be inspected as
 equivalent hidden heat, vapour and CO2 source terms.
+The default GreenLight environment calibration also uses a residual-aware
+objective, which penalizes large hidden heat, vapour and CO2 corrections in
+addition to state RMSE.
 
 ### Build Control and Observability Studies
 

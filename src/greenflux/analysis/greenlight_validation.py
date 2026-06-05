@@ -232,11 +232,31 @@ class GreenLightCalibrationObjective:
     humidity_weight: float = 1.0
     vapour_pressure_weight: float = 0.0
     co2_weight: float = 1.0
+    heat_residual_weight: float = 0.0
+    vapour_residual_weight: float = 0.0
+    co2_residual_weight: float = 0.0
     temperature_scale_c: float = 5.0
     humidity_scale_percent: float = 20.0
     vapour_pressure_scale_pa: float = 500.0
     co2_scale_ppm: float = 350.0
+    heat_residual_scale_w_m2: float = 10.0
+    vapour_residual_scale_kg_m2_s: float = 3.0e-6
+    co2_residual_scale_mg_m2_s: float = 0.75
     regime_weight: float = 0.0
+
+    def __post_init__(self) -> None:
+        scales = (
+            ("temperature_scale_c", self.temperature_scale_c),
+            ("humidity_scale_percent", self.humidity_scale_percent),
+            ("vapour_pressure_scale_pa", self.vapour_pressure_scale_pa),
+            ("co2_scale_ppm", self.co2_scale_ppm),
+            ("heat_residual_scale_w_m2", self.heat_residual_scale_w_m2),
+            ("vapour_residual_scale_kg_m2_s", self.vapour_residual_scale_kg_m2_s),
+            ("co2_residual_scale_mg_m2_s", self.co2_residual_scale_mg_m2_s),
+        )
+        for name, value in scales:
+            if value <= 0.0:
+                raise ValueError(f"{name} must be positive")
 
     def score(self, result: GreenLightValidationResult) -> float:
         metrics = result.metrics
@@ -246,9 +266,9 @@ class GreenLightCalibrationObjective:
             + self.vapour_pressure_weight * metrics["vapour_pressure_pa"].rmse / self.vapour_pressure_scale_pa
             + self.co2_weight * metrics["co2_ppm"].rmse / self.co2_scale_ppm
         )
-        if self.regime_weight <= 0.0:
-            return global_score
-        return global_score + self.regime_weight * _regime_objective_score(result.regime_metrics(), self)
+        residual_score = _residual_objective_score(result.residual_summary(), self)
+        regime_score = self.regime_weight * _regime_objective_score(result.regime_metrics(), self) if self.regime_weight > 0.0 else 0.0
+        return global_score + residual_score + regime_score
 
 
 @dataclass(frozen=True)
@@ -704,7 +724,12 @@ def calibrate_greenlight_environment(
     if len(valid_records) < 3:
         raise ValueError("at least three valid GreenLight replay records are required")
 
-    objective = objective or GreenLightCalibrationObjective(vapour_pressure_weight=1.0)
+    objective = objective or GreenLightCalibrationObjective(
+        vapour_pressure_weight=1.0,
+        heat_residual_weight=0.15,
+        vapour_residual_weight=0.15,
+        co2_residual_weight=0.15,
+    )
     parameters = initial_parameters or calibrate_greenlight_parameters(valid_records, installation=installation)
     validation = validate_greenlight_with_parameters(valid_records, parameters, installation=installation)
     best_score = objective.score(validation)
@@ -957,10 +982,16 @@ def write_greenlight_replay_calibration_outputs(
             "humidity_weight": result.objective.humidity_weight,
             "vapour_pressure_weight": result.objective.vapour_pressure_weight,
             "co2_weight": result.objective.co2_weight,
+            "heat_residual_weight": result.objective.heat_residual_weight,
+            "vapour_residual_weight": result.objective.vapour_residual_weight,
+            "co2_residual_weight": result.objective.co2_residual_weight,
             "temperature_scale_c": result.objective.temperature_scale_c,
             "humidity_scale_percent": result.objective.humidity_scale_percent,
             "vapour_pressure_scale_pa": result.objective.vapour_pressure_scale_pa,
             "co2_scale_ppm": result.objective.co2_scale_ppm,
+            "heat_residual_scale_w_m2": result.objective.heat_residual_scale_w_m2,
+            "vapour_residual_scale_kg_m2_s": result.objective.vapour_residual_scale_kg_m2_s,
+            "co2_residual_scale_mg_m2_s": result.objective.co2_residual_scale_mg_m2_s,
             "regime_weight": result.objective.regime_weight,
         },
         "parameters": {
@@ -1559,6 +1590,16 @@ def _write_replay_calibration_report(
     lines.extend(
         [
             "",
+            "## Objective",
+            "",
+            f"- Temperature weight: {result.objective.temperature_weight:.3g}",
+            f"- Humidity weight: {result.objective.humidity_weight:.3g}",
+            f"- Vapour pressure weight: {result.objective.vapour_pressure_weight:.3g}",
+            f"- CO2 weight: {result.objective.co2_weight:.3g}",
+            f"- Heat residual weight: {result.objective.heat_residual_weight:.3g}",
+            f"- Vapour residual weight: {result.objective.vapour_residual_weight:.3g}",
+            f"- CO2 residual weight: {result.objective.co2_residual_weight:.3g}",
+            "",
             "## Parameters",
             "",
             f"- Pipe heat transfer multiplier: {result.parameters.pipe_heat_transfer_multiplier:.3g}",
@@ -1670,6 +1711,19 @@ def _regime_objective_score(
         return 0.0
     scores = tuple(_metrics_objective_score(metrics, objective) for metrics in regime_metrics.values())
     return mean(scores)
+
+
+def _residual_objective_score(
+    summary: GreenLightResidualSummary,
+    objective: GreenLightCalibrationObjective,
+) -> float:
+    if summary.sample_count == 0:
+        return 0.0
+    return (
+        objective.heat_residual_weight * summary.heat_correction_w_m2.rms / objective.heat_residual_scale_w_m2
+        + objective.vapour_residual_weight * summary.vapour_source_kg_m2_s.rms / objective.vapour_residual_scale_kg_m2_s
+        + objective.co2_residual_weight * summary.co2_source_mg_m2_s.rms / objective.co2_residual_scale_mg_m2_s
+    )
 
 
 def _metrics_objective_score(

@@ -271,6 +271,29 @@ The objective should reward physically coherent explanations:
 - residual signs that agree with known missing equipment before it is modeled
 - moderate parameter movement unless data strongly support a change
 
+GreenFlux now uses this strategy in the default GreenLight environment
+calibration. The objective includes level errors and moderate residual
+penalties:
+
+```python
+GreenLightCalibrationObjective(
+    vapour_pressure_weight=1.0,
+    heat_residual_weight=0.15,
+    vapour_residual_weight=0.15,
+    co2_residual_weight=0.15,
+)
+```
+
+The residual terms are normalized by physical scales:
+
+- heat residual RMS: `10 W m-2`
+- vapour residual RMS: `3e-6 kg m-2 s-1`
+- CO2 residual RMS: `0.75 mg m-2 s-1`
+
+This does not replace state-error calibration. It prevents the optimizer from
+choosing parameters that look acceptable in aggregate while requiring large
+unexplained heat, vapour or CO2 sources at each dynamic step.
+
 ## Recommended Implementation Order
 
 1. Done: add residual attribution utilities for heat, vapour and CO2 balances.
