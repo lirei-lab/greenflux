@@ -6,7 +6,7 @@ from dataclasses import fields, is_dataclass
 from numbers import Real
 from typing import Any
 
-from greenflux.simulators import SimulationResult
+from greenflux.simulators.core import SimulationResult
 from greenflux.simulators.scipy import ScipyIVPResult
 
 

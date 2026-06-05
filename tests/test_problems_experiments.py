@@ -5,8 +5,9 @@ from pathlib import Path
 
 from greenflux.benchmarks import BenchmarkThreshold, GreenhouseBenchmark, GreenhouseBenchmarkCase
 from greenflux.experiments import GreenhouseExperiment
-from greenflux.problems import GreenhouseAction, GreenhouseObjective, GreenhouseProblem
-from greenflux.projects import (
+from greenflux.actuation import GreenhouseActuation
+from greenflux.problems import GreenhouseObjective, GreenhouseProblem
+from greenflux.projects.schema import (
     CropDefinition,
     EquipmentDefinition,
     GreenhouseGeometryDefinition,
@@ -47,7 +48,7 @@ class ProblemExperimentTest(unittest.TestCase):
             project=_project(),
             case_name="short",
             objective=GreenhouseObjective(target_temperature_c=20.0, target_relative_humidity_percent=70.0),
-            default_action=GreenhouseAction(heating_power_w_m2=60.0, roof_opening=0.1),
+            default_action=GreenhouseActuation(heating_power_w_m2=60.0, roof_opening=0.1),
         )
 
         result = problem.environment(weather=_weather()).run()
@@ -64,11 +65,11 @@ class ProblemExperimentTest(unittest.TestCase):
             problem_id="scheduled",
             project=_project(),
             case_name="short",
-            default_action=GreenhouseAction(heating_power_w_m2=0.0),
+            default_action=GreenhouseActuation(heating_power_w_m2=0.0),
         )
 
         result = problem.environment(weather=_weather()).run(
-            action_schedule=lambda _time_s, _state: GreenhouseAction(heating_power_w_m2=25.0)
+            action_schedule=lambda _time_s, _state: GreenhouseActuation(heating_power_w_m2=25.0)
         )
 
         self.assertGreater(result.energy_metric("heating_w_m2"), 0.0)
@@ -79,7 +80,7 @@ class ProblemExperimentTest(unittest.TestCase):
             problem_id="bad_action",
             project=_project(),
             case_name="short",
-            default_action=GreenhouseAction(roof_opening=1.5),
+            default_action=GreenhouseActuation(roof_opening=1.5),
         )
 
         with self.assertRaises(ValueError):

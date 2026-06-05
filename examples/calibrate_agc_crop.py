@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from greenflux.analysis import calibrate_agc_tomato_crop, write_crop_calibration_outputs
+from greenflux.analysis.crop_calibration import calibrate_agc_tomato_crop, write_crop_calibration_outputs
 from greenflux.io.calibration_data import (
     load_agc_climate_records,
     load_agc_crop_observation_records,

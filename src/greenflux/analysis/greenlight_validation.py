@@ -17,7 +17,8 @@ from greenflux.equations.psychrometrics import (
     saturated_vapour_pressure,
     water_vapour_pressure,
 )
-from greenflux.equipment import CO2DosingMemory, PipeHeatingNetwork
+from greenflux.equipment.co2 import CO2DosingMemory
+from greenflux.equipment.heating import PipeHeatingNetwork
 from greenflux.flows.mass_transfer import vapour_condensation_flow
 from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects.builder import build_greenhouse_unit, initial_greenhouse_unit_state
@@ -447,21 +448,6 @@ def choose_climate_parameters(
                 scored.append((score, pipe_multiplier, envelope_u, ventilation_scale))
     _score, pipe_multiplier, envelope_u, ventilation_scale = min(scored)
     return pipe_multiplier, envelope_u, ventilation_scale
-
-
-def choose_heating_pipe_gain(
-    records: tuple[CalibrationClimateRecord, ...],
-    *,
-    installation: str = "HPS",
-    candidate_gains_w_m2_k: tuple[float, ...] = (0.0, 2.0, 4.0, 6.0, 8.0),
-) -> float:
-    """Deprecated alias for older examples; returns a pipe heat multiplier."""
-
-    return choose_pipe_heat_transfer_multiplier(
-        records,
-        installation=installation,
-        candidate_multipliers=candidate_gains_w_m2_k,
-    )
 
 
 def choose_co2_injection_duty_factor(
@@ -1438,7 +1424,6 @@ __all__ = [
     "choose_co2_injection_duty_factor",
     "choose_condensation_multiplier",
     "choose_effective_envelope_u",
-    "choose_heating_pipe_gain",
     "choose_pipe_heat_transfer_multiplier",
     "filter_greenlight_replay_records",
     "simulate_greenlight_open_loop",

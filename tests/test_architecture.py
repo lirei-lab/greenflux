@@ -59,6 +59,38 @@ class ArchitectureTest(unittest.TestCase):
 
         self.assertEqual([], star_imports)
 
+    def test_internal_modules_import_canonical_modules_not_package_aggregators(self):
+        modules = {_module_name(path): path for path in PACKAGE_ROOT.rglob("*.py")}
+        package_modules = {module for module, path in modules.items() if path.name == "__init__.py"}
+        imports = []
+
+        def owning_module(name: str) -> str | None:
+            parts = name.split(".")
+            for length in range(len(parts), 0, -1):
+                candidate = ".".join(parts[:length])
+                if candidate in modules:
+                    return candidate
+            return None
+
+        for module, path in modules.items():
+            if module == "greenflux":
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("greenflux"):
+                    target = owning_module(node.module)
+                    if target in package_modules and target != module:
+                        imports.append(f"{module}:{node.lineno} -> {node.module}")
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if not alias.name.startswith("greenflux"):
+                            continue
+                        target = owning_module(alias.name)
+                        if target in package_modules and target != module:
+                            imports.append(f"{module}:{node.lineno} -> {alias.name}")
+
+        self.assertEqual([], imports)
+
 
 def _strongly_connected_components(
     modules: dict[str, Path],

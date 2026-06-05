@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from greenflux.problems import GreenhouseProblem, GreenhouseProblemResult
-from greenflux.weather import WeatherDataset
+from greenflux.problems.greenhouse import GreenhouseProblem, GreenhouseProblemResult
+from greenflux.weather.schema import WeatherDataset
 
 
 @dataclass(frozen=True)

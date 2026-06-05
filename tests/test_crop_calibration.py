@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from greenflux.analysis import (
+from greenflux.analysis.crop_calibration import (
     CropCalibrationParameters,
     calibrate_agc_tomato_crop,
     simulate_agc_tomato_crop,

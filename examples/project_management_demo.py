@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from greenflux.projects import (
+from greenflux.projects.builder import build_project_model_bundle, initial_greenhouse_unit_state
+from greenflux.projects.schema import (
     CO2SourceDefinition,
     EnvelopeBoundaryDefinition,
     EnvelopeDefinition,
@@ -20,9 +21,8 @@ from greenflux.projects import (
     SiteDefinition,
     VentilationDefinition,
     WeatherFileDefinition,
-    build_project_model_bundle,
-    initial_greenhouse_unit_state,
 )
+from greenflux.projects.store import ProjectStore
 
 
 def main() -> None:

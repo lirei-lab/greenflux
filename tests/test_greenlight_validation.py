@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from greenflux.analysis import (
+from greenflux.analysis.greenlight_validation import (
     GreenLightCalibrationParameters,
     GreenLightCalibrationObjective,
     build_greenlight_project,

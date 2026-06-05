@@ -6,8 +6,9 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from greenflux.crop import FruitDevelopmentParameters, TomatoCropParameters
-from greenflux.systems import GreenhouseUnitParameters
+from greenflux.crop.fruit_development import FruitDevelopmentParameters
+from greenflux.crop.parameters import TomatoCropParameters
+from greenflux.systems.greenhouse_unit import GreenhouseUnitParameters
 
 
 try:

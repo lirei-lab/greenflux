@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from greenflux.crop import TomatoCropRecord, TomatoStagedCropState
+from greenflux.crop.state import TomatoCropRecord, TomatoStagedCropState
 from greenflux.io.xarray import _require_xarray
 
 

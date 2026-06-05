@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from greenflux.analysis import (
+from greenflux.analysis.greenlight_validation import (
     calibrate_and_validate_greenlight,
     write_greenlight_calibration_split_report,
     write_greenlight_validation_outputs,

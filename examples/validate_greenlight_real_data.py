@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from greenflux.analysis import (
+from greenflux.analysis.greenlight_validation import (
     choose_climate_parameters,
     choose_co2_injection_duty_factor,
     choose_condensation_multiplier,

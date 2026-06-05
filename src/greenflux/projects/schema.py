@@ -7,23 +7,15 @@ from typing import Any
 
 from greenflux.assets import Greenhouse, GreenhouseZone, Illumination, ThermalScreen
 from greenflux.config import SimulationConfig
-from greenflux.crop import FruitDevelopmentParameters, TomatoCropParameters
-from greenflux.equipment import (
-    CO2Tank,
-    Dehumidifier,
-    DripperLine,
-    EnvelopeAssembly,
-    EnvelopeBoundary,
-    FanVentilator,
-    FertigationSolution,
-    FlueGasCO2Source,
-    FoggingSystem,
-    InfiltrationLeakage,
-    LampFixture,
-    MovableScreen,
-    RoofVent,
-    ScreenMaterial,
-)
+from greenflux.crop.fruit_development import FruitDevelopmentParameters
+from greenflux.crop.parameters import TomatoCropParameters
+from greenflux.equipment.co2 import CO2Tank, FlueGasCO2Source
+from greenflux.equipment.envelope import EnvelopeAssembly, EnvelopeBoundary
+from greenflux.equipment.humidity import Dehumidifier, FoggingSystem
+from greenflux.equipment.irrigation import DripperLine, FertigationSolution
+from greenflux.equipment.lighting import LampFixture
+from greenflux.equipment.screens import MovableScreen, ScreenMaterial
+from greenflux.equipment.ventilation import FanVentilator, InfiltrationLeakage, RoofVent
 from greenflux.systems.greenhouse_1 import Greenhouse1EmpiricalCoefficients, Greenhouse1Parameters
 from greenflux.systems.greenhouse_unit import GreenhouseUnitParameters
 

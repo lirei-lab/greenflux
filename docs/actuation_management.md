@@ -58,9 +58,6 @@ safe_command = command.clipped(
 `GreenhouseActuation` is intentionally simple. It validates command ranges and
 can convert weather plus actuator commands into `GreenhouseUnitInputs`.
 
-`GreenhouseAction` remains available as a compatibility alias for
-`GreenhouseActuation`.
-
 ## Controls
 
 `greenflux.controls` is for local control rules such as:

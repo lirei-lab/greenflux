@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import isfinite
 
-from greenflux.experiments import GreenhouseExperiment, GreenhouseExperimentResult
-from greenflux.weather import WeatherDataset
+from greenflux.experiments.core import GreenhouseExperiment, GreenhouseExperimentResult
+from greenflux.weather.schema import WeatherDataset
 
 
 @dataclass(frozen=True)

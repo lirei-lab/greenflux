@@ -54,7 +54,7 @@ relative humidity, wind speed and global horizontal irradiance into
 Projects can now reference a weather file at the site level:
 
 ```python
-from greenflux.projects import SiteDefinition, WeatherFileDefinition
+from greenflux.projects.schema import SiteDefinition, WeatherFileDefinition
 
 site = SiteDefinition(
     name="WUR Bleiswijk",
@@ -73,10 +73,7 @@ Project cases can also resolve measured datasets through `forcing_source`.
 The project runner uses real weather records with hold-previous sampling:
 
 ```python
-from greenflux.projects import (
-    resolve_project_weather,
-    simulate_project_greenhouse_unit,
-)
+from greenflux.projects.builder import resolve_project_weather, simulate_project_greenhouse_unit
 
 weather = resolve_project_weather(project, case_name="winter_day")
 result = simulate_project_greenhouse_unit(

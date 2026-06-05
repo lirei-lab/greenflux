@@ -24,7 +24,14 @@ parameters.
 ## Example
 
 ```python
-from greenflux.projects import (
+from greenflux.projects.builder import (
+    build_greenhouse_unit,
+    initial_greenhouse_unit_state,
+    resolve_project_weather,
+    simulate_project_greenhouse_unit,
+)
+from greenflux.projects.runs import ProjectWorkspace, run_project_greenhouse_unit_case
+from greenflux.projects.schema import (
     CO2SourceDefinition,
     EnvelopeBoundaryDefinition,
     EnvelopeDefinition,
@@ -34,19 +41,13 @@ from greenflux.projects import (
     HumidityControlDefinition,
     IrrigationDefinition,
     LightingDefinition,
-    ProjectStore,
-    ProjectWorkspace,
     ScreenDefinition,
     SimulationCaseDefinition,
     SiteDefinition,
     VentilationDefinition,
     WeatherFileDefinition,
-    build_greenhouse_unit,
-    initial_greenhouse_unit_state,
-    resolve_project_weather,
-    run_project_greenhouse_unit_case,
-    simulate_project_greenhouse_unit,
 )
+from greenflux.projects.store import ProjectStore
 
 project = GreenhouseProject(
     project_id="bleiswijk_tomato",
@@ -169,7 +170,7 @@ scripts and place generated artifacts under that project's `results/` folder.
 For Python-first workflows, use the SDK workspace:
 
 ```python
-from greenflux.projects import ProjectWorkspace
+from greenflux.projects.runs import ProjectWorkspace
 
 workspace = ProjectWorkspace.from_project_dir("projects/greenlight_hps_bleiswijk")
 run = workspace.run_greenhouse_unit_case(run_id="baseline")

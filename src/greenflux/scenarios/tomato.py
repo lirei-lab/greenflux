@@ -10,9 +10,10 @@ from pathlib import Path
 import numpy as np
 
 from greenflux.config import GreenhouseScenarioConfig, load_scenario_config
-from greenflux.crop import StagedTomatoCropModel, TomatoCropParameters, TomatoCropRecord, TomatoCropState
-from greenflux.crop.state import TomatoStagedCropState
-from greenflux.io import staged_crop_state_to_dataset, tomato_records_to_dataset
+from greenflux.crop.model import StagedTomatoCropModel, TomatoCropModel
+from greenflux.crop.parameters import TomatoCropParameters
+from greenflux.crop.state import TomatoCropRecord, TomatoCropState, TomatoStagedCropState
+from greenflux.io.crop import staged_crop_state_to_dataset, tomato_records_to_dataset
 from greenflux.systems.examples import load_example_tables
 
 
@@ -161,8 +162,6 @@ def _run_compact_tomato(config: GreenhouseScenarioConfig) -> TomatoScenarioResul
 
 class _CompactAdapter:
     def __init__(self, parameters: TomatoCropParameters):
-        from greenflux.crop import TomatoCropModel
-
         self._model = TomatoCropModel(parameters)
 
     def lai(self, state: TomatoCropState) -> float:

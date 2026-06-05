@@ -13,8 +13,8 @@ import csv
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from greenflux.components import AirState, GreenhouseAir, GreenhouseAirParameters
-from greenflux.crop import StagedTomatoCropModel
+from greenflux.components.air import AirState, GreenhouseAir, GreenhouseAirParameters
+from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.graph import Component, EquationGraph, PortConnection, Residual, Variable
 from greenflux.graph_builders import TwoPortFlowSpec, assemble_two_port_flow

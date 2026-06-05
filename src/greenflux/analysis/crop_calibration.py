@@ -8,7 +8,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from greenflux.analysis.metrics import RegressionMetrics
-from greenflux.crop import StagedTomatoCropModel, TomatoCropParameters, TomatoStagedCropState
+from greenflux.crop.model import StagedTomatoCropModel
+from greenflux.crop.parameters import TomatoCropParameters
+from greenflux.crop.state import TomatoStagedCropState
 from greenflux.io.calibration_data import AGCCropObservationRecord, AGCProductionRecord, AGCTomQualityRecord, CalibrationClimateRecord
 
 

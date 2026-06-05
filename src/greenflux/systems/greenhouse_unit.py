@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from greenflux.components import AirState, GreenhouseAir, GreenhouseAirParameters
+from greenflux.components.air import AirState, GreenhouseAir, GreenhouseAirParameters
 from greenflux.equipment.ventilation import RoofVent
 from greenflux.equipment.envelope import EnvelopeAssembly, EnvelopeBoundaryHeatLoss
-from greenflux.crop import StagedTomatoCropModel, TomatoStagedCropState
+from greenflux.crop.model import StagedTomatoCropModel
+from greenflux.crop.state import TomatoStagedCropState
 from greenflux.flows.heat_and_vapour import ventilation_heat_and_vapour
 from greenflux.flows.mass_transfer import co2_ventilation2_flow
 from greenflux.flows.canopy_transpiration import canopy_transpiration

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from greenflux.components import GreenhouseAir
+from greenflux.components.air import GreenhouseAir
 
 
 HeatFlowSchedule = Callable[[float], float]

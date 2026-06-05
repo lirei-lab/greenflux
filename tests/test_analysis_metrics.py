@@ -1,6 +1,6 @@
 import unittest
 
-from greenflux.analysis import RegressionMetrics, bias, mae, rmse
+from greenflux.analysis.metrics import RegressionMetrics, bias, mae, rmse
 
 
 class RegressionMetricsTest(unittest.TestCase):

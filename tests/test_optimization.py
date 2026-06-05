@@ -1,7 +1,7 @@
 import importlib.util
 import unittest
 
-from greenflux.analysis import BoundedOptimizationOptions, BoundedParameter, minimize_bounded_parameters
+from greenflux.analysis.optimization import BoundedOptimizationOptions, BoundedParameter, minimize_bounded_parameters
 
 
 class OptimizationTest(unittest.TestCase):

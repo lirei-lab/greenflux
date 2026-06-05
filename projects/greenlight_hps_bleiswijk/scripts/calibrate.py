@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from greenflux.projects import ProjectWorkspace
+from greenflux.projects.runs import ProjectWorkspace
 
 
 INSTALLATION = "HPS"

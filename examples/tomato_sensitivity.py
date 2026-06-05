@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from greenflux.analysis import dataclass_parameter_sweep
+from greenflux.analysis.sensitivity import dataclass_parameter_sweep
 from greenflux.crop import TomatoCropModel, TomatoCropParameters, TomatoCropRecord, TomatoCropState
 from greenflux.systems.examples import load_example_tables
 

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState
-from greenflux.weather import WeatherRecord
+from greenflux.weather.schema import WeatherRecord
 
 
 @dataclass(frozen=True)
@@ -111,7 +111,6 @@ class GreenhouseActuation:
         )
 
 
-GreenhouseAction = GreenhouseActuation
 ActionSchedule = Callable[[float, GreenhouseUnitState], GreenhouseActuation]
 
 

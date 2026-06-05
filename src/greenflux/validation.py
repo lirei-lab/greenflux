@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from greenflux.components import AirState, GreenhouseAirParameters
+from greenflux.components.air import AirState, GreenhouseAirParameters
 from greenflux.equations.psychrometrics import saturated_vapour_pressure
 
 

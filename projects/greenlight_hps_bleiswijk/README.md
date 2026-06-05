@@ -83,7 +83,7 @@ projects/greenlight_hps_bleiswijk/results/validation/greenlight_open_loop/24h/
 ```python
 from pathlib import Path
 
-from greenflux.projects import ProjectWorkspace
+from greenflux.projects.runs import ProjectWorkspace
 
 workspace = ProjectWorkspace.from_project_dir(
     "projects/greenlight_hps_bleiswijk",

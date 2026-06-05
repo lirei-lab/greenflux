@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from greenflux.actuation import GreenhouseActuation
+from greenflux.actuation.core import GreenhouseActuation
 from greenflux.controls.climate import is_hour_in_window
 from greenflux.systems.greenhouse_unit import GreenhouseUnitState
 

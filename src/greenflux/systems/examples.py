@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
-from greenflux.components import AirState, GreenhouseAir, GreenhouseAirParameters
+from greenflux.components.air import AirState, GreenhouseAir, GreenhouseAirParameters
 from greenflux.data import ModelicaTable, load_modelica_table
 from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.validation import ValidationIssue, validate_air_parameters, validate_air_state

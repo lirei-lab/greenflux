@@ -1,6 +1,6 @@
 import unittest
 
-from greenflux.analysis import dataclass_parameter_sweep, parameter_grid
+from greenflux.analysis.sensitivity import dataclass_parameter_sweep, parameter_grid
 from greenflux.crop import TomatoCropParameters
 
 

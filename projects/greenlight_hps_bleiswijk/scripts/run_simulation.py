@@ -5,7 +5,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from greenflux.projects import GreenhouseUnitWeatherControls, ProjectWorkspace
+from greenflux.projects.builder import GreenhouseUnitWeatherControls
+from greenflux.projects.runs import ProjectWorkspace
 
 
 def _repo_root() -> Path:

@@ -57,7 +57,7 @@ uv run python projects/bleiswijk_tomato/scripts/run_simulation.py --run-id basel
 ```python
 from pathlib import Path
 
-from greenflux.projects import ProjectWorkspace
+from greenflux.projects.runs import ProjectWorkspace
 
 workspace = ProjectWorkspace.from_project_dir(
     "projects/bleiswijk_tomato",

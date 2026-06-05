@@ -1,9 +1,15 @@
 import unittest
 
-from greenflux.actuation import ActuationLimits, GreenhouseActuation, GreenhouseAction
+from greenflux.actuation import ActuationLimits, GreenhouseActuation
 from greenflux.management import DayNightManagementPolicy, StaticManagementPolicy, TimeWindow
 from greenflux.problems import GreenhouseProblem
-from greenflux.projects import CropDefinition, GreenhouseGeometryDefinition, GreenhouseProject, SimulationCaseDefinition, SiteDefinition
+from greenflux.projects.schema import (
+    CropDefinition,
+    GreenhouseGeometryDefinition,
+    GreenhouseProject,
+    SimulationCaseDefinition,
+    SiteDefinition,
+)
 from greenflux.weather import WeatherDataset, WeatherRecord
 
 
@@ -29,9 +35,6 @@ def _weather() -> WeatherDataset:
 
 
 class ActuationManagementTest(unittest.TestCase):
-    def test_greenhouse_action_is_compatibility_alias(self):
-        self.assertIs(GreenhouseAction, GreenhouseActuation)
-
     def test_actuation_validates_and_converts_to_greenhouse_unit_inputs(self):
         action = GreenhouseActuation(
             roof_opening=0.25,
