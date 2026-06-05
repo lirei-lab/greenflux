@@ -16,6 +16,7 @@ from greenflux.projects.runs import (
     ProjectWorkspace,
     default_project_case,
     run_project_greenhouse_unit_case,
+    write_project_greenhouse_unit_figures,
     write_project_greenhouse_unit_outputs,
 )
 from greenflux.projects.schema import (
@@ -73,5 +74,6 @@ __all__ = [
     "run_project_greenhouse_unit_case",
     "save_project",
     "simulate_project_greenhouse_unit",
+    "write_project_greenhouse_unit_figures",
     "write_project_greenhouse_unit_outputs",
 ]

@@ -28,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_run.add_argument("--run-id", help="result folder name; defaults to a UTC timestamp")
     project_run.add_argument("--output-dir", type=Path, help="override the default project-local results directory")
     project_run.add_argument("--data-root", type=Path, default=Path("data/raw"), help="root for external measured datasets")
+    project_run.add_argument("--plots", action="store_true", help="write standard PNG figures into the project results folder")
     project_run.add_argument("--initial-air-temperature-c", type=float, default=20.0)
     project_run.add_argument("--initial-rh-percent", type=float, default=70.0)
     project_run.add_argument("--initial-co2-ppm", type=float, default=400.0)
@@ -72,6 +73,7 @@ def _project_run(args: argparse.Namespace) -> int:
         initial_air_temperature_c=args.initial_air_temperature_c,
         initial_relative_humidity_percent=args.initial_rh_percent,
         initial_co2_ppm=args.initial_co2_ppm,
+        plots=args.plots,
         controls=GreenhouseUnitWeatherControls(
             outside_co2_mg_m3=args.outside_co2_mg_m3,
             roof_opening=args.roof_opening,
@@ -90,6 +92,8 @@ def _project_run(args: argparse.Namespace) -> int:
     print(f"output_dir={run.paths.output_dir}")
     print(f"timeseries_csv={run.paths.timeseries_csv}")
     print(f"summary_json={run.paths.summary_json}")
+    for path in run.paths.figures:
+        print(f"figure={path}")
     return 0
 
 

@@ -21,6 +21,7 @@ def main() -> int:
     parser.add_argument("--case", default=None, help="simulation case name; defaults to the first case in project.json")
     parser.add_argument("--run-id", default=None, help="results folder name; defaults to a UTC timestamp")
     parser.add_argument("--data-root", type=Path, default=None, help="external dataset root; defaults to <repo>/data/raw")
+    parser.add_argument("--plots", action="store_true", help="write standard PNG figures into the project results folder")
     parser.add_argument("--heating-power-w-m2", type=float, default=0.0)
     parser.add_argument("--lighting-power-w-m2", type=float, default=0.0)
     parser.add_argument("--roof-opening", type=float, default=0.0)
@@ -35,6 +36,7 @@ def main() -> int:
     run = workspace.run_greenhouse_unit_case(
         case_name=args.case,
         run_id=args.run_id,
+        plots=args.plots,
         controls=GreenhouseUnitWeatherControls(
             outside_co2_mg_m3=args.outside_co2_mg_m3,
             roof_opening=args.roof_opening,
@@ -50,6 +52,8 @@ def main() -> int:
     print(f"output_dir={run.paths.output_dir}")
     print(f"timeseries_csv={run.paths.timeseries_csv}")
     print(f"summary_json={run.paths.summary_json}")
+    for path in run.paths.figures:
+        print(f"figure={path}")
     return 0
 
 

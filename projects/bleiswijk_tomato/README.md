@@ -43,13 +43,13 @@ equipment inventory and result-folder organization.
 ## Run With CLI
 
 ```bash
-uv run greenflux project-run projects/bleiswijk_tomato/project.json --run-id baseline
+uv run --extra plots greenflux project-run projects/bleiswijk_tomato/project.json --run-id baseline --plots
 ```
 
 ## Run With Project Script
 
 ```bash
-uv run python projects/bleiswijk_tomato/scripts/run_simulation.py --run-id baseline
+uv run --extra plots python projects/bleiswijk_tomato/scripts/run_simulation.py --run-id baseline --plots
 ```
 
 ## Run With SDK
@@ -63,9 +63,10 @@ workspace = ProjectWorkspace.from_project_dir(
     "projects/bleiswijk_tomato",
     data_root=Path("data/raw"),
 )
-run = workspace.run_greenhouse_unit_case(run_id="baseline")
+run = workspace.run_greenhouse_unit_case(run_id="baseline", plots=True)
 
 print(run.paths.output_dir)
+print(run.paths.figures)
 print(run.result.final_state.air_temperature_k - 273.15)
 ```
 
@@ -74,3 +75,6 @@ Outputs are written to:
 ```text
 projects/bleiswijk_tomato/results/winter_day/baseline/
 ```
+
+With plots enabled, that folder includes `climate.png`, `actuation.png` and
+`crop.png`.

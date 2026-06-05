@@ -53,12 +53,14 @@ not require cloned vendor repositories.
 ### Simulate a Project
 
 ```bash
-uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
+uv run --extra plots greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline --plots
 ```
 
 Project runs write outputs under the project itself, for example
 `projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/`. This
-keeps reusable examples separate from project-specific data products.
+keeps reusable examples separate from project-specific data products. With
+`--plots`, the same folder also receives `climate.png`, `actuation.png` and
+`crop.png`.
 
 ### Generate ML Datasets
 
@@ -109,7 +111,7 @@ uv run python examples/greenhouse_1_full.py
 uv run greenflux run examples/scenarios/tomato.toml --output-dir outputs/scenario
 uv run --extra plots --extra data greenflux run examples/scenarios/tomato.toml --staged --plots --xarray
 uv run python examples/export_greenlight_calibrated_projects.py
-uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
+uv run --extra plots greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline --plots
 ```
 
 This writes tomato example plots and CSV/NetCDF time series into `outputs/`.

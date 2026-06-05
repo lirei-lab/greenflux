@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
@@ -388,6 +389,35 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertIn("crop_transpiration_kg_m2_s", run.paths.timeseries_csv.read_text(encoding="utf-8").splitlines()[0])
             self.assertIn('"case_name": "weather_case"', run.paths.summary_json.read_text(encoding="utf-8"))
             self.assertEqual(len(run.result.records), 3)
+            self.assertEqual(run.paths.figures, ())
+
+    @unittest.skipIf(find_spec("matplotlib") is None, "matplotlib extra is not installed")
+    def test_project_run_can_write_figures_inside_project_directory(self):
+        project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),))
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+                WeatherRecord(time_s=1800.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=76.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(project)
+            run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="figures",
+                weather=dataset,
+                plots=True,
+            )
+
+            self.assertEqual(tuple(path.name for path in run.paths.figures), ("climate.png", "actuation.png", "crop.png"))
+            for path in run.paths.figures:
+                self.assertEqual(path.parent, run.paths.output_dir)
+                self.assertTrue(path.exists())
+                self.assertGreater(path.stat().st_size, 0)
+            self.assertIn('"figures": [', run.paths.summary_json.read_text(encoding="utf-8"))
 
     def test_project_workspace_exposes_sdk_run_interface(self):
         project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=900.0, dt_s=900.0),))

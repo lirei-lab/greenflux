@@ -149,12 +149,16 @@ The standard project runner writes:
   heat/vapour/CO2 fluxes.
 - `summary.json`: project id, case, run id, record count and final state
   metrics.
+- optional PNG figures with `--plots` or `plots=True`:
+  - `climate.png`: indoor/outdoor temperature, vapour pressure and CO2.
+  - `actuation.png`: roof, screen, heating and lighting traces.
+  - `crop.png`: crop biomass pools and selected crop/energy fluxes.
 
 Examples:
 
 ```bash
-uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
-uv run python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline
+uv run --extra plots greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline --plots
+uv run --extra plots python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline --plots
 ```
 
 Both commands write to:
@@ -173,9 +177,10 @@ For Python-first workflows, use the SDK workspace:
 from greenflux.projects.runs import ProjectWorkspace
 
 workspace = ProjectWorkspace.from_project_dir("projects/greenlight_hps_bleiswijk")
-run = workspace.run_greenhouse_unit_case(run_id="baseline")
+run = workspace.run_greenhouse_unit_case(run_id="baseline", plots=True)
 
 print(run.paths.timeseries_csv)
+print(run.paths.figures)
 print(run.result.final_state.co2_mg_m3)
 ```
 

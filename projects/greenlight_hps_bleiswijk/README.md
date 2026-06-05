@@ -47,13 +47,13 @@ datasets and generated calibration artifacts are intentionally external/local.
 ## Run With CLI
 
 ```bash
-uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
+uv run --extra plots greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline --plots
 ```
 
 ## Run With Project Script
 
 ```bash
-uv run python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline
+uv run --extra plots python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline --plots
 ```
 
 ## Calibrate And Validate
@@ -91,9 +91,10 @@ workspace = ProjectWorkspace.from_project_dir(
     "projects/greenlight_hps_bleiswijk",
     data_root=Path("data/raw"),
 )
-run = workspace.run_greenhouse_unit_case(run_id="baseline")
+run = workspace.run_greenhouse_unit_case(run_id="baseline", plots=True)
 
 print(run.paths.timeseries_csv)
+print(run.paths.figures)
 print(run.result.final_state.co2_mg_m3)
 
 calibration = workspace.calibrate_greenlight_replay(
@@ -116,6 +117,9 @@ Outputs are written to:
 ```text
 projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/
 ```
+
+With plots enabled, that folder includes `climate.png`, `actuation.png` and
+`crop.png`.
 
 The real measured-weather replay requires the external GreenLight dataset under
 `data/raw/greenlight_led_hps`.
