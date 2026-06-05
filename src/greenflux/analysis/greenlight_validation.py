@@ -6,12 +6,13 @@ import csv
 import json
 import os
 from dataclasses import dataclass, replace
-from math import radians
+from math import radians, sqrt
 from pathlib import Path
 from statistics import mean
 
 from greenflux.analysis.metrics import DynamicRegressionMetrics, RegressionMetrics
 from greenflux.analysis.optimization import BoundedOptimizationOptions, BoundedParameter, minimize_bounded_parameters
+from greenflux.components.air import GreenhouseAirParameters
 from greenflux.equations.psychrometrics import (
     relative_humidity_from_vapour_pressure,
     saturated_vapour_pressure,
@@ -70,6 +71,67 @@ class GreenLightSimulationSample:
 
 
 @dataclass(frozen=True)
+class GreenLightResidualAttributionSample:
+    """Equivalent hidden forcing inferred from consecutive replay increments."""
+
+    time_s: float
+    dt_s: float
+    temperature_increment_error_c: float
+    vapour_pressure_increment_error_pa: float
+    co2_increment_error_ppm: float
+    inferred_heat_correction_w_m2: float
+    inferred_vapour_source_kg_m2_s: float
+    inferred_vapour_sink_kg_m2_s: float
+    inferred_co2_source_mg_m2_s: float
+    inferred_co2_sink_mg_m2_s: float
+    roof_opening: float
+    screen_closure: float
+    lighting_power_w_m2: float
+    heating_power_w_m2: float
+    crop_transpiration_kg_m2_s: float
+    crop_co2_exchange_mg_m2_s: float
+
+
+@dataclass(frozen=True)
+class GreenLightResidualStats:
+    count: int
+    mean: float
+    mean_abs: float
+    rms: float
+    minimum: float
+    maximum: float
+
+    @classmethod
+    def from_series(cls, values: tuple[float, ...]) -> "GreenLightResidualStats":
+        if not values:
+            return cls(count=0, mean=0.0, mean_abs=0.0, rms=0.0, minimum=0.0, maximum=0.0)
+        return cls(
+            count=len(values),
+            mean=mean(values),
+            mean_abs=mean(abs(value) for value in values),
+            rms=sqrt(mean(value * value for value in values)),
+            minimum=min(values),
+            maximum=max(values),
+        )
+
+
+@dataclass(frozen=True)
+class GreenLightResidualSummary:
+    sample_count: int
+    heat_correction_w_m2: GreenLightResidualStats
+    vapour_source_kg_m2_s: GreenLightResidualStats
+    co2_source_mg_m2_s: GreenLightResidualStats
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "sample_count": self.sample_count,
+            "heat_correction_w_m2": self.heat_correction_w_m2.__dict__,
+            "vapour_source_kg_m2_s": self.vapour_source_kg_m2_s.__dict__,
+            "co2_source_mg_m2_s": self.co2_source_mg_m2_s.__dict__,
+        }
+
+
+@dataclass(frozen=True)
 class GreenLightValidationResult:
     project: GreenhouseProject
     installation: str
@@ -109,6 +171,16 @@ class GreenLightValidationResult:
         """Return layered dynamic validation metrics for each climate state."""
 
         return greenlight_dynamic_metrics(self.samples, window_s=window_s)
+
+    def residual_attribution(self) -> tuple[GreenLightResidualAttributionSample, ...]:
+        """Return equivalent hidden heat, vapour and CO2 sources by replay step."""
+
+        return greenlight_residual_attribution(self)
+
+    def residual_summary(self) -> GreenLightResidualSummary:
+        """Return aggregate hidden-source diagnostics for the replay."""
+
+        return greenlight_residual_summary(self.residual_attribution())
 
 
 @dataclass(frozen=True)
@@ -929,6 +1001,7 @@ def write_greenlight_replay_calibration_outputs(
             for step, score, parameters in result.score_history
         ],
         "regime_metrics": _metrics_payload(result.validation.regime_metrics()),
+        "residual_attribution": result.validation.residual_summary().as_dict(),
     }
     parameters_path.write_text(json.dumps(parameters_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _write_replay_calibration_report(result, report_path, validation_csv=csv_path)
@@ -983,9 +1056,11 @@ def write_greenlight_validation_outputs(result: GreenLightValidationResult, outp
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     csv_path = output_path / "timeseries.csv"
+    residuals_path = output_path / "residuals.csv"
     report_path = output_path / "report.md"
     plot_path = output_path / "comparison.png"
     _write_samples_csv(result.samples, csv_path)
+    _write_residuals_csv(result.residual_attribution(), residuals_path)
     plot_written = _write_comparison_plot(result.samples, plot_path)
     _write_report(result, report_path, plot_written=plot_written)
     return csv_path, report_path
@@ -1202,8 +1277,85 @@ def greenlight_dynamic_metrics(
     }
 
 
+def greenlight_residual_attribution(result: GreenLightValidationResult) -> tuple[GreenLightResidualAttributionSample, ...]:
+    """Infer hidden balance corrections from measured/simulated increments."""
+
+    if len(result.samples) < 2:
+        return ()
+    parameters = result.project.to_greenhouse_unit_parameters()
+    air_capacity_j_k = GreenhouseAirParameters(
+        floor_area_m2=parameters.floor_area_m2,
+        height_m=parameters.height_m,
+    ).heat_capacity_j_k
+    residuals: list[GreenLightResidualAttributionSample] = []
+    for previous, current in zip(result.samples[:-1], result.samples[1:], strict=True):
+        dt_s = current.time_s - previous.time_s
+        if dt_s <= 0.0:
+            continue
+        measured_temperature_increment = current.measured_air_temperature_c - previous.measured_air_temperature_c
+        simulated_temperature_increment = current.simulated_air_temperature_c - previous.simulated_air_temperature_c
+        temperature_increment_error = measured_temperature_increment - simulated_temperature_increment
+        measured_vapour_increment = current.measured_vapour_pressure_pa - previous.measured_vapour_pressure_pa
+        simulated_vapour_increment = current.simulated_vapour_pressure_pa - previous.simulated_vapour_pressure_pa
+        vapour_increment_error = measured_vapour_increment - simulated_vapour_increment
+        measured_co2_increment = current.measured_co2_ppm - previous.measured_co2_ppm
+        simulated_co2_increment = current.simulated_co2_ppm - previous.simulated_co2_ppm
+        co2_increment_error = measured_co2_increment - simulated_co2_increment
+        vapour_source_kg_m2_s = vapour_increment_error / dt_s / parameters.vapour_capacity_pa_s_kg
+        co2_source_mg_m2_s = co2_increment_error * 1.94 * parameters.co2_capacity_m / dt_s
+        residuals.append(
+            GreenLightResidualAttributionSample(
+                time_s=current.time_s,
+                dt_s=dt_s,
+                temperature_increment_error_c=temperature_increment_error,
+                vapour_pressure_increment_error_pa=vapour_increment_error,
+                co2_increment_error_ppm=co2_increment_error,
+                inferred_heat_correction_w_m2=temperature_increment_error * air_capacity_j_k / dt_s / parameters.floor_area_m2,
+                inferred_vapour_source_kg_m2_s=vapour_source_kg_m2_s,
+                inferred_vapour_sink_kg_m2_s=max(0.0, -vapour_source_kg_m2_s),
+                inferred_co2_source_mg_m2_s=co2_source_mg_m2_s,
+                inferred_co2_sink_mg_m2_s=max(0.0, -co2_source_mg_m2_s),
+                roof_opening=current.roof_opening,
+                screen_closure=current.screen_closure,
+                lighting_power_w_m2=current.lighting_power_w_m2,
+                heating_power_w_m2=current.heating_power_w_m2,
+                crop_transpiration_kg_m2_s=current.crop_transpiration_kg_m2_s,
+                crop_co2_exchange_mg_m2_s=current.crop_co2_exchange_mg_m2_s,
+            )
+        )
+    return tuple(residuals)
+
+
+def greenlight_residual_summary(
+    residuals: tuple[GreenLightResidualAttributionSample, ...] | list[GreenLightResidualAttributionSample],
+) -> GreenLightResidualSummary:
+    """Summarize hidden forcing residuals for one GreenLight validation."""
+
+    return GreenLightResidualSummary(
+        sample_count=len(residuals),
+        heat_correction_w_m2=GreenLightResidualStats.from_series(
+            tuple(residual.inferred_heat_correction_w_m2 for residual in residuals)
+        ),
+        vapour_source_kg_m2_s=GreenLightResidualStats.from_series(
+            tuple(residual.inferred_vapour_source_kg_m2_s for residual in residuals)
+        ),
+        co2_source_mg_m2_s=GreenLightResidualStats.from_series(
+            tuple(residual.inferred_co2_source_mg_m2_s for residual in residuals)
+        ),
+    )
+
+
 def _write_samples_csv(samples: tuple[GreenLightSimulationSample, ...], path: Path) -> None:
     fieldnames = tuple(GreenLightSimulationSample.__dataclass_fields__)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        for sample in samples:
+            writer.writerow({name: getattr(sample, name) for name in fieldnames})
+
+
+def _write_residuals_csv(samples: tuple[GreenLightResidualAttributionSample, ...], path: Path) -> None:
+    fieldnames = tuple(GreenLightResidualAttributionSample.__dataclass_fields__)
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
@@ -1242,6 +1394,7 @@ def _write_report(result: GreenLightValidationResult, path: Path, *, plot_writte
             f"{metrics.mean_observed:.3g} | {metrics.mean_predicted:.3g} |"
         )
     _append_dynamic_metrics_table(lines, result.dynamic_metrics())
+    _append_residual_attribution_table(lines, result.residual_summary())
     _append_regime_metrics_table(lines, result.regime_metrics())
     if plot_written:
         lines.extend(["", "## Plot", "", "![Measured versus simulated comparison](comparison.png)"])
@@ -1595,6 +1748,33 @@ def _append_dynamic_metrics_table(lines: list[str], dynamic_metrics: dict[str, D
         )
 
 
+def _append_residual_attribution_table(lines: list[str], summary: GreenLightResidualSummary) -> None:
+    if summary.sample_count == 0:
+        return
+    rows = (
+        ("Heat correction", "W m-2", summary.heat_correction_w_m2),
+        ("Vapour source", "kg m-2 s-1", summary.vapour_source_kg_m2_s),
+        ("CO2 source", "mg m-2 s-1", summary.co2_source_mg_m2_s),
+    )
+    lines.extend(
+        [
+            "",
+            "## Residual Attribution",
+            "",
+            "Equivalent hidden source terms inferred from measured minus simulated increments.",
+            "Positive means the model is missing a source or underestimating a gain; negative means the model is missing a sink or overestimating a gain.",
+            "",
+            "| Term | Unit | Samples | Mean | Mean abs | RMS | Min | Max |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for label, unit, stats in rows:
+        lines.append(
+            f"| {label} | `{unit}` | {stats.count} | {stats.mean:.3g} | {stats.mean_abs:.3g} | "
+            f"{stats.rms:.3g} | {stats.minimum:.3g} | {stats.maximum:.3g} |"
+        )
+
+
 def _metrics_payload(regime_metrics: dict[str, dict[str, RegressionMetrics]]) -> dict[str, dict[str, dict[str, float]]]:
     return {
         regime: {
@@ -1620,6 +1800,9 @@ __all__ = [
     "GreenLightCalibrationSplitResult",
     "GreenLightCalibrationObjective",
     "GreenLightReplayCalibrationResult",
+    "GreenLightResidualAttributionSample",
+    "GreenLightResidualStats",
+    "GreenLightResidualSummary",
     "GreenLightSimulationSample",
     "GreenLightValidationResult",
     "GreenLightFidelityTargets",
@@ -1636,6 +1819,8 @@ __all__ = [
     "filter_greenlight_replay_records",
     "greenlight_dynamic_metrics",
     "greenlight_regime_metrics",
+    "greenlight_residual_attribution",
+    "greenlight_residual_summary",
     "simulate_greenlight_open_loop",
     "split_calibration_records",
     "validate_greenlight_with_parameters",

@@ -83,7 +83,10 @@ uv run python examples/calibrate_agc_crop.py --team Reference --days 100
 ```
 
 Validation reports include conventional level errors and dynamic diagnostics:
-increment error, increment-rate error, drift and horizon-window metrics.
+increment error, increment-rate error, drift, horizon-window metrics and
+physical residual attribution. GreenLight validation folders now include both
+`timeseries.csv` and `residuals.csv`, so calibration gaps can be inspected as
+equivalent hidden heat, vapour and CO2 source terms.
 
 ### Build Control and Observability Studies
 

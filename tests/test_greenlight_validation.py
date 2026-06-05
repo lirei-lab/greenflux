@@ -19,10 +19,14 @@ from greenflux.analysis.greenlight_validation import (
     choose_effective_envelope_u,
     filter_greenlight_replay_records,
     greenlight_regime_metrics,
+    greenlight_residual_attribution,
+    greenlight_residual_summary,
     simulate_greenlight_open_loop,
     split_calibration_records,
+    write_greenlight_validation_outputs,
     write_greenlight_replay_calibration_outputs,
 )
+from greenflux.components.air import GreenhouseAirParameters
 from greenflux.io.calibration_data import CalibrationClimateRecord
 
 
@@ -204,6 +208,63 @@ class GreenLightValidationTest(unittest.TestCase):
         self.assertIn("air_temperature_c", metrics["roof_open"])
         self.assertIn("co2_ppm", metrics["co2_injection_on"])
         self.assertEqual(metrics["roof_open"]["air_temperature_c"].count, 3)
+
+    def test_residual_attribution_converts_increment_errors_to_hidden_sources(self):
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
+        project = build_greenlight_project("HPS")
+        parameters = project.to_greenhouse_unit_parameters()
+        samples = (
+            _sample(
+                0,
+                measured_air_temperature_c=20.0,
+                simulated_air_temperature_c=20.0,
+                measured_vapour_pressure_pa=1000.0,
+                simulated_vapour_pressure_pa=1000.0,
+                measured_co2_ppm=400.0,
+                simulated_co2_ppm=400.0,
+            ),
+            _sample(
+                1,
+                measured_air_temperature_c=21.0,
+                simulated_air_temperature_c=20.5,
+                measured_vapour_pressure_pa=1100.0,
+                simulated_vapour_pressure_pa=1050.0,
+                measured_co2_ppm=420.0,
+                simulated_co2_ppm=410.0,
+            ),
+        )
+        result = replace(result, project=project, samples=samples)
+
+        residuals = greenlight_residual_attribution(result)
+        summary = greenlight_residual_summary(residuals)
+
+        air_capacity = GreenhouseAirParameters(
+            floor_area_m2=parameters.floor_area_m2,
+            height_m=parameters.height_m,
+        ).heat_capacity_j_k
+        self.assertEqual(len(residuals), 1)
+        self.assertAlmostEqual(residuals[0].temperature_increment_error_c, 0.5)
+        self.assertAlmostEqual(
+            residuals[0].inferred_heat_correction_w_m2,
+            0.5 * air_capacity / 300.0 / parameters.floor_area_m2,
+        )
+        self.assertAlmostEqual(residuals[0].inferred_vapour_source_kg_m2_s, 50.0 / 300.0 / parameters.vapour_capacity_pa_s_kg)
+        self.assertAlmostEqual(residuals[0].inferred_co2_source_mg_m2_s, 10.0 * 1.94 * parameters.co2_capacity_m / 300.0)
+        self.assertEqual(summary.sample_count, 1)
+        self.assertGreater(summary.heat_correction_w_m2.rms, 0.0)
+
+    def test_validation_outputs_include_residual_artifacts(self):
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(4)), installation="HPS")
+
+        with tempfile.TemporaryDirectory() as directory:
+            csv_path, report_path = write_greenlight_validation_outputs(result, Path(directory))
+
+            residuals_path = Path(directory) / "residuals.csv"
+            self.assertTrue(csv_path.exists())
+            self.assertTrue(report_path.exists())
+            self.assertTrue(residuals_path.exists())
+            self.assertIn("inferred_heat_correction_w_m2", residuals_path.read_text(encoding="utf-8"))
+            self.assertIn("Residual Attribution", report_path.read_text(encoding="utf-8"))
 
     def test_objective_can_penalize_regime_errors(self):
         samples = tuple(_sample(index) for index in range(6))

@@ -197,6 +197,20 @@ residual = attribute_greenhouse_unit_residual(
 )
 ```
 
+GreenLight measured-replay validation also writes residual attribution outputs
+directly:
+
+```text
+validation/
+  timeseries.csv
+  residuals.csv
+  report.md
+```
+
+The validation report includes a residual attribution table, and the replay
+calibration `parameters.json` includes the same residual summary for automated
+comparison between calibration runs.
+
 Use these fields as calibration diagnostics:
 
 - `inferred_heat_correction_w_m2`: positive values suggest missing heat gain,
