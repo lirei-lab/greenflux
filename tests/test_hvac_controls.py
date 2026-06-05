@@ -1,6 +1,6 @@
 import unittest
 
-from greenflux.hvac.controls import (
+from greenflux.controls.hvac import (
     HVACControl1,
     HVACControl1Inputs,
     HVACControl2,

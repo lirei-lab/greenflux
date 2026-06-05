@@ -2,6 +2,11 @@
 
 from greenflux.equipment.co2 import CO2DosingMemory, CO2DosingMemoryOutput, CO2SupplyOutput, CO2Tank, FlueGasCO2Source
 from greenflux.equipment.envelope import EnvelopeAssembly, EnvelopeBoundary, EnvelopeBoundaryHeatLoss
+from greenflux.equipment.heat_pumps import (
+    ConsoClimHeatPumpParameters,
+    ConsoClimHeatPumpResult,
+    consoclim_heat_pump,
+)
 from greenflux.equipment.heating import (
     Boiler,
     BoilerResult,
@@ -24,6 +29,8 @@ __all__ = [
     "CO2DosingMemoryOutput",
     "CO2SupplyOutput",
     "CO2Tank",
+    "ConsoClimHeatPumpParameters",
+    "ConsoClimHeatPumpResult",
     "Dehumidifier",
     "DripperLine",
     "EnvelopeAssembly",
@@ -49,4 +56,5 @@ __all__ = [
     "ScreenEffect",
     "ScreenMaterial",
     "VentilationOutput",
+    "consoclim_heat_pump",
 ]

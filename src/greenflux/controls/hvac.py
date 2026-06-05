@@ -220,3 +220,18 @@ def _signals(
         running=running,
         electrical_hysteresis_high=heater_high,
     )
+
+
+__all__ = [
+    "HVACControl1",
+    "HVACControl1Inputs",
+    "HVACControl2",
+    "HVACControl2Inputs",
+    "HVACControlParameters",
+    "HVACControlSignals",
+    "Hysteresis",
+    "control_1_start_condition",
+    "control_1_stop_condition",
+    "control_2_start_condition",
+    "control_2_stop_condition",
+]

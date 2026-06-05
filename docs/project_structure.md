@@ -12,16 +12,17 @@ simulation file.
   ventilation.
 - `greenflux.components`: physical component models such as air zones,
   cover, canopy, floor, thermal screen and solar balance.
-- `greenflux.controls`: climate and low-level controls.
+- `greenflux.controls`: climate, low-level and HVAC control logic.
 - `greenflux.actuation`: shared physical actuator command objects used by
   controls, management policies and problem environments. This centralizes the
   language of actions without embedding decision logic.
 - `greenflux.management`: high-level operational policies that produce
   actuation commands, such as static or day/night management schedules.
-- `greenflux.hvac`: HVAC equipment, storage components and HVAC controls.
 - `greenflux.equipment`: first-class greenhouse equipment models such as
-  lamps, boilers, pipe circuits, screens, ventilation, humidity control, CO2
-  sources and irrigation/fertigation devices.
+  lamps, boilers, heat pumps, pipe circuits, screens, ventilation, humidity
+  control, CO2 sources and irrigation/fertigation devices.
+- `greenflux.fluid`: finite-volume fluid cells, discretized walls and thermal
+  storage components used to assemble hydraulic or air-side equipment models.
 - `greenflux.rootzone`: substrate/root-zone water balance, drainage and water
   stress helpers.
 - `greenflux.systems.greenhouse_unit`: explicit greenhouse unit assembly. This is

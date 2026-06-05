@@ -1,12 +1,7 @@
 import unittest
 
-from greenflux.hvac.detailed import (
-    ConsoClimHeatPumpParameters,
-    StratifiedTankParameters,
-    StratifiedTankState,
-    consoclim_heat_pump,
-    step_stratified_tank,
-)
+from greenflux.equipment.heat_pumps import ConsoClimHeatPumpParameters, consoclim_heat_pump
+from greenflux.fluid.storage import StratifiedTankParameters, StratifiedTankState, step_stratified_tank
 
 
 class HvacDetailedTest(unittest.TestCase):

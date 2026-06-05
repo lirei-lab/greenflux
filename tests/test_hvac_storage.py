@@ -1,14 +1,16 @@
 import unittest
 
-from greenflux.hvac.storage import (
+from greenflux.fluid.finite_volume import (
     Cell1DimInc2PortsParameters,
     Cell1DimInc2PortsState,
     Flow1DimIncParameters,
     Flow1DimIncState,
-    MetalWallParameters,
-    MetalWallState,
     step_cell_1dim_inc_2ports,
     step_flow_1dim_inc,
+)
+from greenflux.fluid.walls import (
+    MetalWallParameters,
+    MetalWallState,
     step_metal_wall,
 )
 
