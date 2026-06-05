@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from pathlib import Path
 from greenflux.analysis.greenlight_validation import (
     GreenLightCalibrationParameters,
     GreenLightCalibrationObjective,
+    GreenLightSimulationSample,
     build_greenlight_project,
     calibrate_and_validate_greenlight,
     calibrate_greenlight_environment,
@@ -16,6 +18,7 @@ from greenflux.analysis.greenlight_validation import (
     choose_condensation_multiplier,
     choose_effective_envelope_u,
     filter_greenlight_replay_records,
+    greenlight_regime_metrics,
     simulate_greenlight_open_loop,
     split_calibration_records,
     write_greenlight_replay_calibration_outputs,
@@ -44,6 +47,29 @@ def _record(index: int) -> CalibrationClimateRecord:
         pipe_low_temperature_c=45.0,
         co2_injection=1.0,
     )
+
+
+def _sample(index: int, **overrides: float) -> GreenLightSimulationSample:
+    values = {
+        "time_s": 300.0 * index,
+        "measured_air_temperature_c": 22.0,
+        "simulated_air_temperature_c": 23.0 if index % 2 else 22.5,
+        "measured_relative_humidity_percent": 70.0,
+        "simulated_relative_humidity_percent": 73.0 if index % 2 else 71.0,
+        "measured_vapour_pressure_pa": 1900.0,
+        "simulated_vapour_pressure_pa": 1980.0 if index % 2 else 1940.0,
+        "measured_co2_ppm": 650.0,
+        "simulated_co2_ppm": 700.0 if index % 2 else 660.0,
+        "roof_opening": 0.2 if index < 3 else 0.0,
+        "screen_closure": 0.8 if index % 2 else 0.0,
+        "lighting_power_w_m2": 100.0 if index < 3 else 0.0,
+        "heating_power_w_m2": 40.0 if index % 2 else 0.0,
+        "measured_co2_injection_signal": 1.0 if index < 3 else 0.0,
+        "co2_injection_mg_m2_s": 5.0 if index < 3 else 0.0,
+        "vapour_condensation_kg_m2_s": 1e-5,
+    }
+    values.update(overrides)
+    return GreenLightSimulationSample(**values)
 
 
 class GreenLightValidationTest(unittest.TestCase):
@@ -157,6 +183,34 @@ class GreenLightValidationTest(unittest.TestCase):
         )
 
         self.assertGreaterEqual(objective.score(result), 0.0)
+
+    def test_regime_metrics_cover_operating_modes(self):
+        samples = tuple(_sample(index) for index in range(6))
+
+        metrics = greenlight_regime_metrics(samples)
+
+        self.assertIn("roof_open", metrics)
+        self.assertIn("lighting_off", metrics)
+        self.assertIn("co2_injection_on", metrics)
+        humid_samples = tuple(_sample(index, measured_relative_humidity_percent=88.0) for index in range(2))
+        self.assertIn("high_humidity", greenlight_regime_metrics(humid_samples))
+        self.assertIn("air_temperature_c", metrics["roof_open"])
+        self.assertIn("co2_ppm", metrics["co2_injection_on"])
+        self.assertEqual(metrics["roof_open"]["air_temperature_c"].count, 3)
+
+    def test_objective_can_penalize_regime_errors(self):
+        samples = tuple(_sample(index) for index in range(6))
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
+        result = replace(
+            result,
+            samples=samples,
+            metrics=greenlight_regime_metrics(samples, min_samples=1)["normal_humidity"],
+        )
+
+        global_only = GreenLightCalibrationObjective(regime_weight=0.0).score(result)
+        regime_weighted = GreenLightCalibrationObjective(regime_weight=1.0).score(result)
+
+        self.assertGreater(regime_weighted, global_only)
 
     def test_calibrates_environment_with_joint_objective(self):
         records = tuple(_record(index) for index in range(5))

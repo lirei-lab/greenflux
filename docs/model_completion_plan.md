@@ -18,6 +18,8 @@ The model is considered acceptable for short measured-replay studies when:
   timing and mixing are modelled explicitly
 - fitted parameters stay inside documented physical bounds
 - each calibrated scalar has a path toward a named physical parameter
+- global metrics do not hide operating-regime failures in heating, venting,
+  screen, lighting, CO2 dosing or high-humidity periods
 - all model changes have unit tests plus regenerated real-data reports
 
 ## Execution Roadmap
@@ -126,6 +128,12 @@ Validation:
   parameters, plus CO2 diagnostics by operating regime in replay reports.
 - Phase 2b adds a bounded `CO2DosingMemory` model for short-term dosing pulses
   and local mixing after measured on/off commands.
+- Phase 2c generalizes regime diagnostics across temperature, RH, vapour
+  pressure and CO2 for heating on/off, roof open/closed, screen open/closed,
+  lighting on/off, CO2 dosing on/off and high/normal humidity periods.
+- The GreenLight calibration objective now supports an optional
+  `regime_weight` term so future calibrations can penalize mode-specific
+  failures instead of optimizing only global RMSE.
 - Calibrated HPS and LED GreenLight projects are exported to
   `projects/greenlight_hps_bleiswijk/project.json` and
   `projects/greenlight_led_bleiswijk/project.json` with a `measured_replay`
@@ -159,10 +167,11 @@ Interpretation:
   even after capacity/timing/memory calibration.
 - Both installations are within useful short-replay ranges for temperature, RH
   and vapour pressure.
-- Corrected CO2 regime diagnostics show LED `co2_injection_on` bias is about
-  -141 ppm across seven short-replay samples, so the next CO2 work should
-  target local distribution, sensor mixing volume or pulse-event capacity
-  before touching climate ventilation again.
+- Corrected CO2 regime diagnostics originally exposed LED `co2_injection_on`
+  bias of about -141 ppm across seven short-replay samples. The diagnostics now
+  cover all main replay variables across operating modes, so the next accepted
+  calibration must improve that dosing regime without degrading heating,
+  ventilation, lighting or high-humidity regimes.
 
 ## Next Active Step
 

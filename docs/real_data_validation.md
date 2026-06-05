@@ -79,7 +79,10 @@ instantaneous mass flow.
 
 The score is the normalized sum of temperature, RH, vapour pressure and CO2
 RMSE using scales of 5 C, 20 percentage points, 500 Pa and 350 ppm. Lower is
-better. The JSON files in
+better. Calibration artifacts now also include operating-regime metrics for
+heating, ventilation, screens, lighting, CO2 dosing and high-humidity periods,
+and the objective can optionally penalize regime-specific failures with
+`regime_weight`. The JSON files in
 `outputs/calibration/greenlight_*_replay/parameters.json` are the current best
 calibrated artifacts for short GreenLight measured replay.
 
@@ -104,9 +107,9 @@ from the original post-ventilation value of about 105 ppm to 80.7 ppm. LED
 remains within the current short-replay CO2 target but the pulse model is not a
 clear improvement over the previous no-pulse fit (`169 -> 171 ppm` RMSE).
 Corrected regime diagnostics show LED is most biased during measured
-`co2_injection_on` events, so the next LED work should target local
-distribution, dosing capacity during pulses or sensor mixing volume rather than
-more climate scalar tuning.
+`co2_injection_on` events. The generalized diagnostics now let us verify that a
+future LED dosing fix does not simply move error into heating, ventilation,
+screen, lighting or high-humidity periods.
 
 ## AGC Crop Calibration
 

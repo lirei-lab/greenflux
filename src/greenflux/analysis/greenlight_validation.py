@@ -92,6 +92,29 @@ class GreenLightValidationResult:
             return "usable but needs calibration"
         return "not close enough yet"
 
+    def regime_metrics(self, *, min_samples: int = 2) -> dict[str, dict[str, RegressionMetrics]]:
+        """Return validation metrics split by physical operating regime."""
+
+        return greenlight_regime_metrics(self.samples, min_samples=min_samples)
+
+
+@dataclass(frozen=True)
+class GreenLightFidelityTargets:
+    """Benchmark targets for GreenLight-style post-calibration validation."""
+
+    temperature_rmse_c: float = 2.0
+    relative_humidity_rmse_percent: float = 8.0
+    vapour_pressure_rmse_pa: float = 250.0
+    co2_rmse_ppm: float = 150.0
+
+    def passed(self, metrics: dict[str, RegressionMetrics]) -> bool:
+        return (
+            metrics["air_temperature_c"].rmse <= self.temperature_rmse_c
+            and metrics["relative_humidity_percent"].rmse <= self.relative_humidity_rmse_percent
+            and metrics["vapour_pressure_pa"].rmse <= self.vapour_pressure_rmse_pa
+            and metrics["co2_ppm"].rmse <= self.co2_rmse_ppm
+        )
+
 
 @dataclass(frozen=True)
 class GreenLightCalibrationParameters:
@@ -128,15 +151,19 @@ class GreenLightCalibrationObjective:
     humidity_scale_percent: float = 20.0
     vapour_pressure_scale_pa: float = 500.0
     co2_scale_ppm: float = 350.0
+    regime_weight: float = 0.0
 
     def score(self, result: GreenLightValidationResult) -> float:
         metrics = result.metrics
-        return (
+        global_score = (
             self.temperature_weight * metrics["air_temperature_c"].rmse / self.temperature_scale_c
             + self.humidity_weight * metrics["relative_humidity_percent"].rmse / self.humidity_scale_percent
             + self.vapour_pressure_weight * metrics["vapour_pressure_pa"].rmse / self.vapour_pressure_scale_pa
             + self.co2_weight * metrics["co2_ppm"].rmse / self.co2_scale_ppm
         )
+        if self.regime_weight <= 0.0:
+            return global_score
+        return global_score + self.regime_weight * _regime_objective_score(result.regime_metrics(), self)
 
 
 @dataclass(frozen=True)
@@ -841,6 +868,7 @@ def write_greenlight_replay_calibration_outputs(
             "humidity_scale_percent": result.objective.humidity_scale_percent,
             "vapour_pressure_scale_pa": result.objective.vapour_pressure_scale_pa,
             "co2_scale_ppm": result.objective.co2_scale_ppm,
+            "regime_weight": result.objective.regime_weight,
         },
         "parameters": {
             "pipe_heat_transfer_multiplier": result.parameters.pipe_heat_transfer_multiplier,
@@ -879,6 +907,7 @@ def write_greenlight_replay_calibration_outputs(
             }
             for step, score, parameters in result.score_history
         ],
+        "regime_metrics": _metrics_payload(result.validation.regime_metrics()),
     }
     parameters_path.write_text(json.dumps(parameters_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _write_replay_calibration_report(result, report_path, validation_csv=csv_path)
@@ -1082,7 +1111,9 @@ def _sample_from_state(
     )
 
 
-def _metrics(samples: list[GreenLightSimulationSample]) -> dict[str, RegressionMetrics]:
+def _metrics(
+    samples: tuple[GreenLightSimulationSample, ...] | list[GreenLightSimulationSample],
+) -> dict[str, RegressionMetrics]:
     return {
         "air_temperature_c": RegressionMetrics.from_series(
             (sample.measured_air_temperature_c for sample in samples),
@@ -1142,6 +1173,7 @@ def _write_report(result: GreenLightValidationResult, path: Path, *, plot_writte
             f"| `{variable}` | {metrics.rmse:.3g} | {metrics.mae:.3g} | {metrics.bias:.3g} | "
             f"{metrics.mean_observed:.3g} | {metrics.mean_predicted:.3g} |"
         )
+    _append_regime_metrics_table(lines, result.regime_metrics())
     if plot_written:
         lines.extend(["", "## Plot", "", "![Measured versus simulated comparison](comparison.png)"])
     lines.extend(
@@ -1191,6 +1223,7 @@ def write_greenlight_calibration_split_report(result: GreenLightCalibrationSplit
                 f"| {split_name} | `{variable}` | {metrics.rmse:.3g} | {metrics.mae:.3g} | {metrics.bias:.3g} | "
                 f"{metrics.mean_observed:.3g} | {metrics.mean_predicted:.3g} | {split_result.assessment()} |"
             )
+    _append_regime_metrics_table(lines, result.validation.regime_metrics())
     lines.extend(
         [
             "",
@@ -1331,6 +1364,7 @@ def _write_replay_calibration_report(
             f"| `{variable}` | {metrics.rmse:.3g} | {metrics.mae:.3g} | {metrics.bias:.3g} | "
             f"{metrics.mean_observed:.3g} | {metrics.mean_predicted:.3g} |"
         )
+    _append_regime_metrics_table(lines, result.validation.regime_metrics())
     if result.score_history:
         lines.extend(
             [
@@ -1352,22 +1386,6 @@ def _write_replay_calibration_report(
                 f"{parameters.co2_pulse_gain:.3g} | {parameters.co2_pulse_time_constant_s:.3g} | "
                 f"{parameters.co2_injection_duty_factor:.3g} | {parameters.condensation_multiplier:.3g} |"
             )
-    co2_regimes = _co2_regime_metrics(result.validation.samples)
-    if co2_regimes:
-        lines.extend(
-            [
-                "",
-                "## CO2 Regime Diagnostics",
-                "",
-                "| Regime | Samples | RMSE | MAE | Bias | Mean observed | Mean simulated |",
-                "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-            ]
-        )
-        for name, metrics in co2_regimes:
-            lines.append(
-                f"| `{name}` | {metrics.count} | {metrics.rmse:.3g} | {metrics.mae:.3g} | {metrics.bias:.3g} | "
-                f"{metrics.mean_observed:.3g} | {metrics.mean_predicted:.3g} |"
-            )
     lines.extend(
         [
             "",
@@ -1381,29 +1399,106 @@ def _write_replay_calibration_report(
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _co2_regime_metrics(samples: tuple[GreenLightSimulationSample, ...]) -> tuple[tuple[str, RegressionMetrics], ...]:
-    regimes = (
-        ("co2_injection_on", tuple(sample for sample in samples if sample.measured_co2_injection_signal > 0.0)),
-        ("co2_injection_off", tuple(sample for sample in samples if sample.measured_co2_injection_signal == 0.0)),
-        ("roof_open", tuple(sample for sample in samples if sample.roof_opening > 0.01)),
-        ("roof_closed", tuple(sample for sample in samples if sample.roof_opening <= 0.01)),
-        ("lighting_on", tuple(sample for sample in samples if sample.lighting_power_w_m2 > 0.0)),
-        ("lighting_off", tuple(sample for sample in samples if sample.lighting_power_w_m2 == 0.0)),
-    )
-    metrics: list[tuple[str, RegressionMetrics]] = []
-    for name, regime_samples in regimes:
-        if len(regime_samples) < 2:
+def greenlight_regime_metrics(
+    samples: tuple[GreenLightSimulationSample, ...],
+    *,
+    min_samples: int = 2,
+) -> dict[str, dict[str, RegressionMetrics]]:
+    """Compute validation metrics by operating regime.
+
+    Regime metrics are intentionally orthogonal to the global fit. They expose
+    whether calibration only works in the average case or remains credible
+    during heating, ventilation, screen, lighting and CO2 dosing transitions.
+    """
+
+    if min_samples < 1:
+        raise ValueError("min_samples must be positive")
+    result: dict[str, dict[str, RegressionMetrics]] = {}
+    for regime_name, regime_samples in _regime_samples(samples).items():
+        if len(regime_samples) < min_samples:
             continue
-        metrics.append(
-            (
-                name,
-                RegressionMetrics.from_series(
-                    (sample.measured_co2_ppm for sample in regime_samples),
-                    (sample.simulated_co2_ppm for sample in regime_samples),
-                ),
+        result[regime_name] = _metrics(tuple(regime_samples))
+    return result
+
+
+def _regime_samples(
+    samples: tuple[GreenLightSimulationSample, ...],
+) -> dict[str, tuple[GreenLightSimulationSample, ...]]:
+    return {
+        "heating_on": tuple(sample for sample in samples if sample.heating_power_w_m2 > 1.0),
+        "heating_off": tuple(sample for sample in samples if sample.heating_power_w_m2 <= 1.0),
+        "roof_open": tuple(sample for sample in samples if sample.roof_opening > 0.01),
+        "roof_closed": tuple(sample for sample in samples if sample.roof_opening <= 0.01),
+        "screen_closed": tuple(sample for sample in samples if sample.screen_closure > 0.5),
+        "screen_open": tuple(sample for sample in samples if sample.screen_closure <= 0.01),
+        "lighting_on": tuple(sample for sample in samples if sample.lighting_power_w_m2 > 1.0),
+        "lighting_off": tuple(sample for sample in samples if sample.lighting_power_w_m2 <= 1.0),
+        "co2_injection_on": tuple(sample for sample in samples if sample.measured_co2_injection_signal > 0.0),
+        "co2_injection_off": tuple(sample for sample in samples if sample.measured_co2_injection_signal == 0.0),
+        "high_humidity": tuple(sample for sample in samples if sample.measured_relative_humidity_percent >= 85.0),
+        "normal_humidity": tuple(sample for sample in samples if sample.measured_relative_humidity_percent < 85.0),
+    }
+
+
+def _regime_objective_score(
+    regime_metrics: dict[str, dict[str, RegressionMetrics]],
+    objective: GreenLightCalibrationObjective,
+) -> float:
+    if not regime_metrics:
+        return 0.0
+    scores = tuple(_metrics_objective_score(metrics, objective) for metrics in regime_metrics.values())
+    return mean(scores)
+
+
+def _metrics_objective_score(
+    metrics: dict[str, RegressionMetrics],
+    objective: GreenLightCalibrationObjective,
+) -> float:
+    return (
+        objective.temperature_weight * metrics["air_temperature_c"].rmse / objective.temperature_scale_c
+        + objective.humidity_weight * metrics["relative_humidity_percent"].rmse / objective.humidity_scale_percent
+        + objective.vapour_pressure_weight * metrics["vapour_pressure_pa"].rmse / objective.vapour_pressure_scale_pa
+        + objective.co2_weight * metrics["co2_ppm"].rmse / objective.co2_scale_ppm
+    )
+
+
+def _append_regime_metrics_table(lines: list[str], regime_metrics: dict[str, dict[str, RegressionMetrics]]) -> None:
+    if not regime_metrics:
+        return
+    lines.extend(
+        [
+            "",
+            "## Operating Regime Diagnostics",
+            "",
+            "| Regime | Variable | Samples | RMSE | MAE | Bias | Mean observed | Mean simulated |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for regime_name, metrics_by_variable in regime_metrics.items():
+        for variable, metrics in metrics_by_variable.items():
+            lines.append(
+                f"| `{regime_name}` | `{variable}` | {metrics.count} | {metrics.rmse:.3g} | "
+                f"{metrics.mae:.3g} | {metrics.bias:.3g} | {metrics.mean_observed:.3g} | "
+                f"{metrics.mean_predicted:.3g} |"
             )
-        )
-    return tuple(metrics)
+
+
+def _metrics_payload(regime_metrics: dict[str, dict[str, RegressionMetrics]]) -> dict[str, dict[str, dict[str, float]]]:
+    return {
+        regime: {
+            variable: {
+                "count": metrics.count,
+                "rmse": metrics.rmse,
+                "mae": metrics.mae,
+                "bias": metrics.bias,
+                "mean_observed": metrics.mean_observed,
+                "mean_predicted": metrics.mean_predicted,
+                "nrmse_mean_percent": metrics.nrmse_mean_percent,
+            }
+            for variable, metrics in metrics_by_variable.items()
+        }
+        for regime, metrics_by_variable in regime_metrics.items()
+    }
 
 
 __all__ = [
@@ -1415,6 +1510,7 @@ __all__ = [
     "GreenLightReplayCalibrationResult",
     "GreenLightSimulationSample",
     "GreenLightValidationResult",
+    "GreenLightFidelityTargets",
     "build_greenlight_project",
     "calibrate_and_validate_greenlight",
     "calibrate_greenlight_environment",
@@ -1426,6 +1522,7 @@ __all__ = [
     "choose_effective_envelope_u",
     "choose_pipe_heat_transfer_multiplier",
     "filter_greenlight_replay_records",
+    "greenlight_regime_metrics",
     "simulate_greenlight_open_loop",
     "split_calibration_records",
     "validate_greenlight_with_parameters",

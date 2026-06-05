@@ -21,7 +21,7 @@ uv build
 The latest full test run completed with:
 
 ```text
-Ran 299 tests
+Ran 305 tests
 OK
 ```
 
@@ -31,6 +31,12 @@ vapour/CO2 state balances. It also includes residual checks for screen air
 exchange, convection-condensation, convection-evaporation and coupled
 ventilation heat/vapour transfer. See `docs/flow_coupling_validation.md` for
 the current coupling contract.
+
+GreenLight replay reports now include operating-regime diagnostics for
+heating on/off, roof open/closed, screen open/closed, lighting on/off, CO2
+dosing on/off and high/normal humidity. The optional calibration objective can
+also add a regime-weighted penalty, which makes post-calibration checks harder
+to game with one good average fit.
 
 ## GreenLight Climate Replay
 
@@ -48,6 +54,10 @@ relative humidity, vapour pressure and CO2 concentration.
 
 The score is a normalized sum of temperature, RH, vapour pressure and CO2 RMSE
 using scales of 5 C, 20 percentage points, 500 Pa and 350 ppm. Lower is better.
+The stricter GreenLight-style fidelity targets used for post-calibration review
+are 2.0 C temperature RMSE, 8 percentage points RH RMSE, 250 Pa vapour-pressure
+RMSE and 150 ppm CO2 RMSE, with the same variables inspected by operating
+regime before a model change is accepted.
 
 The calibrated projects are persisted as:
 
