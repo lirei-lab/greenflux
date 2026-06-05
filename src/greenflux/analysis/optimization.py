@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -30,6 +31,20 @@ class BoundedOptimizationOptions:
 
 
 @dataclass(frozen=True)
+class OptunaOptimizationOptions:
+    trials: int = 80
+    sampler_seed: int | None = None
+    study_name: str | None = None
+    direction: str = "minimize"
+
+    def __post_init__(self) -> None:
+        if self.trials <= 0:
+            raise ValueError("trials must be positive")
+        if self.direction not in {"minimize", "maximize"}:
+            raise ValueError("direction must be 'minimize' or 'maximize'")
+
+
+@dataclass(frozen=True)
 class BoundedOptimizationResult:
     parameters: dict[str, float]
     score: float
@@ -49,11 +64,7 @@ def minimize_bounded_parameters(
 ) -> BoundedOptimizationResult:
     """Minimize a scalar objective over bounded named parameters with SciPy."""
 
-    if not parameters:
-        raise ValueError("parameters must not be empty")
-    names = tuple(parameter.name for parameter in parameters)
-    if len(set(names)) != len(names):
-        raise ValueError("parameter names must be unique")
+    names = _validate_parameters(parameters)
 
     try:
         from scipy.optimize import minimize
@@ -113,6 +124,64 @@ def minimize_bounded_parameters(
     )
 
 
+def optimize_bounded_parameters_optuna(
+    objective: Callable[[dict[str, float]], float],
+    parameters: tuple[BoundedParameter, ...],
+    *,
+    options: OptunaOptimizationOptions = OptunaOptimizationOptions(),
+) -> BoundedOptimizationResult:
+    """Optimize bounded named parameters with Optuna.
+
+    Optuna is imported lazily so the core simulator remains lightweight.
+    Install ``greenflux[optimization]`` to enable this backend.
+    """
+
+    names = _validate_parameters(parameters)
+
+    try:
+        import optuna
+    except ModuleNotFoundError as exc:
+        raise ModuleNotFoundError("Install greenflux[optimization] to use Optuna calibration") from exc
+
+    sampler = optuna.samplers.TPESampler(seed=options.sampler_seed)
+    study = optuna.create_study(
+        study_name=options.study_name,
+        direction=options.direction,
+        sampler=sampler,
+    )
+    history: list[tuple[int, float, dict[str, float]]] = []
+
+    def wrapped(trial: Any) -> float:
+        values = {
+            parameter.name: trial.suggest_float(parameter.name, parameter.lower_bound, parameter.upper_bound)
+            for parameter in parameters
+        }
+        score = float(objective(values))
+        history.append((len(history) + 1, score, values))
+        return score
+
+    study.optimize(wrapped, n_trials=options.trials)
+    best_values = {name: float(study.best_params[name]) for name in names}
+    best_score = float(study.best_value)
+    ordered_history = tuple(
+        sorted(
+            history,
+            key=lambda item: item[1],
+            reverse=options.direction == "maximize",
+        )
+    )
+    return BoundedOptimizationResult(
+        parameters=best_values,
+        score=best_score,
+        evaluations=len(study.trials),
+        success=True,
+        message=f"Completed {len(study.trials)} Optuna trials",
+        backend=f"optuna:{study.sampler.__class__.__name__}",
+        history=ordered_history,
+        solver_result=study,
+    )
+
+
 def _values_dict(names: tuple[str, ...], values: np.ndarray) -> dict[str, float]:
     return dict(zip(names, (float(value) for value in values), strict=True))
 
@@ -121,9 +190,20 @@ def _clip(value: float, lower: float, upper: float) -> float:
     return max(lower, min(upper, value))
 
 
+def _validate_parameters(parameters: tuple[BoundedParameter, ...]) -> tuple[str, ...]:
+    if not parameters:
+        raise ValueError("parameters must not be empty")
+    names = tuple(parameter.name for parameter in parameters)
+    if len(set(names)) != len(names):
+        raise ValueError("parameter names must be unique")
+    return names
+
+
 __all__ = [
     "BoundedOptimizationOptions",
     "BoundedOptimizationResult",
     "BoundedParameter",
+    "OptunaOptimizationOptions",
     "minimize_bounded_parameters",
+    "optimize_bounded_parameters_optuna",
 ]

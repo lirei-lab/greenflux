@@ -42,6 +42,7 @@ solar = ["pvlib>=0.10"]
 units = ["pint>=0.23"]
 psychrometrics = ["psychrolib>=2.5"]
 performance = ["numba>=0.59"]
+optimization = ["optuna>=4"]
 all = [
     "energydatamodel>=0.7.0; python_version >= '3.12'",
     "matplotlib>=3.7",

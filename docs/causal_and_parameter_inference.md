@@ -15,10 +15,12 @@ Current GreenFlux capabilities:
 
 - deterministic parameter grids in `greenflux.analysis.sensitivity`
 - bounded SciPy minimization in `greenflux.analysis.optimization`
+- optional Optuna bounded optimization through `greenflux[optimization]`
 - GreenLight replay calibration workflows
 - crop calibration workflows
 - dynamic validation metrics: level error, increment error, drift and horizon
   windows
+- residual attribution for hidden heat, vapour and CO2 source/sink terms
 - project-local outputs with state, actuation, crop and flux time series
 
 Current gaps:
@@ -26,9 +28,7 @@ Current gaps:
 - no causal graph or structural causal model API
 - no treatment/outcome/confounder schema
 - no causal discovery workflow
-- no Optuna backend for larger or conditional parameter spaces
 - no posterior/uncertainty-oriented calibration workflow
-- no explicit residual attribution layer for hidden equipment/control effects
 
 ## Parameter Estimation Recommendation
 
@@ -64,7 +64,7 @@ greenflux.analysis.optimization
   BoundedParameter
   BoundedOptimizationResult
   minimize_bounded_parameters       # SciPy backend
-  optimize_bounded_parameters_optuna # future optional backend
+  optimize_bounded_parameters_optuna # optional Optuna backend
 ```
 
 Optuna should live behind an optional extra such as:
@@ -164,7 +164,7 @@ have project runs with known interventions:
 
 ## Residual Attribution Workflow
 
-The immediate goal is not full causal automation. The immediate goal is to
+The immediate goal is not full causal automation. The first implemented step is to
 turn model gaps into interpretable inferred residuals:
 
 ```text
@@ -183,15 +183,90 @@ Priority residuals:
 
 Those residuals then become candidate hidden causes for causal analysis.
 
+Implemented utility:
+
+```python
+from greenflux.analysis import attribute_greenhouse_unit_residual
+
+residual = attribute_greenhouse_unit_residual(
+    previous_state,
+    observed_next_state,
+    simulated_step,
+    greenhouse_unit.parameters,
+    dt_s=300.0,
+)
+```
+
+Use these fields as calibration diagnostics:
+
+- `inferred_heat_correction_w_m2`: positive values suggest missing heat gain,
+  underestimated heating, underestimated solar gain or overestimated losses.
+- `inferred_vapour_source_kg_m2_s`: positive values suggest missing
+  humidification/transpiration; negative values suggest missing
+  dehumidification, condensation or ventilation sink.
+- `inferred_co2_source_mg_m2_s`: positive values suggest missing CO2
+  injection or underestimated outside/mixing source; negative values suggest
+  missing crop uptake, ventilation or other sink.
+
+These residual time series should be summarized by regime before calibration:
+
+- day/night
+- vents open/closed
+- screen open/closed
+- lighting on/off
+- high/low outside humidity
+- crop growth stage
+
+Persistent residual structure in one regime is better evidence for a missing
+equipment/control mechanism than a single aggregate RMSE.
+
+## Calibration With Residual Objectives
+
+The recommended calibration objective is layered:
+
+```text
+loss =
+  state level error
+  + state increment error
+  + inferred hidden flux penalty
+  + parameter prior penalty
+```
+
+Example objective skeleton:
+
+```python
+from greenflux.analysis import BoundedParameter, OptunaOptimizationOptions
+from greenflux.analysis import optimize_bounded_parameters_optuna
+
+parameters = (
+    BoundedParameter("envelope_u_w_m2_k", 4.5, 2.0, 8.0),
+    BoundedParameter("co2_capacity_m", 4.0, 2.0, 8.0),
+)
+
+result = optimize_bounded_parameters_optuna(
+    objective,
+    parameters,
+    options=OptunaOptimizationOptions(trials=120, sampler_seed=4),
+)
+```
+
+The objective should reward physically coherent explanations:
+
+- lower temperature, vapour and CO2 increment errors
+- residuals centered near zero after known equipment is modeled
+- residual signs that agree with known missing equipment before it is modeled
+- moderate parameter movement unless data strongly support a change
+
 ## Recommended Implementation Order
 
-1. Add residual attribution utilities for heat, vapour and CO2 balances.
-2. Add an Optuna backend for bounded, conditional parameter search.
+1. Done: add residual attribution utilities for heat, vapour and CO2 balances.
+2. Done: add an Optuna backend for bounded parameter search.
 3. Add a causal schema/dataframe exporter for project results.
-4. Add a DoWhy adapter for explicit graph-based causal-effect checks.
-5. Add fault/sensor perturbation datasets with known interventions.
-6. Add causal discovery as exploratory comparison against the physical graph.
-7. Add CausalPy/EconML/CausalML only when the project has enough intervention
+4. Add conditional Optuna search spaces for optional equipment.
+5. Add a DoWhy adapter for explicit graph-based causal-effect checks.
+6. Add fault/sensor perturbation datasets with known interventions.
+7. Add causal discovery as exploratory comparison against the physical graph.
+8. Add CausalPy/EconML/CausalML only when the project has enough intervention
    datasets to justify treatment-effect workflows.
 
 ## Dependency Policy

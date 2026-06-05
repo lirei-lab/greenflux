@@ -46,7 +46,8 @@ not require cloned vendor repositories.
 - calibrated GreenLight HPS/LED Bleiswijk tomato projects
 - EPW/TMY weather adapters through optional `pvlib`
 - layered validation metrics, including increment error and drift diagnostics
-- optional SciPy, pandas/xarray, plotting and performance extras
+- hidden-residual attribution for heat, vapour and CO2 balance gaps
+- optional SciPy, Optuna, pandas/xarray, plotting and performance extras
 
 ## Typical Workflows
 
@@ -122,6 +123,7 @@ component inventory and a full interval time series.
 ## Optional Extras
 
 - `simulation`: SciPy-backed adaptive ODE integration and bounded calibration.
+- `optimization`: Optuna-backed bounded parameter search.
 - `data`: xarray/pandas result export.
 - `config`: Pydantic settings for strict external configuration.
 - `scenarios`: YAML scenario loading.

@@ -1,7 +1,14 @@
 import importlib.util
+import math
 import unittest
 
-from greenflux.analysis.optimization import BoundedOptimizationOptions, BoundedParameter, minimize_bounded_parameters
+from greenflux.analysis.optimization import (
+    BoundedOptimizationOptions,
+    BoundedParameter,
+    OptunaOptimizationOptions,
+    minimize_bounded_parameters,
+    optimize_bounded_parameters_optuna,
+)
 
 
 class OptimizationTest(unittest.TestCase):
@@ -40,6 +47,28 @@ class OptimizationTest(unittest.TestCase):
                     BoundedParameter("x", initial_value=0.0, lower_bound=-1.0, upper_bound=1.0),
                 ),
             )
+
+
+class OptunaOptimizationTest(unittest.TestCase):
+    def setUp(self):
+        if importlib.util.find_spec("optuna") is None:
+            self.skipTest("Optuna is not installed")
+        import optuna
+
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+
+    def test_optimize_bounded_parameters_optuna_runs_bounded_trials(self):
+        result = optimize_bounded_parameters_optuna(
+            lambda values: (values["x"] - 1.25) ** 2,
+            (BoundedParameter("x", initial_value=0.0, lower_bound=-5.0, upper_bound=5.0),),
+            options=OptunaOptimizationOptions(trials=12, sampler_seed=7),
+        )
+
+        self.assertEqual(result.evaluations, 12)
+        self.assertGreaterEqual(result.parameters["x"], -5.0)
+        self.assertLessEqual(result.parameters["x"], 5.0)
+        self.assertTrue(math.isfinite(result.score))
+        self.assertEqual(result.backend, "optuna:TPESampler")
 
 
 if __name__ == "__main__":

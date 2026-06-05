@@ -52,7 +52,13 @@ from greenflux.analysis.optimization import (
     BoundedOptimizationOptions,
     BoundedOptimizationResult,
     BoundedParameter,
+    OptunaOptimizationOptions,
     minimize_bounded_parameters,
+    optimize_bounded_parameters_optuna,
+)
+from greenflux.analysis.residual_attribution import (
+    GreenhouseUnitResidualAttribution,
+    attribute_greenhouse_unit_residual,
 )
 from greenflux.analysis.sensitivity import SweepCase, dataclass_parameter_sweep, parameter_grid
 
@@ -74,9 +80,12 @@ __all__ = [
     "GreenLightReplayCalibrationResult",
     "GreenLightSimulationSample",
     "GreenLightValidationResult",
+    "GreenhouseUnitResidualAttribution",
+    "OptunaOptimizationOptions",
     "RegressionMetrics",
     "SweepCase",
     "WindowedRegressionMetrics",
+    "attribute_greenhouse_unit_residual",
     "bias",
     "build_greenlight_project",
     "calibrate_agc_tomato_crop",
@@ -96,6 +105,7 @@ __all__ = [
     "dynamic_metrics",
     "mae",
     "minimize_bounded_parameters",
+    "optimize_bounded_parameters_optuna",
     "parameter_grid",
     "rmse",
     "simulate_agc_tomato_crop",
