@@ -17,6 +17,7 @@ from greenflux.projects import (
     IrrigationDefinition,
     LightingDefinition,
     ProjectStore,
+    ProjectWorkspace,
     ScreenDefinition,
     SimulationCaseDefinition,
     SiteDefinition,
@@ -359,6 +360,30 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertIn("crop_transpiration_kg_m2_s", run.paths.timeseries_csv.read_text(encoding="utf-8").splitlines()[0])
             self.assertIn('"case_name": "weather_case"', run.paths.summary_json.read_text(encoding="utf-8"))
             self.assertEqual(len(run.result.records), 3)
+
+    def test_project_workspace_exposes_sdk_run_interface(self):
+        project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=900.0, dt_s=900.0),))
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(project)
+            workspace = ProjectWorkspace.from_project_file(project_path, data_root=Path(directory) / "data")
+            run = workspace.run_greenhouse_unit_case(
+                case_name="weather_case",
+                run_id="sdk",
+                weather=dataset,
+            )
+
+            self.assertEqual(workspace.project.project_id, "bleiswijk_tomato")
+            self.assertEqual(workspace.default_case(), "weather_case")
+            self.assertEqual(workspace.results_dir, Path(directory) / "bleiswijk_tomato" / "results")
+            self.assertEqual(workspace.case_results_dir(case_name="weather_case", run_id="sdk"), run.paths.output_dir)
+            self.assertTrue(run.paths.summary_json.exists())
 
     def test_project_rejects_invalid_geometry(self):
         project = GreenhouseProject(

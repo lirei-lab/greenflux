@@ -77,7 +77,8 @@ run the simulator.
 Project simulations should write outputs under each project, for example
 `projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/`.
 The `examples/` directory is reserved for reusable demos and calibration
-utilities.
+utilities. Each project README includes CLI, project-script and SDK launch
+patterns.
 
 ## Validation Status
 

@@ -35,6 +35,7 @@ from greenflux.projects import (
     IrrigationDefinition,
     LightingDefinition,
     ProjectStore,
+    ProjectWorkspace,
     ScreenDefinition,
     SimulationCaseDefinition,
     SiteDefinition,
@@ -127,6 +128,8 @@ run = run_project_greenhouse_unit_case(
     case_name="winter_day",
     run_id="baseline",
 )
+workspace = ProjectWorkspace.from_project_dir("projects/bleiswijk_tomato")
+sdk_run = workspace.run_greenhouse_unit_case(run_id="sdk_baseline")
 ```
 
 ## Project-Local Runs
@@ -162,6 +165,18 @@ projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/
 `examples/` remains for reusable demos, calibration utilities and package
 walkthroughs. Project-specific analysis should start from the project-local
 scripts and place generated artifacts under that project's `results/` folder.
+
+For Python-first workflows, use the SDK workspace:
+
+```python
+from greenflux.projects import ProjectWorkspace
+
+workspace = ProjectWorkspace.from_project_dir("projects/greenlight_hps_bleiswijk")
+run = workspace.run_greenhouse_unit_case(run_id="baseline")
+
+print(run.paths.timeseries_csv)
+print(run.result.final_state.co2_mg_m3)
+```
 
 ## Calibrated GreenLight Projects
 

@@ -37,6 +37,73 @@ class ProjectRunResult:
     result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep]
 
 
+@dataclass(frozen=True)
+class ProjectWorkspace:
+    """SDK-friendly handle for one project directory."""
+
+    project_path: Path
+    data_root: Path = Path("data/raw")
+
+    @classmethod
+    def from_project_file(cls, project_path: str | Path, *, data_root: str | Path = "data/raw") -> "ProjectWorkspace":
+        return cls(project_path=Path(project_path), data_root=Path(data_root))
+
+    @classmethod
+    def from_project_dir(cls, project_dir: str | Path, *, data_root: str | Path = "data/raw") -> "ProjectWorkspace":
+        return cls(project_path=Path(project_dir) / "project.json", data_root=Path(data_root))
+
+    @property
+    def project_dir(self) -> Path:
+        return self.project_path.parent
+
+    @property
+    def results_dir(self) -> Path:
+        return self.project_dir / "results"
+
+    @property
+    def scripts_dir(self) -> Path:
+        return self.project_dir / "scripts"
+
+    @property
+    def readme_path(self) -> Path:
+        return self.project_dir / "README.md"
+
+    @property
+    def project(self) -> GreenhouseProject:
+        return load_project(self.project_path)
+
+    def default_case(self) -> str:
+        return default_project_case(self.project)
+
+    def case_results_dir(self, *, case_name: str | None = None, run_id: str | None = None) -> Path:
+        return project_results_dir(self.project_path, case_name=case_name or self.default_case(), run_id=run_id)
+
+    def run_greenhouse_unit_case(
+        self,
+        *,
+        case_name: str | None = None,
+        run_id: str | None = None,
+        output_dir: str | Path | None = None,
+        controls: GreenhouseUnitWeatherControls | None = None,
+        weather: WeatherDataset | None = None,
+        initial_air_temperature_c: float = 20.0,
+        initial_relative_humidity_percent: float = 70.0,
+        initial_co2_ppm: float = 400.0,
+    ) -> ProjectRunResult:
+        return run_project_greenhouse_unit_case(
+            self.project_path,
+            case_name=case_name,
+            run_id=run_id,
+            output_dir=output_dir,
+            controls=controls,
+            data_root=self.data_root,
+            weather=weather,
+            initial_air_temperature_c=initial_air_temperature_c,
+            initial_relative_humidity_percent=initial_relative_humidity_percent,
+            initial_co2_ppm=initial_co2_ppm,
+        )
+
+
 def default_project_case(project: GreenhouseProject) -> str:
     """Return the first simulation case declared by a project."""
 
@@ -229,6 +296,7 @@ def _greenhouse_unit_summary(
 __all__ = [
     "ProjectRunPaths",
     "ProjectRunResult",
+    "ProjectWorkspace",
     "default_project_case",
     "project_results_dir",
     "run_project_greenhouse_unit_case",

@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from greenflux.projects import GreenhouseUnitWeatherControls, run_project_greenhouse_unit_case
+from greenflux.projects import GreenhouseUnitWeatherControls, ProjectWorkspace
 
 
 def _repo_root() -> Path:
@@ -27,12 +27,13 @@ def main() -> int:
     parser.add_argument("--outside-co2-mg-m3", type=float, default=700.0)
     args = parser.parse_args()
 
-    project_path = Path(__file__).resolve().parents[1] / "project.json"
-    run = run_project_greenhouse_unit_case(
-        project_path,
+    workspace = ProjectWorkspace.from_project_file(
+        Path(__file__).resolve().parents[1] / "project.json",
+        data_root=args.data_root or _repo_root() / "data" / "raw",
+    )
+    run = workspace.run_greenhouse_unit_case(
         case_name=args.case,
         run_id=args.run_id,
-        data_root=args.data_root or _repo_root() / "data" / "raw",
         controls=GreenhouseUnitWeatherControls(
             outside_co2_mg_m3=args.outside_co2_mg_m3,
             roof_opening=args.roof_opening,

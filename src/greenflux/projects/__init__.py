@@ -13,6 +13,7 @@ from greenflux.projects.builder import (
 from greenflux.projects.runs import (
     ProjectRunPaths,
     ProjectRunResult,
+    ProjectWorkspace,
     default_project_case,
     project_results_dir,
     run_project_greenhouse_unit_case,
@@ -58,6 +59,7 @@ __all__ = [
     "ProjectRunPaths",
     "ProjectRunResult",
     "ProjectStore",
+    "ProjectWorkspace",
     "ScreenDefinition",
     "SimulationCaseDefinition",
     "SiteDefinition",
