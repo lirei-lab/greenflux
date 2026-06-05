@@ -12,6 +12,34 @@ single `winter_day` greenhouse-unit simulation case.
 - `scripts/run_simulation.py`: project-local launcher.
 - `results/`: generated local run outputs ignored by git.
 
+## Parameter Provenance
+
+This is a demonstration project, not a fitted measured-replay calibration. The
+parameters are intentionally explicit so developers can inspect how a project is
+assembled:
+
+- Site and weather metadata use the WUR Bleiswijk location and a
+  `greenlight:HPS` forcing source so the same real-weather adapters used by the
+  calibrated projects can drive the case when the external dataset is present.
+- Geometry is a compact 144 m2 greenhouse compartment with two zones, 4.0 m
+  gutter height and 5.0 m roof height. Those values are hand-authored for a
+  small project fixture and are close to the GreenLight compartment floor area,
+  but this project keeps a simpler two-zone demo geometry.
+- Envelope parameters include explicit boundary surfaces: a 156 m2 roof at
+  1.8 W m-2 K-1 and an 80 m2 corridor wall at 4.0 W m-2 K-1 with 25% outdoor
+  exposure. GreenFlux converts these boundaries into the effective scalar U
+  needed by one-zone models while keeping named boundary losses available.
+- Equipment values are illustrative engineering inputs: LED lighting at
+  100 W m-2 with 2.7 umol PAR/J, thermal and blackout screens, 18 m2 roof vent
+  area, an 8 m3 s-1 fan, small fogging/dehumidification capacities, a tank CO2
+  source at 20 mg m-2 s-1 and irrigation metadata.
+- Crop parameters use the package tomato defaults unless overridden in
+  `project.json`; cultivar-specific fitting is handled in the calibrated crop
+  workflows, not in this demo project.
+
+Use this project as a readable development fixture for project structure,
+equipment inventory and result-folder organization.
+
 ## Run With CLI
 
 ```bash

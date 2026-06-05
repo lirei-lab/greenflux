@@ -11,6 +11,36 @@ GreenLight LED/HPS dataset.
 - `scripts/run_simulation.py`: project-local launcher.
 - `results/`: generated local run outputs ignored by git.
 
+## Parameter Provenance
+
+This project is exported from the GreenLight measured-replay calibration
+workflow documented in `docs/real_data_validation.md`.
+
+- Dataset source: GreenLight LED/HPS Bleiswijk tomato evaluation data,
+  2009-2010, LED compartment.
+- Methodology metadata defines the base project: tomato cultivar `Sunstream`,
+  compartment floor area 144 m2, 5.7 m eave height, 6.7 m ridge height, 23 deg
+  roof slope, LED top lighting at 116 W m-2 and 1.6 umol PAR/J, and nominal CO2
+  dosing capacity of 720 mg s-1 per compartment, represented as 5 mg m-2 s-1.
+- The replay calibration used measured outdoor weather and measured actuator
+  traces: lighting, roof vents, energy screen, blackout screen, pipe
+  temperatures and CO2 dosing state.
+- Physical parameters applied directly to `project.json` come from
+  `outputs/calibration/greenlight_led_replay/parameters.json`: effective cover
+  U = 0.874 W m-2 K-1, roof vent area multiplier = 0.999, discharge coefficient
+  = 0.749, flow resistance = 0.003, CO2 capacity multiplier = 1.138 and CO2
+  ventilation-loss multiplier = 1.323.
+- Replay-only calibration terms are kept in the `measured_replay` profile:
+  pipe heat multiplier = 0.479, measured-opening scale = 0.196, condensation
+  multiplier = 0.651, CO2 timing blend = 0.190, pulse gain = 0.219 and pulse
+  time constant = 60 s.
+- Calibration quality for the short replay window: 289 valid records, score
+  1.705, temperature RMSE 1.51 C, RH RMSE 6.39 percentage points, vapour
+  pressure RMSE 298 Pa and CO2 RMSE 171 ppm.
+
+The public repository stores the exported calibrated `project.json`; raw
+datasets and generated calibration artifacts are intentionally external/local.
+
 ## Run With CLI
 
 ```bash
