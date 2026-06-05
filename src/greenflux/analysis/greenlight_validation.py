@@ -20,7 +20,8 @@ from greenflux.equations.psychrometrics import (
 from greenflux.equipment import CO2DosingMemory, PipeHeatingNetwork
 from greenflux.flows.mass_transfer import vapour_condensation_flow
 from greenflux.io.calibration_data import CalibrationClimateRecord
-from greenflux.projects import (
+from greenflux.projects.builder import build_greenhouse_unit, initial_greenhouse_unit_state
+from greenflux.projects.schema import (
     CO2SourceDefinition,
     CropDefinition,
     EquipmentDefinition,
@@ -31,8 +32,6 @@ from greenflux.projects import (
     SimulationCaseDefinition,
     SiteDefinition,
     VentilationDefinition,
-    build_greenhouse_unit,
-    initial_greenhouse_unit_state,
 )
 from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState
 

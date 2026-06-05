@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -14,6 +13,7 @@ from greenflux.projects.builder import (
     initial_greenhouse_unit_state,
     simulate_project_greenhouse_unit,
 )
+from greenflux.projects.paths import project_results_dir, timestamp_run_id
 from greenflux.projects.schema import GreenhouseProject
 from greenflux.projects.store import load_project
 from greenflux.simulators import SimulationResult
@@ -177,17 +177,6 @@ def default_project_case(project: GreenhouseProject) -> str:
     if not project.simulations:
         raise ValueError(f"project {project.project_id!r} does not define simulation cases")
     return project.simulations[0].name
-
-
-def project_results_dir(project_path: str | Path, *, case_name: str, run_id: str | None = None) -> Path:
-    """Return the canonical project-local results directory."""
-
-    path = Path(project_path)
-    return path.parent / "results" / case_name / (run_id or timestamp_run_id())
-
-
-def timestamp_run_id() -> str:
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
 def run_project_greenhouse_unit_case(

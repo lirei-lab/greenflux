@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from greenflux.analysis import (
+from greenflux.analysis.greenlight_validation import (
     GreenLightCalibrationObjective,
     GreenLightReplayCalibrationResult,
     GreenLightValidationResult,
@@ -19,7 +19,7 @@ from greenflux.analysis import (
     write_greenlight_validation_outputs,
 )
 from greenflux.io.calibration_data import CalibrationClimateRecord, load_greenlight_raw_records
-from greenflux.projects.runs import timestamp_run_id
+from greenflux.projects.paths import project_calibration_dir, project_validation_dir, timestamp_run_id
 from greenflux.projects.schema import GreenhouseProject
 from greenflux.projects.store import load_project
 
@@ -57,20 +57,6 @@ class ProjectGreenLightValidationRun:
     run_id: str
     paths: ProjectGreenLightValidationPaths
     result: GreenLightValidationResult
-
-
-def project_calibration_dir(project_path: str | Path, *, name: str = "greenlight_replay", run_id: str | None = None) -> Path:
-    """Return the canonical project-local calibration artifact directory."""
-
-    path = Path(project_path)
-    return path.parent / "calibration" / name / (run_id or timestamp_run_id())
-
-
-def project_validation_dir(project_path: str | Path, *, name: str = "greenlight_open_loop", run_id: str | None = None) -> Path:
-    """Return the canonical project-local validation artifact directory."""
-
-    path = Path(project_path)
-    return path.parent / "results" / "validation" / name / (run_id or timestamp_run_id())
 
 
 def calibrate_greenlight_project(

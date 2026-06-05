@@ -8,15 +8,18 @@ package.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import cos, exp, sqrt
+from math import cos, exp
 
+from greenflux.components.screen import (
+    air_exchange_rate_through_screen as _screen_air_exchange_rate_through_screen,
+    air_through_screen as _screen_air_through_screen,
+)
 from greenflux.flows.mass_transfer import vapour_condensation_flow
 from greenflux.flows.ventilation import forced_ventilation_rate, natural_ventilation_rate_2
 
 AIR_CP_J_KG_K = 1005.0
 AIR_DENSITY_KG_M3 = 1.2
 DRY_AIR_GAS_CONSTANT_J_KG_K = 287.0
-GRAVITY_M_S2 = 9.80665
 REFERENCE_PRESSURE_PA = 1e5
 UNIVERSAL_GAS_CONSTANT_J_KMOL_K = 8314.0
 WATER_MOLAR_MASS_KG_KMOL = 18.0
@@ -98,26 +101,13 @@ def air_through_screen_air_exchange_rate(
 ) -> float:
     """Return ``f_AirTop`` from ``HeatAndVapourTransfer.AirThroughScreen``."""
 
-    _require_fraction("screen_closure", screen_closure)
-    _require_positive("screen_width_m", screen_width_m)
-    _require_non_negative("flow_coefficient_m3_m2_s_k066", flow_coefficient_m3_m2_s_k066)
-    rho_air = _dry_air_density_kg_m3(temperature_a_k)
-    rho_top = _dry_air_density_kg_m3(temperature_b_k)
-    rho_mean = 0.5 * (rho_air + rho_top)
-    delta_t_k = temperature_a_k - temperature_b_k
-
-    fabric_exchange = screen_closure * flow_coefficient_m3_m2_s_k066 * max(1e-9, abs(delta_t_k)) ** 0.66
-    crack_pressure = max(
-        1e-9,
-        0.5
-        * rho_mean
-        * screen_width_m
-        * (1.0 - screen_closure)
-        * GRAVITY_M_S2
-        * max(1e-9, abs(rho_air - rho_top)),
+    return _screen_air_exchange_rate_through_screen(
+        screen_closure=screen_closure,
+        screen_width_m=screen_width_m,
+        flow_coefficient_m3_m2_s_k066=flow_coefficient_m3_m2_s_k066,
+        temperature_a_k=temperature_a_k,
+        temperature_b_k=temperature_b_k,
     )
-    crack_exchange = (1.0 - screen_closure) * sqrt(crack_pressure) / rho_mean
-    return fabric_exchange + crack_exchange
 
 
 def air_through_screen(
@@ -133,31 +123,22 @@ def air_through_screen(
 ) -> AirThroughScreenResult:
     """Heat and vapour exchange through a thermal screen."""
 
-    _require_positive("floor_area_m2", floor_area_m2)
-    _require_non_negative("vapour_pressure_a_pa", vapour_pressure_a_pa)
-    _require_non_negative("vapour_pressure_b_pa", vapour_pressure_b_pa)
-    air_exchange_rate = air_through_screen_air_exchange_rate(
+    screen_result = _screen_air_through_screen(
+        floor_area_m2=floor_area_m2,
         screen_closure=screen_closure,
         screen_width_m=screen_width_m,
         flow_coefficient_m3_m2_s_k066=flow_coefficient_m3_m2_s_k066,
         temperature_a_k=temperature_a_k,
         temperature_b_k=temperature_b_k,
-    )
-    heat_exchange_coefficient = _dry_air_density_kg_m3(temperature_a_k) * AIR_CP_J_KG_K * air_exchange_rate
-    vapour_mass_transfer_coefficient = (
-        WATER_MOLAR_MASS_KG_KMOL
-        * air_exchange_rate
-        / UNIVERSAL_GAS_CONSTANT_J_KMOL_K
-        / DRY_AIR_GAS_CONSTANT_J_KG_K
+        vapour_pressure_a_pa=vapour_pressure_a_pa,
+        vapour_pressure_b_pa=vapour_pressure_b_pa,
     )
     return AirThroughScreenResult(
-        heat_flow_w=floor_area_m2 * heat_exchange_coefficient * (temperature_a_k - temperature_b_k),
-        vapour_mass_flow_kg_s=floor_area_m2
-        * vapour_mass_transfer_coefficient
-        * (vapour_pressure_a_pa - vapour_pressure_b_pa),
-        heat_exchange_coefficient_w_m2_k=heat_exchange_coefficient,
-        vapour_mass_transfer_coefficient_kg_s_pa_m2=vapour_mass_transfer_coefficient,
-        air_exchange_rate_m3_m2_s=air_exchange_rate,
+        heat_flow_w=screen_result.sensible_heat_flow_w,
+        vapour_mass_flow_kg_s=screen_result.vapour_mass_flow_kg_s,
+        heat_exchange_coefficient_w_m2_k=screen_result.sensible_heat_transfer_coefficient_w_m2_k,
+        vapour_mass_transfer_coefficient_kg_s_pa_m2=screen_result.vapour_mass_transfer_coefficient_kg_s_pa_m2,
+        air_exchange_rate_m3_m2_s=screen_result.air_exchange_rate_m3_m2_s,
     )
 
 
