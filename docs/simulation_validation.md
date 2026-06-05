@@ -10,12 +10,12 @@ of the public validation contract.
 ## Reproducible Commands
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run python -m unittest discover -s tests
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 300
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/export_greenlight_calibrated_projects.py
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_agc_crop.py --team Reference --days 100
-UV_CACHE_DIR=/tmp/uv-cache uv build
+uv run python -m unittest discover -s tests
+uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
+uv run python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 300
+uv run python examples/export_greenlight_calibrated_projects.py
+uv run python examples/calibrate_agc_crop.py --team Reference --days 100
+uv build
 ```
 
 The latest full test run completed with:
@@ -84,7 +84,7 @@ repositories. The examples validate that the public wheel can load its own data
 assets and execute the greenhouse/crop simulation paths:
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run python -c "from greenflux.systems.examples import load_example_tables; print([len(t.rows) for t in load_example_tables()])"
+uv run python -c "from greenflux.systems.examples import load_example_tables; print([len(t.rows) for t in load_example_tables()])"
 ```
 
 Expected table lengths:

@@ -14,13 +14,13 @@ GreenLight LED/HPS dataset.
 ## Run With CLI
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
 ```
 
 ## Run With Project Script
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline
+uv run python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline
 ```
 
 ## Run With SDK

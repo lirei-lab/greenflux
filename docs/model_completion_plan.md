@@ -136,8 +136,8 @@ Validation:
 Command:
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 300
+uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
+uv run python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 300
 ```
 
 | Installation | Score | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | Main diagnostic |

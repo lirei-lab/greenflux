@@ -15,13 +15,13 @@ single `winter_day` greenhouse-unit simulation case.
 ## Run With CLI
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run greenflux project-run projects/bleiswijk_tomato/project.json --run-id baseline
+uv run greenflux project-run projects/bleiswijk_tomato/project.json --run-id baseline
 ```
 
 ## Run With Project Script
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run python projects/bleiswijk_tomato/scripts/run_simulation.py --run-id baseline
+uv run python projects/bleiswijk_tomato/scripts/run_simulation.py --run-id baseline
 ```
 
 ## Run With SDK

@@ -26,12 +26,12 @@ The project builder uses the methodology metadata:
 ## Reproducible Command
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/validate_greenlight_real_data.py --installation HPS --hours 24 --calibration-hours 6
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/validate_greenlight_real_data.py --installation LED --hours 24 --calibration-hours 6
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 300
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/export_greenlight_calibrated_projects.py
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/calibrate_agc_crop.py --team Reference --days 100
+uv run python examples/validate_greenlight_real_data.py --installation HPS --hours 24 --calibration-hours 6
+uv run python examples/validate_greenlight_real_data.py --installation LED --hours 24 --calibration-hours 6
+uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
+uv run python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 300
+uv run python examples/export_greenlight_calibrated_projects.py
+uv run python examples/calibrate_agc_crop.py --team Reference --days 100
 ```
 
 Outputs:

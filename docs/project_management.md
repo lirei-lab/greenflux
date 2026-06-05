@@ -152,8 +152,8 @@ The standard project runner writes:
 Examples:
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
-UV_CACHE_DIR=/tmp/uv-cache uv run python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
+uv run python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline
 ```
 
 Both commands write to:
@@ -184,7 +184,7 @@ The GreenLight HPS/LED replay workflow exports calibrated projects instead of
 leaving calibration only in `outputs/calibration`.
 
 ```bash
-UV_CACHE_DIR=/tmp/uv-cache uv run python examples/export_greenlight_calibrated_projects.py
+uv run python examples/export_greenlight_calibrated_projects.py
 ```
 
 This writes:
