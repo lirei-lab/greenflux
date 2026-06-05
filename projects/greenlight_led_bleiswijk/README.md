@@ -9,6 +9,9 @@ GreenLight LED/HPS dataset.
 
 - `project.json`: calibrated project definition.
 - `scripts/run_simulation.py`: project-local launcher.
+- `scripts/calibrate.py`: project-local measured-replay calibration launcher.
+- `scripts/validate.py`: project-local measured-replay validation launcher.
+- `calibration/`: generated local calibration artifacts ignored by git.
 - `results/`: generated local run outputs ignored by git.
 
 ## Parameter Provenance
@@ -53,6 +56,28 @@ uv run greenflux project-run projects/greenlight_led_bleiswijk/project.json --ru
 uv run python projects/greenlight_led_bleiswijk/scripts/run_simulation.py --run-id baseline
 ```
 
+## Calibrate And Validate
+
+These commands use the external GreenLight raw dataset at
+`data/raw/greenlight_led_hps` and write artifacts inside this project folder:
+
+```bash
+uv run python projects/greenlight_led_bleiswijk/scripts/calibrate.py --run-id baseline --limit 289
+uv run python projects/greenlight_led_bleiswijk/scripts/validate.py --run-id 24h --hours 24 --calibration-hours 6
+```
+
+Calibration outputs are written to:
+
+```text
+projects/greenlight_led_bleiswijk/calibration/greenlight_replay/baseline/
+```
+
+Validation outputs are written to:
+
+```text
+projects/greenlight_led_bleiswijk/results/validation/greenlight_open_loop/24h/
+```
+
 ## Run With SDK
 
 ```python
@@ -68,6 +93,20 @@ run = workspace.run_greenhouse_unit_case(run_id="baseline")
 
 print(run.paths.summary_json)
 print(run.result.final_state.vapour_pressure_pa)
+
+calibration = workspace.calibrate_greenlight_replay(
+    installation="LED",
+    run_id="baseline",
+    data_root=Path("data/raw/greenlight_led_hps"),
+)
+validation = workspace.validate_greenlight_open_loop(
+    installation="LED",
+    run_id="24h",
+    data_root=Path("data/raw/greenlight_led_hps"),
+)
+
+print(calibration.paths.parameters_json)
+print(validation.paths.report_md)
 ```
 
 Outputs are written to:

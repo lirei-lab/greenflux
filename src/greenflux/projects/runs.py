@@ -7,6 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from greenflux.projects.builder import (
     GreenhouseUnitWeatherControls,
@@ -18,6 +19,10 @@ from greenflux.projects.store import load_project
 from greenflux.simulators import SimulationResult
 from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState, GreenhouseUnitStep
 from greenflux.weather import WeatherDataset
+
+if TYPE_CHECKING:
+    from greenflux.io.calibration_data import CalibrationClimateRecord
+    from greenflux.projects.calibration import ProjectGreenLightCalibrationRun, ProjectGreenLightValidationRun
 
 
 @dataclass(frozen=True)
@@ -101,6 +106,68 @@ class ProjectWorkspace:
             initial_air_temperature_c=initial_air_temperature_c,
             initial_relative_humidity_percent=initial_relative_humidity_percent,
             initial_co2_ppm=initial_co2_ppm,
+        )
+
+    def calibrate_greenlight_replay(
+        self,
+        *,
+        installation: str,
+        run_id: str | None = None,
+        output_dir: str | Path | None = None,
+        data_root: str | Path = "data/raw/greenlight_led_hps",
+        limit: int | None = 289,
+        strategy: str = "environment",
+        use_scipy: bool = True,
+        scipy_max_evaluations: int = 300,
+        records: tuple[CalibrationClimateRecord, ...] | None = None,
+    ) -> ProjectGreenLightCalibrationRun:
+        from greenflux.projects.calibration import calibrate_greenlight_project
+
+        return calibrate_greenlight_project(
+            self.project_path,
+            installation=installation,
+            run_id=run_id,
+            output_dir=output_dir,
+            data_root=data_root,
+            limit=limit,
+            strategy=strategy,
+            use_scipy=use_scipy,
+            scipy_max_evaluations=scipy_max_evaluations,
+            records=records,
+        )
+
+    def validate_greenlight_open_loop(
+        self,
+        *,
+        installation: str,
+        run_id: str | None = None,
+        output_dir: str | Path | None = None,
+        data_root: str | Path = "data/raw/greenlight_led_hps",
+        hours: float = 24.0,
+        calibration_hours: float = 6.0,
+        pipe_heat_transfer_multiplier: float | None = None,
+        effective_envelope_u_w_m2_k: float | None = None,
+        ventilation_opening_scale: float | None = None,
+        co2_injection_duty_factor: float | None = None,
+        condensation_multiplier: float | None = None,
+        records: tuple[CalibrationClimateRecord, ...] | None = None,
+    ) -> ProjectGreenLightValidationRun:
+        from greenflux.projects.calibration import validate_greenlight_project
+
+        return validate_greenlight_project(
+            self.project_path,
+            installation=installation,
+            run_id=run_id,
+            output_dir=output_dir,
+            data_root=data_root,
+            hours=hours,
+            calibration_hours=calibration_hours,
+            pipe_heat_transfer_multiplier=pipe_heat_transfer_multiplier,
+            effective_envelope_u_w_m2_k=effective_envelope_u_w_m2_k,
+            ventilation_opening_scale=ventilation_opening_scale,
+            co2_injection_duty_factor=co2_injection_duty_factor,
+            condensation_multiplier=condensation_multiplier,
+            records=records,
         )
 
 

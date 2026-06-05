@@ -19,6 +19,7 @@ build/
 data/raw/
 data/downloads/
 outputs/
+projects/*/calibration/
 projects/*/results/
 
 # Reference repositories cloned during development; not part of the public repo

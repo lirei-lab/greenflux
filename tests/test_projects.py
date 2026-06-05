@@ -1,9 +1,11 @@
 import tempfile
 import unittest
 from dataclasses import replace
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects import (
     CO2SourceDefinition,
     CropDefinition,
@@ -25,6 +27,7 @@ from greenflux.projects import (
     WeatherFileDefinition,
     build_greenhouse_unit,
     build_project_model_bundle,
+    calibrate_greenlight_project,
     greenhouse_unit_weather_input_schedule,
     initial_greenhouse_unit_state,
     run_project_greenhouse_unit_case,
@@ -78,6 +81,29 @@ def _project() -> GreenhouseProject:
         crop=CropDefinition(crop_type="tomato", cultivar="Sunstream"),
         simulations=(SimulationCaseDefinition(name="winter_day", stop_s=86400.0, dt_s=300.0, forcing_source="greenlight:HPS"),),
         metadata={"owner": "research"},
+    )
+
+
+def _calibration_record(index: int) -> CalibrationClimateRecord:
+    return CalibrationClimateRecord(
+        time_s=300.0 * index,
+        timestamp=datetime(2009, 10, 19, 15, 15) + timedelta(minutes=5 * index),
+        source="greenlight:HPS",
+        outside_temperature_c=10.0,
+        outside_relative_humidity_percent=60.0,
+        global_radiation_w_m2=100.0,
+        wind_speed_m_s=3.0,
+        indoor_temperature_c=22.0,
+        indoor_relative_humidity_percent=70.0,
+        indoor_co2_ppm=650.0,
+        lighting_percent=50.0,
+        energy_screen_percent=20.0,
+        blackout_screen_percent=0.0,
+        vent_lee_percent=5.0,
+        vent_wind_percent=5.0,
+        pipe_grow_temperature_c=35.0,
+        pipe_low_temperature_c=45.0,
+        co2_injection=1.0,
     )
 
 
@@ -384,6 +410,47 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertEqual(workspace.results_dir, Path(directory) / "bleiswijk_tomato" / "results")
             self.assertEqual(workspace.case_results_dir(case_name="weather_case", run_id="sdk"), run.paths.output_dir)
             self.assertTrue(run.paths.summary_json.exists())
+
+    def test_greenlight_project_calibration_writes_project_local_outputs(self):
+        records = tuple(_calibration_record(index) for index in range(5))
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(_project())
+            run = calibrate_greenlight_project(
+                project_path,
+                installation="HPS",
+                run_id="unit",
+                strategy="sequential",
+                records=records,
+            )
+
+            self.assertEqual(run.paths.output_dir, Path(directory) / "bleiswijk_tomato" / "calibration" / "greenlight_replay" / "unit")
+            self.assertTrue(run.paths.parameters_json.exists())
+            self.assertTrue(run.paths.report_md.exists())
+            self.assertTrue(run.paths.validation_csv.exists())
+            self.assertEqual(run.result.valid_record_count, 5)
+
+    def test_project_workspace_exposes_greenlight_validation_sdk_interface(self):
+        records = tuple(_calibration_record(index) for index in range(5))
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(_project())
+            workspace = ProjectWorkspace.from_project_file(project_path)
+            run = workspace.validate_greenlight_open_loop(
+                installation="HPS",
+                run_id="unit",
+                hours=0.25,
+                calibration_hours=0.1,
+                records=records,
+            )
+
+            self.assertEqual(
+                run.paths.output_dir,
+                Path(directory) / "bleiswijk_tomato" / "results" / "validation" / "greenlight_open_loop" / "unit",
+            )
+            self.assertTrue(run.paths.timeseries_csv.exists())
+            self.assertTrue(run.paths.report_md.exists())
+            self.assertIn("air_temperature_c", run.result.metrics)
 
     def test_project_rejects_invalid_geometry(self):
         project = GreenhouseProject(
