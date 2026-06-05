@@ -95,8 +95,8 @@ uv run --extra solar python -m unittest tests.test_weather
 Real measured-data calibration requires external datasets under `data/raw/`.
 The public repository does not include raw datasets, generated outputs or
 vendored reference repositories; see
-[docs/data/downloaded_datasets.md](docs/data/downloaded_datasets.md) for the
-expected local dataset layout.
+[docs/data_access.md](docs/data_access.md) for download instructions, licenses
+and the expected local dataset layout.
 
 ## Typical Workflows
 
@@ -244,6 +244,8 @@ See [docs/experiment_framework.md](docs/experiment_framework.md) for the
 Project -> Problem -> Experiment -> Benchmark workflow.
 See [docs/data_generation_and_ml.md](docs/data_generation_and_ml.md) for
 dataset generation, anomaly/fault, control and observability workflows.
+See [docs/data_access.md](docs/data_access.md) for instructions to obtain the
+external GreenLight and AGC datasets used by measured-data analyses.
 See [docs/causal_and_parameter_inference.md](docs/causal_and_parameter_inference.md)
 for causal analysis, hidden-residual attribution and optional Optuna-style
 optimization backends.

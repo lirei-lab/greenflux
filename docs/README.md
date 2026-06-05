@@ -39,9 +39,12 @@ sensor observability research.
   latest validation numbers.
 - [Real Data Validation](real_data_validation.md): measured-data validation
   notes and calibration outputs.
+- [Data Access Guide](data_access.md): how to obtain external datasets and
+  place them under `data/raw/` for reproducible analyses.
 - [Calibration Data And Hardcoding Audit](calibration_data_and_hardcoding_audit.md):
   measured dataset sources and coefficient-hardcoding review.
-- [Downloaded Datasets](data/downloaded_datasets.md): local dataset inventory.
+- [Downloaded Datasets](data/downloaded_datasets.md): local development
+  inventory with row counts and file roles.
 
 ## Roadmaps
 

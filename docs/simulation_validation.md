@@ -201,6 +201,6 @@ The wheel includes the packaged example resources:
 
 The public repository ignores `vendor/`, raw datasets, generated outputs and
 build artifacts. Reproducing the real-data calibration requires downloading the
-external datasets documented in `docs/data/downloaded_datasets.md`; running the
+external datasets documented in `docs/data_access.md`; running the
 core package, unit tests and packaged examples does not require vendored source
 repositories.

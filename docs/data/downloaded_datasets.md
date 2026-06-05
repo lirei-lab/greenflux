@@ -1,6 +1,10 @@
-# Downloaded calibration datasets
+# Downloaded Calibration Dataset Inventory
 
-Downloaded on 2026-06-04 into `data/raw/`.
+This document records the local dataset inventory used during GreenFlux
+development. For user-facing download and extraction instructions, start with
+[../data_access.md](../data_access.md).
+
+The development copies were downloaded on 2026-06-04 into `data/raw/`.
 
 ## WUR Autonomous Greenhouse Challenge 2019
 

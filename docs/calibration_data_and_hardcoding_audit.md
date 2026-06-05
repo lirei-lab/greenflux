@@ -6,8 +6,9 @@ This note separates three things that should not be mixed:
 - weather/crop data that can drive scenarios or crop-side cross-checks
 - model constants that are either physical constants, correlation defaults, or empirical coefficients
 
-See `docs/data/downloaded_datasets.md` for the datasets already downloaded into
-`data/raw/` and the first-file inventory.
+See `docs/data_access.md` for download and extraction instructions. See
+`docs/data/downloaded_datasets.md` for the local development inventory with
+row counts and file roles.
 
 ## Best datasets for this simulator
 
