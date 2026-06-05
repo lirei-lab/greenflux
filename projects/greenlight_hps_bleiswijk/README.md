@@ -64,6 +64,7 @@ These commands use the external GreenLight raw dataset at
 ```bash
 uv run python projects/greenlight_hps_bleiswijk/scripts/calibrate.py --run-id baseline --limit 289
 uv run python projects/greenlight_hps_bleiswijk/scripts/validate.py --run-id 24h --hours 24 --calibration-hours 6
+uv run python examples/validate_greenlight_long_crop_coupled.py --installation HPS --days 7
 ```
 
 Calibration outputs are written to:
@@ -76,6 +77,7 @@ Validation outputs are written to:
 
 ```text
 projects/greenlight_hps_bleiswijk/results/validation/greenlight_open_loop/24h/
+projects/greenlight_hps_bleiswijk/results/validation/greenlight_crop_coupled_7d/baseline/
 ```
 
 ## Run With SDK

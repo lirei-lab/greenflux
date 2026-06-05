@@ -69,6 +69,35 @@ roof ventilation and CO2 equipment. Replay-only parameters such as measured vent
 opening scale, pipe heat multiplier, CO2 timing/pulse and condensation
 multiplier are stored in each project's `measured_replay` calibration profile.
 
+## Longer Crop-Coupled Replay
+
+The same calibrated profiles were replayed for 2, 3 and 7 days with the tomato
+crop model coupled at every 5-minute climate step. These runs use measured
+weather and actuator traces, include crop transpiration and CO2 uptake in the
+air balances, and write crop state variables to each project-local result
+folder.
+
+```bash
+uv run python examples/validate_greenlight_long_crop_coupled.py --installation HPS --days 7
+uv run python examples/validate_greenlight_long_crop_coupled.py --installation LED --days 7
+```
+
+| Installation | Days | Samples | Assessment | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | Final LAI | Final fruit | Mean transpiration |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| HPS | 2 | 576 | usable but needs calibration | 2.44 C | 6.64 pp | 305 Pa | 116 ppm | 1.22 | 0.700 g m-2 | 0.0349 kg m-2 h-1 |
+| LED | 2 | 576 | usable but needs calibration | 1.77 C | 6.51 pp | 318 Pa | 207 ppm | 1.18 | 0.583 g m-2 | 0.0413 kg m-2 h-1 |
+| HPS | 3 | 864 | usable but needs calibration | 2.45 C | 7.34 pp | 328 Pa | 122 ppm | 1.27 | 1.23 g m-2 | 0.0326 kg m-2 h-1 |
+| LED | 3 | 864 | usable but needs calibration | 1.90 C | 6.80 pp | 370 Pa | 226 ppm | 1.21 | 1.01 g m-2 | 0.0381 kg m-2 h-1 |
+| HPS | 7 | 2016 | not close enough yet | 6.06 C | 14.8 pp | 526 Pa | 225 ppm | 1.38 | 4.02 g m-2 | 0.0423 kg m-2 h-1 |
+| LED | 7 | 2016 | not close enough yet | 7.22 C | 16.5 pp | 565 Pa | 314 ppm | 1.13 | 1.70 g m-2 | 0.0442 kg m-2 h-1 |
+
+Interpretation: the 24-hour calibration remains useful through about 2-3 days,
+but it is not stable over a 7-day replay. The crop coupling remains numerically
+coherent and exposes plausible early-season state growth, but these GreenLight
+records do not provide direct crop observations for this exact replay window.
+The 7-day drift points to missing longer-horizon climate physics rather than a
+crop-only calibration issue.
+
 ## Crop Calibration
 
 Dataset: Autonomous Greenhouse Challenge 2019, Reference team.

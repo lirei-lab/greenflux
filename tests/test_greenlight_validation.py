@@ -92,6 +92,9 @@ class GreenLightValidationTest(unittest.TestCase):
         self.assertGreater(result.samples[0].lighting_power_w_m2, 0.0)
         self.assertGreater(result.samples[0].co2_injection_mg_m2_s, 0.0)
         self.assertGreaterEqual(result.samples[0].vapour_condensation_kg_m2_s, 0.0)
+        self.assertGreater(result.samples[0].crop_lai, 0.0)
+        self.assertGreater(result.samples[0].crop_leaf_g_m2, 0.0)
+        self.assertGreaterEqual(result.samples[0].crop_transpiration_kg_m2_s, 0.0)
 
     def test_selects_co2_duty_factor(self):
         duty = choose_co2_injection_duty_factor(tuple(_record(index) for index in range(3)), installation="HPS")

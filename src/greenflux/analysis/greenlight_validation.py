@@ -34,7 +34,7 @@ from greenflux.projects.schema import (
     SiteDefinition,
     VentilationDefinition,
 )
-from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState
+from greenflux.systems.greenhouse_unit import GreenhouseUnitFluxes, GreenhouseUnitInputs, GreenhouseUnitState
 
 
 GREENLIGHT_FLOOR_AREA_M2 = 144.0
@@ -59,6 +59,14 @@ class GreenLightSimulationSample:
     measured_co2_injection_signal: float
     co2_injection_mg_m2_s: float
     vapour_condensation_kg_m2_s: float
+    crop_lai: float = 0.0
+    crop_buffer_g_m2: float = 0.0
+    crop_leaf_g_m2: float = 0.0
+    crop_stem_g_m2: float = 0.0
+    crop_fruit_g_m2: float = 0.0
+    crop_harvested_g_m2: float = 0.0
+    crop_transpiration_kg_m2_s: float = 0.0
+    crop_co2_exchange_mg_m2_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -314,7 +322,15 @@ def simulate_greenlight_open_loop(
         )
         step = unit.step(state, inputs, dt_s=dt_s, time_s=record.time_s)
         state = step.state
-        samples.append(_sample_from_state(next_record, state, inputs))
+        samples.append(
+            _sample_from_state(
+                next_record,
+                state,
+                inputs,
+                step.fluxes,
+                crop_lai=unit.crop_model.lai(state.crop),
+            )
+        )
 
     metrics = _metrics(samples)
     return GreenLightValidationResult(
@@ -1085,6 +1101,9 @@ def _sample_from_state(
     record: CalibrationClimateRecord,
     state: GreenhouseUnitState,
     inputs: GreenhouseUnitInputs,
+    fluxes: GreenhouseUnitFluxes,
+    *,
+    crop_lai: float,
 ) -> GreenLightSimulationSample:
     simulated_temperature_c = state.air_temperature_k - 273.15
     simulated_rh_percent = 100.0 * relative_humidity_from_vapour_pressure(simulated_temperature_c, state.vapour_pressure_pa)
@@ -1108,6 +1127,14 @@ def _sample_from_state(
         measured_co2_injection_signal=1.0 if record.co2_injection == 1.0 else 0.0,
         co2_injection_mg_m2_s=inputs.co2_injection_mg_m2_s,
         vapour_condensation_kg_m2_s=inputs.vapour_sink_kg_m2_s,
+        crop_lai=crop_lai,
+        crop_buffer_g_m2=state.crop.buffer_mg_m2 / 1000.0,
+        crop_leaf_g_m2=state.crop.leaf_mg_m2 / 1000.0,
+        crop_stem_g_m2=state.crop.stem_mg_m2 / 1000.0,
+        crop_fruit_g_m2=float(state.crop.fruit.fruit_biomass_mg_m2.sum()) / 1000.0,
+        crop_harvested_g_m2=state.crop.harvested_mg_m2 / 1000.0,
+        crop_transpiration_kg_m2_s=fluxes.crop_transpiration_kg_m2_s,
+        crop_co2_exchange_mg_m2_s=fluxes.crop_co2_exchange_mg_m2_s,
     )
 
 
