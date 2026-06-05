@@ -49,9 +49,13 @@ simulation file.
   environment.
 - `greenflux.experiments`: reproducible experiment packages that run one
   problem and emit compact summaries with objective metrics, final observations
-  and provenance.
+  and provenance. Experiments are also the intended unit for generated ML
+  datasets, including baseline, perturbed, fault-injected and sensor-subset
+  runs.
 - `greenflux.benchmarks`: benchmark collections for running comparable
-  experiments against metric thresholds.
+  experiments against metric thresholds. Benchmarks are the natural place to
+  compare controllers, anomaly detectors, fault-diagnosis tasks and public
+  validation contracts.
 - `greenflux.calibration`: calibration dataset registry and hardcoded
   coefficient audit metadata. This keeps dataset recommendations and
   calibratable-coefficient status available to code, tests and future CLI
@@ -66,6 +70,8 @@ simulation file.
   optimization helpers. The reusable optimizer wrapper lives in
   `greenflux.analysis.optimization`; model-specific modules should build
   objectives and bounds on top of it instead of embedding ad hoc optimizers.
+  Dynamic validation metrics live here so generated datasets can be evaluated
+  by level error, increment error, drift and horizon windows.
 - `greenflux.scenarios`: executable scenario runners that turn configuration
   into repeatable simulations, outputs and validation reports.
 - `greenflux.cli`: command-line entry point for running scenario files.
@@ -102,6 +108,8 @@ Completing the library means three layers are present:
 2. Reusable component assemblies such as `GreenhouseUnit`.
 3. Measured-data simulation comparisons for greenhouse climate, crop growth,
    equipment behavior and project workflows.
+4. Dataset-generation workflows that preserve physical truth, measurements,
+   controls, equipment response, fault metadata and validation diagnostics.
 
 See `docs/simulator_capability_review.md` for the current comparison against
 GreenLight, PCSE/WOFOST, AquaCrop, DSSAT and TRNSYS-style greenhouse models,
@@ -116,5 +124,7 @@ See `docs/actuation_management.md` for the equipment, actuation, controls and
 management-policy boundaries.
 See `docs/experiment_framework.md` for the problem, experiment and benchmark
 workflow inspired by enflow/emflow's problem-centric modelling philosophy.
+See `docs/data_generation_and_ml.md` for the data-generation, anomaly/fault,
+control and observability workflow philosophy.
 See `docs/weather_management.md` for EPW/TMY weather loading and project-level
 weather-file references.

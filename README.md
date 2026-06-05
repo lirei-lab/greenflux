@@ -1,12 +1,37 @@
 # GreenFlux
 
-GreenFlux is a modular Python simulator for greenhouse climate, crop growth,
-energy use, humidity, CO2 and project-level calibration workflows. The import
-package and command-line executable are both `greenflux`.
+GreenFlux is a modular Python simulator and physically grounded data generator
+for greenhouse climate, crop growth, energy use, humidity, CO2 and
+project-level calibration workflows. The import package and command-line
+executable are both `greenflux`.
+
+The project is designed for two connected goals:
+
+1. Build reusable greenhouse simulation models that remain traceable to
+   physical balances, equipment parameters and measured-data validation.
+2. Generate high-quality, structured datasets for machine-learning research:
+   unsupervised anomaly and fault detection, stochastic and optimal control,
+   sensor observability studies, sensor-placement optimization and synthetic
+   benchmark creation.
 
 The implementation is inspired by greenhouse Modelica literature and reference
 models, including `queraltab/Greenhouses-Library`, but the public package does
 not require cloned vendor repositories.
+
+## Core Ideas
+
+- **Physics first**: greenhouse states are driven by heat, vapour, CO2, crop,
+  ventilation, radiation and equipment balances rather than black-box
+  predictors.
+- **Project based**: each greenhouse project carries site, geometry, equipment,
+  crop, weather references, calibration profiles and named simulation cases.
+- **Experiment ready**: the upper workflow is organized as
+  `Project -> Problem -> Experiment -> Benchmark` so studies can be repeated,
+  compared and exported.
+- **ML ready outputs**: simulations produce aligned time series, state
+  variables, actuator traces, crop states, fluxes and validation diagnostics.
+- **Validation aware**: measured replay, dynamic error layers, operating-regime
+  diagnostics and crop calibration are part of the public package contract.
 
 ## What Is Included
 
@@ -20,9 +45,54 @@ not require cloned vendor repositories.
 - problem, experiment and benchmark wrappers for reproducible greenhouse studies
 - calibrated GreenLight HPS/LED Bleiswijk tomato projects
 - EPW/TMY weather adapters through optional `pvlib`
+- layered validation metrics, including increment error and drift diagnostics
 - optional SciPy, pandas/xarray, plotting and performance extras
 
-## Run
+## Typical Workflows
+
+### Simulate a Project
+
+```bash
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
+```
+
+Project runs write outputs under the project itself, for example
+`projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/`. This
+keeps reusable examples separate from project-specific data products.
+
+### Generate ML Datasets
+
+Use projects, scenarios or experiments to generate clean baseline traces,
+perturbed actuator traces, synthetic weather stress tests and fault-injected
+variants. The resulting time series can be exported as CSV or xarray/NetCDF for
+downstream pipelines.
+
+```bash
+uv run --extra plots --extra data greenflux run examples/scenarios/tomato.toml --staged --plots --xarray
+uv run python examples/validate_greenlight_long_crop_coupled.py --installation HPS --days 7
+```
+
+### Validate Against Measured Data
+
+```bash
+uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
+uv run python examples/calibrate_agc_crop.py --team Reference --days 100
+```
+
+Validation reports include conventional level errors and dynamic diagnostics:
+increment error, increment-rate error, drift and horizon-window metrics.
+
+### Build Control and Observability Studies
+
+The `greenflux.problems`, `greenflux.experiments` and `greenflux.benchmarks`
+layers provide deterministic simulation environments that can later be adapted
+to stochastic control, optimal control, MPC, reinforcement learning,
+observability analysis and sensor-placement experiments.
+
+See [docs/data_generation_and_ml.md](docs/data_generation_and_ml.md) for the
+recommended dataset-generation philosophy.
+
+## Quick Run
 
 ```bash
 uv run python examples/run_examples.py
@@ -74,12 +144,6 @@ The example implementations use packaged reference tables under
 `greenflux.resources.modelica_examples`, so no `vendor/` checkout is needed to
 run the simulator.
 
-Project simulations should write outputs under each project, for example
-`projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/`.
-The `examples/` directory is reserved for reusable demos and calibration
-utilities. Each project README includes CLI, project-script and SDK launch
-patterns.
-
 ## Validation Status
 
 GreenFlux is validated through reproducible Python simulations and measured
@@ -93,8 +157,13 @@ greenhouse datasets:
 
 The implementation is intentionally modular: equations, flows, equipment,
 actuation, management, systems, projects, problems, experiments and validation
-tools live in separate files.
+tools live in separate files. This makes it easier to add new crops,
+equipment, control policies, fault injectors and dataset exporters without
+turning the simulator into a single monolithic script.
 
+## Documentation Map
+
+Start with [docs/README.md](docs/README.md) for the documentation structure.
 See [docs/project_structure.md](docs/project_structure.md) for the current
 module boundaries and optional dependency policy.
 See [docs/actuation_management.md](docs/actuation_management.md) for the
@@ -103,5 +172,7 @@ See [docs/flow_coupling_validation.md](docs/flow_coupling_validation.md) for the
 crop, vapour, CO2 and ventilation exchange checks.
 See [docs/experiment_framework.md](docs/experiment_framework.md) for the
 Project -> Problem -> Experiment -> Benchmark workflow.
+See [docs/data_generation_and_ml.md](docs/data_generation_and_ml.md) for
+dataset generation, anomaly/fault, control and observability workflows.
 See [docs/simulation_validation.md](docs/simulation_validation.md) for the
 latest simulation-comparison results.

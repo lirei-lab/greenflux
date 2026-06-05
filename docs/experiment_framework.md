@@ -10,7 +10,10 @@ Project -> Problem -> Experiment -> Benchmark
 
 This is intentionally lighter than adopting a full external framework. The
 goal is to make greenhouse studies reproducible without hiding the physical
-models.
+models. The same workflow is also the basis for high-quality dataset
+generation: a project defines the physical asset, a problem defines the
+question, an experiment records one reproducible run and a benchmark compares
+families of runs.
 
 ## Project
 
@@ -24,6 +27,11 @@ models.
 - calibration profiles
 
 A project answers: what greenhouse are we modelling?
+
+For ML and control datasets, projects are also the correct place to store
+calibration profiles, weather references and project-local result folders.
+Keeping these definitions attached to the greenhouse avoids undocumented
+dataset-generation scripts with hidden assumptions.
 
 ## Problem
 
@@ -57,6 +65,11 @@ Actions are greenhouse actuation commands such as vent opening, screen closure,
 heating, lighting, CO2 injection and vapour source/sink terms. Observations are
 compact records with temperature, RH, vapour pressure, CO2 and harvested dry
 mass.
+
+For downstream algorithms, a problem is the natural boundary for deciding what
+is observed, what is controlled and what remains hidden as simulator truth.
+This distinction is important for anomaly detection, fault diagnosis,
+observability analysis and sensor-placement studies.
 
 The action contract itself lives in `greenflux.actuation`, so controllers,
 management policies and problem environments use the same physical command
@@ -103,6 +116,11 @@ The summary stores the experiment id, project id, case name, model, GreenFlux
 version, record count, objective metrics and final observation. Full time-series
 export still belongs to `greenflux.io` and scenario/project runners.
 
+Experiments should also become the preferred unit for generated datasets:
+normal baselines, perturbed weather runs, fault-injected runs, stochastic
+control rollouts and sensor-subset studies can all share the same provenance
+shape.
+
 ## Benchmark
 
 `greenflux.benchmarks` runs one or more experiments and checks metric
@@ -126,8 +144,25 @@ benchmark_result = benchmark.run(weather_by_case={"winter_day": weather})
 ```
 
 Benchmarks are the right place for public comparison contracts: real-data
-replay cases, crop calibration cases, smoke tests and future multi-model
+replay cases, crop calibration cases, smoke tests, anomaly-detection datasets,
+fault-diagnosis scenarios, controller comparisons and future multi-model
 comparisons.
+
+## Dataset Generation Contract
+
+When an experiment is used to generate ML-ready data, it should keep these
+streams separate:
+
+- true simulator state
+- sensor or measurement stream
+- actuation command
+- equipment response
+- weather and other exogenous forcing
+- crop state and biological fluxes
+- fault or perturbation metadata
+- validation metrics and physical residuals
+
+See `docs/data_generation_and_ml.md` for the target dataset philosophy.
 
 ## Why Not Spaces Yet?
 

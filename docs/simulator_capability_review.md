@@ -5,6 +5,9 @@ Audit date: 2026-06-04
 This review compares the current Python package against established greenhouse,
 crop and building-energy simulation ecosystems. The goal is not to add optional
 frameworks yet, but to identify what the package itself should implement next.
+GreenFlux is also intended to become a reliable generator of physically
+coherent datasets for anomaly detection, fault diagnosis, stochastic/optimal
+control and sensor observability studies.
 
 ## References Reviewed
 
@@ -135,6 +138,35 @@ package should add:
   - full greenhouse project simulations driven by measured GreenLight weather
     and actuator states
 
+### Dataset, Fault and Sensor Layer
+
+To support ML, control and observability workflows, the package should also
+add:
+
+- sensor models:
+  - bias, noise, drift, dropout, freeze and latency
+  - separate true-state and measured-state streams
+  - sensor metadata and units
+- fault injection:
+  - actuator stuck or degraded response
+  - equipment capacity degradation
+  - sensor faults
+  - envelope or screen leakage changes
+  - irrigation and CO2 distribution faults
+- dataset manifests:
+  - project, case, weather and calibration provenance
+  - fault metadata
+  - variable names, units and sampling interval
+  - train/validation/test split metadata
+- observability studies:
+  - sensor subset selection
+  - hidden-state reconstruction targets
+  - fault detectability under missing or noisy sensors
+- control benchmarks:
+  - stochastic weather scenarios
+  - resource-cost objectives
+  - crop, energy, water and CO2 trade-off metrics
+
 ## Priority Recommendation
 
 The next package improvements should stay inside the current architecture:
@@ -166,7 +198,13 @@ The next package improvements should stay inside the current architecture:
    - crop calendar and management events
    - energy/resource outputs
 
-5. Convert `Greenhouse_1` residual graph from port identities to equipment
+5. Add a dataset-generation layer.
+   - sensor perturbation models
+   - fault injection
+   - dataset manifests
+   - ML benchmark metadata
+
+6. Convert `Greenhouse_1` residual graph from port identities to equipment
    constitutive equations.
    - start with lamps, screens and heating pipes because they are high-impact
      and already appear in GreenLight-style benchmarks.
@@ -194,6 +232,12 @@ Highest value additions before optional framework integration:
   - equipment inventory
   - crop management calendar
   - resource accounting
+- dataset-generation schema:
+  - sensor models
+  - fault injections
+  - random seeds
+  - train/validation/test splits
+  - exported truth/measurement/action streams
 
 This sequence strengthens the Python package directly and keeps optional
 simulation frameworks as later adapters rather than architectural dependencies.
