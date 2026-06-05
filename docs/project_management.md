@@ -43,6 +43,7 @@ from greenflux.projects import (
     build_greenhouse_unit,
     initial_greenhouse_unit_state,
     resolve_project_weather,
+    run_project_greenhouse_unit_case,
     simulate_project_greenhouse_unit,
 )
 
@@ -121,7 +122,46 @@ inventory = project.equipment_inventory()
 state = initial_greenhouse_unit_state(project)
 weather = resolve_project_weather(project, case_name="winter_day")
 result = simulate_project_greenhouse_unit(project, case_name="winter_day", weather=weather)
+run = run_project_greenhouse_unit_case(
+    "projects/bleiswijk_tomato/project.json",
+    case_name="winter_day",
+    run_id="baseline",
+)
 ```
+
+## Project-Local Runs
+
+Executable project work should live with the project, not in `examples/`.
+
+Each project can have:
+
+- `project.json`: the stable project definition.
+- `scripts/run_simulation.py`: a thin launcher for that project.
+- `results/<case_name>/<run_id>/`: local generated outputs ignored by git.
+
+The standard project runner writes:
+
+- `timeseries.csv`: weather inputs, greenhouse state, crop state and key
+  heat/vapour/CO2 fluxes.
+- `summary.json`: project id, case, run id, record count and final state
+  metrics.
+
+Examples:
+
+```bash
+UV_CACHE_DIR=/tmp/uv-cache uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
+UV_CACHE_DIR=/tmp/uv-cache uv run python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline
+```
+
+Both commands write to:
+
+```text
+projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/
+```
+
+`examples/` remains for reusable demos, calibration utilities and package
+walkthroughs. Project-specific analysis should start from the project-local
+scripts and place generated artifacts under that project's `results/` folder.
 
 ## Calibrated GreenLight Projects
 
@@ -169,5 +209,6 @@ or xarray-oriented analysis can inspect losses by names such as `roof` or
 
 This keeps project definition separate from equation implementation. Named
 simulation cases can now be run against real weather with
-`simulate_project_greenhouse_unit`; output writers can place the resulting time
-series under `outputs/projects/<project_id>/<case_name>/`.
+`simulate_project_greenhouse_unit`; project-local output writers place the
+resulting time series under
+`projects/<project_id>/results/<case_name>/<run_id>/`.

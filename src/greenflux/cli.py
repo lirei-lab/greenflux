@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from greenflux.projects import GreenhouseUnitWeatherControls, run_project_greenhouse_unit_case
 from greenflux.scenarios import run_tomato_scenario, validate_tomato_scenario, write_tomato_scenario_outputs
 
 
@@ -19,6 +20,22 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--plots", action="store_true", help="write PNG plots")
     run.add_argument("--xarray", action="store_true", help="write a NetCDF dataset")
     run.set_defaults(func=_run)
+
+    project_run = subparsers.add_parser("project-run", help="run a project simulation into the project results folder")
+    project_run.add_argument("project", type=Path, help="path to projects/<project_id>/project.json")
+    project_run.add_argument("--case", help="simulation case name; defaults to the first case in project.json")
+    project_run.add_argument("--run-id", help="result folder name; defaults to a UTC timestamp")
+    project_run.add_argument("--output-dir", type=Path, help="override the default project-local results directory")
+    project_run.add_argument("--data-root", type=Path, default=Path("data/raw"), help="root for external measured datasets")
+    project_run.add_argument("--initial-air-temperature-c", type=float, default=20.0)
+    project_run.add_argument("--initial-rh-percent", type=float, default=70.0)
+    project_run.add_argument("--initial-co2-ppm", type=float, default=400.0)
+    project_run.add_argument("--heating-power-w-m2", type=float, default=0.0)
+    project_run.add_argument("--lighting-power-w-m2", type=float, default=0.0)
+    project_run.add_argument("--roof-opening", type=float, default=0.0)
+    project_run.add_argument("--screen-closure", type=float, default=0.0)
+    project_run.add_argument("--outside-co2-mg-m3", type=float, default=700.0)
+    project_run.set_defaults(func=_project_run)
     return parser
 
 
@@ -41,6 +58,37 @@ def _run(args: argparse.Namespace) -> int:
         for check in failed:
             print(f"FAIL {check.name}: {check.detail}")
         return 1
+    return 0
+
+
+def _project_run(args: argparse.Namespace) -> int:
+    run = run_project_greenhouse_unit_case(
+        args.project,
+        case_name=args.case,
+        run_id=args.run_id,
+        output_dir=args.output_dir,
+        data_root=args.data_root,
+        initial_air_temperature_c=args.initial_air_temperature_c,
+        initial_relative_humidity_percent=args.initial_rh_percent,
+        initial_co2_ppm=args.initial_co2_ppm,
+        controls=GreenhouseUnitWeatherControls(
+            outside_co2_mg_m3=args.outside_co2_mg_m3,
+            roof_opening=args.roof_opening,
+            screen_closure=args.screen_closure,
+            heating_power_w_m2=args.heating_power_w_m2,
+            lighting_power_w_m2=args.lighting_power_w_m2,
+        ),
+    )
+    final = run.result.final_state
+    print(f"project_id={run.project.project_id}")
+    print(f"case={run.case_name}")
+    print(f"run_id={run.run_id}")
+    print(f"records={len(run.result.records)}")
+    print(f"final_air_temperature_c={final.air_temperature_k - 273.15:.2f}")
+    print(f"final_co2_mg_m3={final.co2_mg_m3:.1f}")
+    print(f"output_dir={run.paths.output_dir}")
+    print(f"timeseries_csv={run.paths.timeseries_csv}")
+    print(f"summary_json={run.paths.summary_json}")
     return 0
 
 

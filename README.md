@@ -39,6 +39,7 @@ uv run python examples/greenhouse_1_full.py
 uv run greenflux run examples/scenarios/tomato.toml --output-dir outputs/scenario
 uv run --extra plots --extra data greenflux run examples/scenarios/tomato.toml --staged --plots --xarray
 uv run python examples/export_greenlight_calibrated_projects.py
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline
 ```
 
 This writes tomato example plots and CSV/NetCDF time series into `outputs/`.
@@ -72,6 +73,11 @@ greenflux run examples/scenarios/tomato.toml --output-dir outputs/scenario
 The example implementations use packaged reference tables under
 `greenflux.resources.modelica_examples`, so no `vendor/` checkout is needed to
 run the simulator.
+
+Project simulations should write outputs under each project, for example
+`projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/`.
+The `examples/` directory is reserved for reusable demos and calibration
+utilities.
 
 ## Validation Status
 

@@ -1,0 +1,55 @@
+"""Run this GreenFlux project and store outputs under its results folder."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from greenflux.projects import GreenhouseUnitWeatherControls, run_project_greenhouse_unit_case
+
+
+def _repo_root() -> Path:
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "pyproject.toml").exists():
+            return parent
+    return Path.cwd()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run the bleiswijk_tomato project simulation")
+    parser.add_argument("--case", default=None, help="simulation case name; defaults to the first case in project.json")
+    parser.add_argument("--run-id", default=None, help="results folder name; defaults to a UTC timestamp")
+    parser.add_argument("--data-root", type=Path, default=None, help="external dataset root; defaults to <repo>/data/raw")
+    parser.add_argument("--heating-power-w-m2", type=float, default=0.0)
+    parser.add_argument("--lighting-power-w-m2", type=float, default=0.0)
+    parser.add_argument("--roof-opening", type=float, default=0.0)
+    parser.add_argument("--screen-closure", type=float, default=0.0)
+    parser.add_argument("--outside-co2-mg-m3", type=float, default=700.0)
+    args = parser.parse_args()
+
+    project_path = Path(__file__).resolve().parents[1] / "project.json"
+    run = run_project_greenhouse_unit_case(
+        project_path,
+        case_name=args.case,
+        run_id=args.run_id,
+        data_root=args.data_root or _repo_root() / "data" / "raw",
+        controls=GreenhouseUnitWeatherControls(
+            outside_co2_mg_m3=args.outside_co2_mg_m3,
+            roof_opening=args.roof_opening,
+            screen_closure=args.screen_closure,
+            heating_power_w_m2=args.heating_power_w_m2,
+            lighting_power_w_m2=args.lighting_power_w_m2,
+        ),
+    )
+    print(f"project_id={run.project.project_id}")
+    print(f"case={run.case_name}")
+    print(f"run_id={run.run_id}")
+    print(f"records={len(run.result.records)}")
+    print(f"output_dir={run.paths.output_dir}")
+    print(f"timeseries_csv={run.paths.timeseries_csv}")
+    print(f"summary_json={run.paths.summary_json}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

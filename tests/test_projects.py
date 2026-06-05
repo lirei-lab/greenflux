@@ -26,6 +26,7 @@ from greenflux.projects import (
     build_project_model_bundle,
     greenhouse_unit_weather_input_schedule,
     initial_greenhouse_unit_state,
+    run_project_greenhouse_unit_case,
     resolve_project_weather,
     simulate_project_greenhouse_unit,
 )
@@ -331,6 +332,33 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertEqual(result.times_s, (0.0, 900.0, 1800.0))
         self.assertAlmostEqual(result.records[1].inputs.outside_temperature_k, 278.15)
         self.assertAlmostEqual(result.records[2].inputs.outside_temperature_k, 279.15)
+
+    def test_project_run_writes_results_inside_project_directory(self):
+        project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),))
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+                WeatherRecord(time_s=1800.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=76.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = ProjectStore(directory)
+            project_path = store.save(project)
+            run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="unit_test",
+                weather=dataset,
+            )
+
+            self.assertEqual(run.paths.output_dir, Path(directory) / "bleiswijk_tomato" / "results" / "weather_case" / "unit_test")
+            self.assertTrue(run.paths.timeseries_csv.exists())
+            self.assertTrue(run.paths.summary_json.exists())
+            self.assertIn("crop_transpiration_kg_m2_s", run.paths.timeseries_csv.read_text(encoding="utf-8").splitlines()[0])
+            self.assertIn('"case_name": "weather_case"', run.paths.summary_json.read_text(encoding="utf-8"))
+            self.assertEqual(len(run.result.records), 3)
 
     def test_project_rejects_invalid_geometry(self):
         project = GreenhouseProject(
