@@ -49,6 +49,55 @@ not require cloned vendor repositories.
 - hidden-residual attribution for heat, vapour and CO2 balance gaps
 - optional SciPy, Optuna, pandas/xarray, plotting and performance extras
 
+## Requirements And Setup
+
+GreenFlux is a Python package managed with `uv`.
+
+Required tools:
+
+- Python 3.10 or newer. Python 3.11+ is recommended for the standard-library
+  TOML parser and faster local development.
+- `uv` for dependency resolution, virtual environments and running commands.
+- `git` for cloning the repository.
+
+Install `uv` if it is not already available:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv --version
+```
+
+Clone and prepare the project:
+
+```bash
+git clone https://github.com/lirei-lab/greenflux.git
+cd greenflux
+uv sync
+```
+
+Run the test suite and build the package:
+
+```bash
+uv run python -m unittest discover -s tests
+uv build
+```
+
+Optional features are installed through extras when needed:
+
+```bash
+uv run --extra plots python examples/tomato_plots.py
+uv run --extra data --extra plots greenflux run examples/scenarios/tomato.toml --staged --plots --xarray
+uv run --extra simulation python -m unittest tests.test_scipy_simulator
+uv run --extra optimization python examples/calibrate_greenlight_replay.py --installation HPS --limit 289
+uv run --extra solar python -m unittest tests.test_weather
+```
+
+Real measured-data calibration requires external datasets under `data/raw/`.
+The public repository does not include raw datasets, generated outputs or
+vendored reference repositories; see
+[docs/data/downloaded_datasets.md](docs/data/downloaded_datasets.md) for the
+expected local dataset layout.
+
 ## Typical Workflows
 
 ### Simulate a Project

@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [
-    { name = "lirei-uqtr" },
+    { name = "lirei-lab" },
 ]
 keywords = ["greenhouse", "simulation", "crop", "energy", "climate", "calibration"]
 classifiers = [
@@ -65,6 +65,6 @@ where = ["src"]
 greenflux = ["resources/modelica_examples/*.txt"]
 
 [project.urls]
-Homepage = "https://github.com/lirei-uqtr/greenflux"
-Repository = "https://github.com/lirei-uqtr/greenflux.git"
-Issues = "https://github.com/lirei-uqtr/greenflux/issues"
+Homepage = "https://github.com/lirei-lab/greenflux"
+Repository = "https://github.com/lirei-lab/greenflux.git"
+Issues = "https://github.com/lirei-lab/greenflux/issues"
