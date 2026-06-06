@@ -133,13 +133,59 @@ increment errors materially. CO2 level error improves slightly while CO2
 increment error worsens slightly, which suggests the dominant CO2 gap is still
 model structure or actuator timing rather than solver truncation error.
 
+## High-Humidity Clipping Stress Check
+
+The clipping guard was also checked on automatically selected measured
+high-humidity windows:
+
+```bash
+uv run python examples/diagnose_project_clipping_stress.py \
+  projects/greenlight_hps_bleiswijk/project.json \
+  --installation HPS \
+  --top-n 3 \
+  --ivp-method RK45 \
+  --ivp-method BDF \
+  --ivp-method Radau \
+  --output-dir outputs/diagnostics/clipping_stress_hps
+
+uv run python examples/diagnose_project_clipping_stress.py \
+  projects/greenlight_led_bleiswijk/project.json \
+  --installation LED \
+  --top-n 3 \
+  --ivp-method RK45 \
+  --output-dir outputs/diagnostics/clipping_stress_led
+```
+
+Results:
+
+| Installation | Windows | Mean RH range | Max RH range | Solver paths | Vapour clips | CO2 clips |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| HPS | 3 | 84.2-85.2% | 87.8-91.7% | fixed, RK45, BDF, Radau | 0 | 0 |
+| LED | 3 | 87.7-88.4% | 92.6-94.3% | fixed, RK45 | 0 | 0 |
+
+Interpretation: the non-negative vapour and CO2 state guards did not activate
+on the measured high-humidity stress windows. This lowers the priority of
+state reparameterization for current calibrated GreenLight replay windows. The
+large humidity and vapour-pressure RMSE in these periods should instead be
+treated as model-structure/calibration evidence: missing boundary storage,
+screen/floor condensation, sensor alignment, undocumented humidity equipment
+or latent weather/control offsets. The exported GreenLight projects currently
+have zero fogging capacity, so the new evaporative cooling coupling does not
+change these measured replay runs unless fogging is explicitly enabled in a
+project.
+
+The stiff methods were stable on HPS but did not materially improve the
+metrics. BDF used 6.3k-8.3k function evaluations per 24 h window with non-zero
+Jacobian/LU work; Radau used 20.8k-29.1k evaluations. RK45 remains the
+reasonable default for project IVP replay until condensation events or sharper
+actuator switching justify stiff solvers.
+
 ## Remaining Gap
 
-The remaining gap is stiff/event-aware validation and method-by-method
-comparison. The adaptive full-state route is available through project runners,
-and IVP project summaries now report solver evaluation counts, Jacobian
-evaluations, LU decompositions, status, message and event times when events are
-registered.
+The remaining gap is event-aware validation and targeted stiff-method use. The
+adaptive full-state route is available through project runners, and IVP project
+summaries now report solver evaluation counts, Jacobian evaluations, LU
+decompositions, status, message and event times when events are registered.
 
 Project greenhouse-unit outputs now report non-negative state-guard corrections
 as first-class numerical diagnostics. The timeseries CSV includes
@@ -150,8 +196,8 @@ project output where fluxes are reconstructed over the reported trajectory.
 
 The required refactor is:
 
-1. Compare fixed-step, RK and stiff methods on high-humidity and CO2-dosing
-   windows.
+1. Compare fixed-step, RK and stiff methods on CO2-dosing and condensation
+   onset windows.
 2. Add events for condensation onset, saturation approach and actuator
    switching when useful.
 3. Keep `simulate_fixed_step` as the deterministic dataset-generation mode.

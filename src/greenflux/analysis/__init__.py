@@ -1,5 +1,6 @@
 """Analysis helpers for greenhouse simulations."""
 
+from greenflux.analysis.clipping_stress import HumidityStressWindow, select_high_humidity_windows
 from greenflux.analysis.greenlight_validation import (
     GREENLIGHT_CO2_CAPACITY_MG_M2_S,
     GREENLIGHT_FLOOR_AREA_M2,
@@ -227,6 +228,7 @@ __all__ = [
     "GreenLightVariantEvaluation",
     "GreenLightVariantPeriodMetrics",
     "GreenhouseUnitResidualAttribution",
+    "HumidityStressWindow",
     "HierarchicalCalibrationAssessment",
     "HierarchicalCalibrationCheck",
     "HierarchicalCalibrationLayer",
@@ -296,6 +298,7 @@ __all__ = [
     "simulate_greenlight_open_loop",
     "split_greenlight_records_into_periods",
     "split_calibration_records",
+    "select_high_humidity_windows",
     "summarize_crop_phases",
     "summarize_crop_records",
     "summarize_agc_resources",

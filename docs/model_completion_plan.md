@@ -195,6 +195,12 @@ Validation:
 - IVP project runs now persist SciPy solver diagnostics in the summary JSON,
   including method, tolerances, function evaluations, Jacobian evaluations,
   decompositions, status, message and event times.
+- `examples/diagnose_project_clipping_stress.py` selects measured high-humidity
+  GreenLight windows and compares fixed-step and IVP runs with clipping,
+  quality and solver diagnostics. The first HPS/LED checks found zero vapour
+  or CO2 clipping events in the selected stress windows, so current large
+  humidity gaps point to model structure or calibration rather than numerical
+  state guards.
 - Fogging/misting now subtracts latent evaporative cooling from the air
   sensible-energy balance in both the fixed-step greenhouse unit and the
   adaptive IVP derivative path; this closes the previous one-way humidity-only
