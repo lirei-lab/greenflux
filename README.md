@@ -118,6 +118,17 @@ keeps reusable examples separate from project-specific data products. With
 `--plots`, the same folder also receives `climate.png`, `actuation.png` and
 `crop.png`.
 
+Each project run also writes `resources/resource_statistics.*` with simulated
+heat, electricity, CO2, irrigation and drainage totals. When an AGC forcing case
+has a matching `Resources.csv` under `data/raw/agc_2019/<team>/`, GreenFlux also
+writes `resources/resource_comparison.*` for measured-vs-simulated resource
+bias checks.
+
+For project cases backed by GreenLight or AGC raw data, `project-run` uses
+measured actuator traces when available: roof vents, screens, lighting, CO2
+dosing and a grow-pipe heating proxy. Pass `--constant-controls` to ignore those
+traces and use the CLI control arguments instead.
+
 ### Generate ML Datasets
 
 Use projects, scenarios or experiments to generate clean baseline traces,
@@ -134,14 +145,21 @@ uv run python examples/validate_greenlight_long_crop_coupled.py --installation H
 
 ```bash
 uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 300
+uv run python examples/validate_greenlight_period_sufficiency.py --installation HPS --project projects/greenlight_hps_bleiswijk/project.json --period-days 7 --stride-days 7
+uv run python examples/replay_greenlight_with_humidity_schedule.py --installation HPS --parameters outputs/calibration/greenlight_hps_replay/parameters.json --schedule outputs/calibration/greenlight_hps_replay/validation/humidity_control_inference.csv --limit 289
 uv run python examples/calibrate_agc_crop.py --team Reference --days 100
 ```
 
 Validation reports include conventional level errors and dynamic diagnostics:
 increment error, increment-rate error, drift, horizon-window metrics and
 physical residual attribution. GreenLight validation folders now include both
-`timeseries.csv` and `residuals.csv`, so calibration gaps can be inspected as
-equivalent hidden heat, vapour and CO2 source terms.
+`timeseries.csv`, `residuals.csv` and `humidity_control_inference.csv`, so
+calibration gaps can be inspected as equivalent hidden heat, vapour and CO2
+source terms, plus diagnostic dehumidifier/fogging control schedules inferred
+from vapour residuals.
+Period-sufficiency validation screens non-overlapping replay windows for
+minimum duration, sample count and operating-regime coverage before accepting a
+candidate calibration.
 The default GreenLight environment calibration also uses a residual-aware
 objective, which penalizes large hidden heat, vapour and CO2 corrections in
 addition to state RMSE.
@@ -150,6 +168,11 @@ records reduced hidden dynamic residuals while keeping climate RMSE in the same
 useful range. The residual-aware objective is now the default for new
 calibration runs; exported project JSON files should be regenerated after
 accepting a new calibrated artifact.
+The greenhouse unit also exposes optional dynamic cover-condensation states and
+diagnostics (`cover_condensation_kg_m2_s`, `cover_temperature_k` and
+`cover_surface_vapour_pressure_pa`). These parameters are serialized in
+projects and calibration artifacts, but current GreenLight period validation
+does not yet support making dynamic cover condensation the default baseline.
 
 ### Build Control and Observability Studies
 

@@ -62,6 +62,11 @@ from greenflux.equations.psychrometrics import (
     saturated_vapour_pressure,
     water_vapour_pressure,
 )
+from greenflux.equations.psychrometric_backends import (
+    HumidAirState,
+    coolprop_available,
+    humid_air_state,
+)
 
 __all__ = [
     "CorrelationResult",
@@ -75,6 +80,7 @@ __all__ = [
     "FluidProperties",
     "HeatFlowResult",
     "HeatingPipeParameters",
+    "HumidAirState",
     "PipeGeometry",
     "PlateHeatExchangerGeometry",
     "PressureDrop",
@@ -87,12 +93,14 @@ __all__ = [
     "WATER_REFERENCE_TEMPERATURE_K",
     "constant_heat_transfer_per_area",
     "constant_single_phase_heat_transfer",
+    "coolprop_available",
     "derivative_saturated_vapour_pressure",
     "dittus_boelter_1930",
     "gnielinski_2010",
     "heat_flow_per_area",
     "heat_flows_per_area",
     "heating_pipe_geometry",
+    "humid_air_state",
     "ideal_fluid_temperatures",
     "martin_2010",
     "mass_flow_dependence_coefficient",

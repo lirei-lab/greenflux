@@ -28,12 +28,19 @@ def build_parser() -> argparse.ArgumentParser:
     project_run.add_argument("--run-id", help="result folder name; defaults to a UTC timestamp")
     project_run.add_argument("--output-dir", type=Path, help="override the default project-local results directory")
     project_run.add_argument("--data-root", type=Path, default=Path("data/raw"), help="root for external measured datasets")
+    project_run.add_argument("--constant-controls", action="store_true", help="ignore measured actuator/control signals when available")
     project_run.add_argument("--plots", action="store_true", help="write standard PNG figures into the project results folder")
     project_run.add_argument("--initial-air-temperature-c", type=float, default=20.0)
     project_run.add_argument("--initial-rh-percent", type=float, default=70.0)
     project_run.add_argument("--initial-co2-ppm", type=float, default=400.0)
     project_run.add_argument("--heating-power-w-m2", type=float, default=0.0)
     project_run.add_argument("--lighting-power-w-m2", type=float, default=0.0)
+    project_run.add_argument("--co2-injection-mg-m2-s", type=float, default=0.0)
+    project_run.add_argument("--crop-water-stress", type=float, default=1.0)
+    project_run.add_argument("--dehumidifier-control", type=float, default=0.0)
+    project_run.add_argument("--fogging-control", type=float, default=0.0)
+    project_run.add_argument("--irrigation-control", type=float, default=0.0)
+    project_run.add_argument("--drain-target-fraction", type=float, default=0.0)
     project_run.add_argument("--roof-opening", type=float, default=0.0)
     project_run.add_argument("--screen-closure", type=float, default=0.0)
     project_run.add_argument("--outside-co2-mg-m3", type=float, default=700.0)
@@ -70,6 +77,7 @@ def _project_run(args: argparse.Namespace) -> int:
         run_id=args.run_id,
         output_dir=args.output_dir,
         data_root=args.data_root,
+        use_measured_controls=not args.constant_controls,
         initial_air_temperature_c=args.initial_air_temperature_c,
         initial_relative_humidity_percent=args.initial_rh_percent,
         initial_co2_ppm=args.initial_co2_ppm,
@@ -80,6 +88,12 @@ def _project_run(args: argparse.Namespace) -> int:
             screen_closure=args.screen_closure,
             heating_power_w_m2=args.heating_power_w_m2,
             lighting_power_w_m2=args.lighting_power_w_m2,
+            co2_injection_mg_m2_s=args.co2_injection_mg_m2_s,
+            crop_water_stress=args.crop_water_stress,
+            dehumidifier_control=args.dehumidifier_control,
+            fogging_control=args.fogging_control,
+            irrigation_control=args.irrigation_control,
+            drain_target_fraction=args.drain_target_fraction,
         ),
     )
     final = run.result.final_state
@@ -92,6 +106,10 @@ def _project_run(args: argparse.Namespace) -> int:
     print(f"output_dir={run.paths.output_dir}")
     print(f"timeseries_csv={run.paths.timeseries_csv}")
     print(f"summary_json={run.paths.summary_json}")
+    if run.paths.resource_statistics_report is not None:
+        print(f"resource_statistics={run.paths.resource_statistics_report}")
+    if run.paths.resource_comparison_report is not None:
+        print(f"resource_comparison={run.paths.resource_comparison_report}")
     for path in run.paths.figures:
         print(f"figure={path}")
     return 0

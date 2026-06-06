@@ -6,6 +6,7 @@ from greenflux.io.calibration_data import (
     load_agc_climate_records,
     load_agc_crop_observation_records,
     load_agc_production_records,
+    load_agc_resource_records,
     load_agc_tom_quality_records,
     load_greenlight_raw_records,
     summarize_csv,
@@ -93,6 +94,26 @@ class CalibrationDataLoaderTest(unittest.TestCase):
         self.assertEqual(records[0].fruit_weight_g, 7.77)
         self.assertEqual(records[0].dry_matter_content_percent, 9.5)
         self.assertIsNone(records[1].dry_matter_content_percent)
+
+    def test_agc_resource_loader_maps_daily_resources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Reference").mkdir()
+            (root / "Reference" / "Resources.csv").write_text(
+                "%Time ,Heat_cons,ElecHigh,ElecLow,CO2_cons,Irr,Drain\n"
+                "43815,2.19,0.7,0,0.009824111,0.2,0.0\n"
+                "43816,0.92,0.8,0.6,0.0159075,0.0,0.0\n",
+                encoding="utf-8",
+            )
+
+            records = load_agc_resource_records(root, team="Reference")
+
+        self.assertEqual(len(records), 2)
+        self.assertEqual(records[0].source, "agc_2019:Reference")
+        self.assertEqual(records[1].time_s, 86400.0)
+        self.assertAlmostEqual(records[0].heat_kwh_m2 or 0.0, 2.19)
+        self.assertAlmostEqual(records[1].electricity_low_kwh_m2 or 0.0, 0.6)
+        self.assertAlmostEqual(records[0].co2_kg_m2 or 0.0, 0.009824111)
 
     def test_greenlight_loader_joins_raw_weather_and_compartment_data(self):
         with tempfile.TemporaryDirectory() as directory:

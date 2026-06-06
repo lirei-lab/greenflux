@@ -37,6 +37,8 @@ before GreenFlux can be treated as a high-fidelity greenhouse digital twin.
   <https://www.fao.org/aquacrop/en/>
 - AquaCrop-OSPy repository and paper entry.
   <https://github.com/aquacropos/aquacrop>
+- AquaCrop integration decision for GreenFlux.
+  See `docs/aquacrop_integration_review.md`.
 - DSSAT official model components and Cropping System Model architecture.
   <https://dssat.net/models-overview/components/>
 - DSSAT CSM paper record.
@@ -76,14 +78,20 @@ The main fidelity gaps are:
 
 ## Equipment Review
 
+External Python equipment libraries were reviewed separately in
+`docs/equipment_modeling_libraries.md`. The practical decision is to start with
+CoolProp for humid-air and thermodynamic property support, then consider TESPy
+for heat-pump/chiller/dehumidifier component networks once a fallback GreenFlux
+equipment interface exists.
+
 | Equipment area | Current GreenFlux status | Literature/state-of-art expectation | Assessment |
 | --- | --- | --- | --- |
 | Lighting | `LampFixture` exposes HPS/LED-style PAR/NIR/FIR/convective splits; project definitions include installed power and PAR efficiency. | GreenLight separates HPS and LED behavior because LED/HPS differ in PAR efficiency, operating temperature and heat distribution. Modern lighting models need top-light/interlight distinction, spectrum, lamp heat distribution and screen/light-pollution interactions. | Partially correct. Good abstraction, but fractions are still coarse defaults and not validated as a full lamp heat-distribution model. |
 | Heating | Boiler, pipe circuit, pipe segments and GreenLight-style pipe rail/grow-pipe geometries exist. Replay uses measured pipe temperatures with a heat-transfer multiplier. | GreenLight/Vanthoor-style models represent pipe heat transfer, grow pipes, heating network effects and their impact on greenhouse climate. High-fidelity energy models also need water-side dynamics, valves, pumps and storage dispatch. | Coherent first layer. Missing water-side dynamics, valve/pump curves, storage dispatch and radiative/convective split validation. |
 | Ventilation | `RoofVent` includes opening, wind, stack effect, leakage, flow resistance and screen resistance. `GreenhouseUnit` uses the same exchange rate for heat, vapour and CO2. | State-of-art greenhouse climate models use physically shared exchange for sensible heat, water vapour and CO2, with vent geometry and screen effects. | One of the strongest modules. Still needs side vents, top-air coupling, insect/shade screen pressure losses and broader measured validation. |
-| Screens and envelope | Thermal, blackout and shade screen material effects exist; envelope boundary assemblies can expose per-boundary heat losses. | Greenhouse models need optical, longwave, convective and vapour effects of screens/covers, plus cover/screen surface temperatures and condensation. | Useful but incomplete. Current screen/envelope layer is mostly static; needs dynamic cover/screen temperatures and condensation paths. |
-| Humidity control | Dehumidifier and fogging systems expose vapour removal/addition and energy accounting. Greenhouse replay includes condensation approximations. | Greenhouse humidity modeling should distinguish transpiration, condensation, ventilation, fogging/misting, active dehumidification and heat recovery. | Correct signs and units as equipment primitives. Needs real workflow integration, controls, heat recovery and measured validation. |
-| CO2 equipment | Tank, flue-gas source placeholder and dosing memory exist. Replay calibrates capacity, ventilation loss, duty factor and pulse/memory. | Greenhouse CO2 models should include dosing capacity, source type, combustion/flue-gas coupling, ventilation loss, crop uptake, distribution and controller timing. | Good start. Largest gap is local distribution/sensor mixing, especially for LED dosing-on residuals. |
+| Screens and envelope | Thermal, blackout and shade screen material effects exist; envelope boundary assemblies can expose per-boundary heat losses; optional cover, screen and floor condensation expose surface temperatures and vapour sink diagnostics. | Greenhouse models need optical, longwave, convective and vapour effects of screens/covers, plus surface storage and condensation. | Useful but incomplete. Surface sinks are implemented, but current GreenLight period validation has not selected them as the accepted baseline. |
+| Humidity control | Dehumidifier and fogging systems expose vapour removal/addition, energy accounting and `GreenhouseUnit` fluxes. Greenhouse replay includes condensation approximations. | Greenhouse humidity modeling should distinguish transpiration, condensation, ventilation, fogging/misting, active dehumidification and heat recovery. | Correct signs and units as equipment primitives. Needs inferred/observed controls, heat recovery and measured validation. |
+| CO2 equipment | Tank, flue-gas source placeholder, dosing memory and a conservative local/sensor mixing diagnostic exist. Replay calibrates capacity, ventilation loss, duty factor, pulse/memory and local sensor-mixing parameters. | Greenhouse CO2 models should include dosing capacity, source type, combustion/flue-gas coupling, ventilation loss, crop uptake, distribution and controller timing. | Better than a single hidden CO2 scalar because global mass balance and sensor-local concentration are separated. Still needs calibration against real sensor placement and controller timing. |
 | Irrigation/fertigation | Project equipment definitions include irrigation/fertigation metadata; root-zone water helpers exist. | Crop simulators such as AquaCrop, PCSE and DSSAT treat water balance and management as first-class drivers of crop stress and yield. | Early-stage. Needs event scheduling, substrate storage, drainage/reuse, EC/pH/nutrient states and coupling to crop stress. |
 
 ### Equipment Acceptance Criteria
@@ -138,6 +146,7 @@ The GreenFlux tomato crop model currently includes:
 - buffer, leaf, stem, fruit and harvested biomass states
 - LAI from specific leaf area and leaf biomass
 - net canopy photosynthesis response to PAR, CO2 and temperature
+- explicit water-stress input that can reduce photosynthesis and transpiration
 - organ growth, growth respiration and maintenance respiration
 - leaf pruning and harvest rates
 - staged fruit development with a configurable development matrix
@@ -163,6 +172,12 @@ Compared with greenhouse-specific tomato models such as TOMGRO and the
 Vanthoor tomato-yield model, the current model is useful but should still be
 validated against LAI, biomass pools, fruit development, harvest timing and
 dry-matter content before being treated as cultivar-calibrated.
+
+AquaCrop/AquaCrop-OSPy should be treated as a crop-water benchmark, not a
+drop-in greenhouse crop backend. It is valuable for checking daily water
+productivity, irrigation stress and root-zone behaviour, while GreenFlux must
+keep the sub-daily crop feedbacks to greenhouse vapour and CO2 balances inside
+the native `greenflux.crop` and `greenflux.rootzone` modules.
 
 ### Crop Acceptance Criteria
 
@@ -204,8 +219,12 @@ Do not claim that GreenFlux currently has:
 ## Priority Fixes
 
 1. **CO2 distribution and sensor/local mixing**
-   - Add a bounded local-zone or sensor-volume layer.
-   - Validate LED dosing-on regimes without degrading HPS.
+   - Initial bounded local-zone/sensor-volume layer implemented.
+   - Default configuration preserves the global conservative CO2 reading.
+   - GreenLight replay can now score sensor CO2 while residual attribution
+     keeps using the global conservative CO2 state.
+   - Next: run higher-budget LED/HPS calibration and accept only if dosing-on
+     regimes improve without degrading global mass-balance residuals.
 
 2. **Dynamic cover/screen/floor states**
    - Add thermal capacitance and surface vapour pressure.
@@ -222,7 +241,10 @@ Do not claim that GreenFlux currently has:
 
 5. **Crop management and root-zone coupling**
    - Add management event schema.
-   - Couple irrigation/substrate water stress to transpiration and growth.
+   - Drive `crop_water_stress` from irrigation/substrate state rather than
+     manual simulation input.
+   - Compare daily water-productivity summaries against AquaCrop-OSPy only as
+     an optional benchmark.
 
 6. **Validation matrix**
    - Keep 24 h residual-aware GreenLight replay.

@@ -13,16 +13,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import sqrt
 
+from greenflux.constants import (
+    AIR_SPECIFIC_HEAT_J_KG_K,
+    ATMOSPHERIC_PRESSURE_PA,
+    DRY_AIR_GAS_CONSTANT_J_KG_K,
+    GRAVITY_M_S2,
+    KELVIN_OFFSET_C,
+    LATENT_HEAT_WATER_J_KG,
+    REFERENCE_PRESSURE_PA,
+    UNIVERSAL_GAS_CONSTANT_J_KMOL_K,
+    WATER_MOLAR_MASS_KG_KMOL,
+    WATER_VAPOUR_GAS_CONSTANT_J_KG_K,
+)
 from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure
 
-ATMOSPHERIC_PRESSURE_PA = 101325.0
-DRY_AIR_GAS_CONSTANT_J_KG_K = 287.0
-WATER_VAPOUR_GAS_CONSTANT_J_KG_K = 461.5
-UNIVERSAL_GAS_CONSTANT_J_KMOL_K = 8314.0
-WATER_MOLAR_MASS_KG_KMOL = 18.0
-GRAVITY_M_S2 = 9.80665
-AIR_CP_J_KG_K = 1005.0
-LATENT_HEAT_WATER_J_KG = 2.45e6
+AIR_CP_J_KG_K = AIR_SPECIFIC_HEAT_J_KG_K
 
 
 def _require_positive(name: str, value: float) -> None:
@@ -42,7 +47,7 @@ def _require_screen_closure(screen_closure: float) -> None:
 
 def dry_air_density_kg_m3(
     temperature_k: float,
-    pressure_pa: float = 1e5,
+    pressure_pa: float = REFERENCE_PRESSURE_PA,
     gas_constant_j_kg_k: float = DRY_AIR_GAS_CONSTANT_J_KG_K,
 ) -> float:
     """Dry-air density matching Modelica ``ReferenceAir.Air_pT.density_pT``."""
@@ -173,7 +178,7 @@ class AirTop:
     def relative_humidity(self, *, temperature_k: float, vapour_pressure_pa: float) -> float:
         _require_positive("temperature_k", temperature_k)
         self.humidity_ratio(vapour_pressure_pa)
-        return relative_humidity_from_vapour_pressure(temperature_k - 273.15, vapour_pressure_pa)
+        return relative_humidity_from_vapour_pressure(temperature_k - KELVIN_OFFSET_C, vapour_pressure_pa)
 
 
 @dataclass(frozen=True)

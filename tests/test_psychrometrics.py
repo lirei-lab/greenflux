@@ -1,5 +1,6 @@
 import unittest
 
+from greenflux.equations.psychrometric_backends import coolprop_available, humid_air_state
 from greenflux.equations.psychrometrics import (
     derivative_saturated_vapour_pressure,
     relative_humidity_from_vapour_pressure,
@@ -41,6 +42,41 @@ class PsychrometricsTest(unittest.TestCase):
             vp = water_vapour_pressure(20.0, rh)
             self.assertGreaterEqual(vp, 0.0)
             self.assertLessEqual(vp, saturated_vapour_pressure(20.0))
+
+    def test_humid_air_state_modelica_backend_returns_equipment_quantities(self):
+        state = humid_air_state(temperature_c=20.0, relative_humidity_percent=70.0)
+
+        self.assertEqual(state.backend, "modelica")
+        self.assertAlmostEqual(state.temperature_k, 293.15)
+        self.assertAlmostEqual(state.relative_humidity, 0.7)
+        self.assertGreater(state.humidity_ratio_kg_kg_da, 0.0)
+        self.assertGreater(state.enthalpy_j_kg_da, 0.0)
+        self.assertLessEqual(state.dew_point_k, state.temperature_k)
+
+    def test_humid_air_state_auto_falls_back_without_forcing_dependency(self):
+        state = humid_air_state(temperature_c=18.0, relative_humidity_percent=60.0, backend="auto")
+
+        self.assertIn(state.backend, {"modelica", "coolprop"})
+        self.assertGreater(state.humidity_ratio_kg_kg_da, 0.0)
+
+    def test_humid_air_state_rejects_invalid_backend_or_inputs(self):
+        with self.assertRaises(ValueError):
+            humid_air_state(temperature_c=20.0, relative_humidity_percent=50.0, backend="bad")
+        with self.assertRaises(ValueError):
+            humid_air_state(temperature_c=20.0, relative_humidity_percent=120.0)
+        with self.assertRaises(ValueError):
+            humid_air_state(temperature_c=20.0, relative_humidity_percent=50.0, pressure_pa=0.0)
+
+    def test_coolprop_backend_when_available(self):
+        if not coolprop_available():
+            self.skipTest("CoolProp is not installed")
+
+        reference = humid_air_state(temperature_c=20.0, relative_humidity_percent=70.0, backend="modelica")
+        state = humid_air_state(temperature_c=20.0, relative_humidity_percent=70.0, backend="coolprop")
+
+        self.assertEqual(state.backend, "coolprop")
+        self.assertAlmostEqual(state.humidity_ratio_kg_kg_da, reference.humidity_ratio_kg_kg_da, delta=8.0e-4)
+        self.assertLessEqual(state.dew_point_k, state.temperature_k)
 
 
 if __name__ == "__main__":

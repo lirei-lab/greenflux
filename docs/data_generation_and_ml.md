@@ -138,9 +138,18 @@ Validation should report:
 - horizon-window metrics
 - operating-regime diagnostics
 - physical residual checks for heat, vapour and CO2 balances
+- crop macro statistics for LAI, biomass, photosynthesis, yield and driver
+  contribution shares
 
 These layers help separate bad initial conditions, slow drift, timing errors
 and incorrect state-response dynamics.
+
+For crop-coupled datasets, use
+`greenflux.analysis.crop_statistics.analyze_crop_driver_variation` to report
+whether PAR, CO2, temperature or water stress explain the macro crop variation.
+This is especially important for controller studies: a controller should not be
+judged only by final yield if the yield signal is actually dominated by an
+uncontrolled weather or stress trajectory.
 
 ## Recommended Dataset Layers
 
@@ -154,7 +163,7 @@ and incorrect state-response dynamics.
 | Fluxes | Balance terms | transpiration, ventilation, CO2 uptake |
 | Sensors | Observable data | noisy or faulty measurements |
 | Labels | Optional metadata | fault type, severity, regime, split |
-| Metrics | Validation context | increments, drift, regime scores |
+| Metrics | Validation context | increments, drift, regime scores, crop macro statistics |
 
 ## Near-Term Implementation Targets
 

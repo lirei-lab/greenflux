@@ -222,4 +222,6 @@ checksums and license metadata.
 
 See [data/downloaded_datasets.md](data/downloaded_datasets.md) for the local
 inventory used during development, including row counts and important file
-roles.
+roles. See [dataset_equipment_control_audit.md](dataset_equipment_control_audit.md)
+for the equipment, actuator, setpoint and hidden-control interpretation used by
+the calibration workflows.

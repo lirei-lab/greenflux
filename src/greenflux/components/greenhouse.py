@@ -5,9 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import cos, exp
 
+from greenflux.constants import KELVIN_OFFSET_C, LATENT_HEAT_WATER_J_KG
 from greenflux.equations.psychrometrics import saturated_vapour_pressure
-
-LATENT_HEAT_WATER_J_KG = 2.45e6
 
 
 def _sum_fluxes(fluxes_w_m2: tuple[float, ...] | list[float]) -> float:
@@ -60,7 +59,7 @@ class AirVapourPressure:
 
 
 def surface_vapour_pressure(temperature_k: float) -> float:
-    return saturated_vapour_pressure(temperature_k - 273.15)
+    return saturated_vapour_pressure(temperature_k - KELVIN_OFFSET_C)
 
 
 @dataclass(frozen=True)

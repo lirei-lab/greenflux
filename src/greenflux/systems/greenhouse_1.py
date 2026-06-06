@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from greenflux.components.air import AirState, GreenhouseAir, GreenhouseAirParameters
+from greenflux.constants import CO2_PPM_TO_MG_M3
 from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.graph import Component, EquationGraph, PortConnection, Residual, Variable
@@ -54,7 +55,7 @@ class Greenhouse1EmpiricalCoefficients:
     canopy_extinction_coefficient: float = 0.7
     co2_control_gain_mg_m2_s_ppm: float = 0.03
     co2_vent_loss_s_per_opening: float = 2.0e-4
-    co2_ppm_to_mg_m3: float = 1.94
+    co2_ppm_to_mg_m3: float = CO2_PPM_TO_MG_M3
     co2_mixing_depth_m: float = 4.0
     co2_top_previous_weight: float = 0.75
     co2_top_outside_weight: float = 0.25

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from greenflux.analysis.greenlight_validation import build_greenlight_project
-from greenflux.projects.schema import GreenhouseCalibrationProfile, GreenhouseProject
+from greenflux.projects.schema import CO2MixingDefinition, GreenhouseCalibrationProfile, GreenhouseProject
 from greenflux.projects.store import save_project
 
 
@@ -37,14 +37,33 @@ def calibrated_project_from_replay_parameters(parameters_path: str | Path) -> Gr
         capacity_multiplier=values["co2_capacity_multiplier"],
         ventilation_loss_multiplier=values["co2_ventilation_loss_multiplier"],
     )
+    calibrated_co2_mixing = CO2MixingDefinition(
+        local_volume_fraction=values.get("co2_local_volume_fraction", 1.0),
+        exchange_rate_s=values.get("co2_local_exchange_rate_s", 0.0),
+        injection_capture_fraction=values.get("co2_local_injection_capture_fraction", 0.0),
+        sensor_global_weight=values.get("co2_sensor_global_weight", 1.0),
+    )
     calibrated_equipment = replace(
         base_project.equipment,
         ventilation=calibrated_ventilation,
         co2=calibrated_co2,
+        co2_mixing=calibrated_co2_mixing,
     )
     calibrated_envelope = replace(
         base_project.envelope,
         cover_u_w_m2_k=values["effective_envelope_u_w_m2_k"],
+        cover_condensation_enabled=values.get("dynamic_condensation_enabled", False),
+        cover_condensation_area_fraction=values.get("cover_condensation_area_fraction", 1.0),
+        cover_condensation_air_temperature_weight=values.get("cover_condensation_air_temperature_weight", 0.35),
+        cover_condensation_time_constant_s=values.get("cover_condensation_time_constant_s", 1800.0),
+        cover_condensation_heat_exchange_base_w_m2_k=values.get(
+            "cover_condensation_heat_exchange_base_w_m2_k",
+            2.8,
+        ),
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=values.get(
+            "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s",
+            1.2,
+        ),
         boundaries=(),
     )
     profile = _profile_from_payload(payload, values=values, source=str(path))
@@ -85,6 +104,22 @@ def _profile_from_payload(payload: dict[str, Any], *, values: dict[str, Any], so
         co2_injection_timing_blend=values["co2_injection_timing_blend"],
         co2_pulse_gain=values["co2_pulse_gain"],
         co2_pulse_time_constant_s=values["co2_pulse_time_constant_s"],
+        co2_local_volume_fraction=values.get("co2_local_volume_fraction", 1.0),
+        co2_local_exchange_rate_s=values.get("co2_local_exchange_rate_s", 0.0),
+        co2_local_injection_capture_fraction=values.get("co2_local_injection_capture_fraction", 0.0),
+        co2_sensor_global_weight=values.get("co2_sensor_global_weight", 1.0),
+        dynamic_condensation_enabled=values.get("dynamic_condensation_enabled", False),
+        cover_condensation_area_fraction=values.get("cover_condensation_area_fraction", 1.0),
+        cover_condensation_air_temperature_weight=values.get("cover_condensation_air_temperature_weight", 0.35),
+        cover_condensation_time_constant_s=values.get("cover_condensation_time_constant_s", 1800.0),
+        cover_condensation_heat_exchange_base_w_m2_k=values.get(
+            "cover_condensation_heat_exchange_base_w_m2_k",
+            2.8,
+        ),
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=values.get(
+            "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s",
+            1.2,
+        ),
     )
 
 

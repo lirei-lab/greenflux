@@ -21,8 +21,8 @@ uv build
 The latest full test run completed with:
 
 ```text
-Ran 316 tests
-OK
+Ran 366 tests
+OK (skipped=1)
 ```
 
 The test suite now includes explicit flow-coupling checks for crop
@@ -120,6 +120,433 @@ the LED CO2 residual while preserving the same order of climate error. The
 next accepted project export should use a longer search budget and then
 regenerate `projects/greenlight_*_bleiswijk/project.json` only if residuals,
 state errors and operating-regime diagnostics all improve together.
+
+## CO2 Sensor-Mixing Calibration Check
+
+GreenFlux now separates conservative global CO2 from a configurable local
+sensor concentration. This allows measured sensors near a dosing source to be
+evaluated without changing the whole-compartment mass balance. A 120-evaluation
+residual-aware check with joint local-mixing candidates produced:
+
+```bash
+uv run --extra optimization python examples/calibrate_greenlight_replay.py --installation HPS --limit 289 --scipy-max-evaluations 120 --output-dir outputs/calibration/greenlight_hps_replay_localmix
+uv run --extra optimization python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 120 --output-dir outputs/calibration/greenlight_led_replay_localmix
+```
+
+| Installation | Objective score | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | CO2-on RMSE | CO2-on bias | CO2 residual RMS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| HPS | 2.142 | 2.69 C | 8.80 pp | 341 Pa | 80.2 ppm | 100 ppm | -15.9 ppm | 0.492 mg m-2 s-1 |
+| LED | 2.038 | 1.59 C | 7.20 pp | 331 Pa | 159 ppm | 192 ppm | -72.3 ppm | 0.505 mg m-2 s-1 |
+
+The LED result improves the previous residual-aware CO2 RMSE from 176 ppm to
+159 ppm and reduces the dosing-on bias substantially. HPS also improves CO2,
+but its total residual-aware score and humidity/vapour metrics regress against
+the previous check. Therefore these artifacts are treated as calibration
+candidates, not yet as replacements for the exported project JSON files.
+
+## Period Sufficiency Validation
+
+To avoid accepting a candidate from one favorable 24 h window, GreenFlux now
+supports statistically screened multi-period replay. A period is marked
+sufficient only if it meets minimum duration/sample thresholds and required
+operating-regime counts, by default at least 90% of the expected 5-minute
+samples plus minimum CO2 dosing-on/off counts.
+
+Command:
+
+```bash
+uv run python examples/validate_greenlight_period_sufficiency.py --installation HPS --project projects/greenlight_hps_bleiswijk/project.json --period-days 7 --stride-days 7 --output-dir outputs/validation/greenlight_hps_period_sufficiency_baseline
+uv run python examples/validate_greenlight_period_sufficiency.py --installation HPS --parameters outputs/calibration/greenlight_hps_replay_localmix/parameters.json --period-days 7 --stride-days 7 --output-dir outputs/validation/greenlight_hps_period_sufficiency_localmix
+uv run python examples/validate_greenlight_period_sufficiency.py --installation HPS --parameters outputs/calibration/greenlight_hps_replay_dynamic_grid/parameters.json --period-days 7 --stride-days 7 --output-dir outputs/validation/greenlight_hps_period_sufficiency_dynamic_grid
+uv run python examples/validate_greenlight_period_sufficiency.py --installation LED --project projects/greenlight_led_bleiswijk/project.json --period-days 7 --stride-days 7 --output-dir outputs/validation/greenlight_led_period_sufficiency_baseline
+uv run python examples/validate_greenlight_period_sufficiency.py --installation LED --parameters outputs/calibration/greenlight_led_replay_localmix/parameters.json --period-days 7 --stride-days 7 --output-dir outputs/validation/greenlight_led_period_sufficiency_localmix
+uv run python examples/validate_greenlight_period_sufficiency.py --installation LED --parameters outputs/calibration/greenlight_led_replay_dynamic_grid/parameters.json --period-days 7 --stride-days 7 --output-dir outputs/validation/greenlight_led_period_sufficiency_dynamic_grid
+```
+
+Each installation produced 16 non-overlapping 7-day periods, and all 16 periods
+were sufficient for both baseline and local-mixing candidates.
+
+| Installation | Candidate | Sufficient periods | Mean T RMSE | Mean RH RMSE | Mean vapour RMSE | Mean CO2 RMSE | Mean CO2 residual RMS | Main result |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| HPS | baseline | 16/16 | 14.9 C | 34.8 pp | 798 Pa | 1910 ppm | 1.66 mg m-2 s-1 | Long-horizon drift is too high. |
+| HPS | localmix | 16/16 | 11.8 C | 26.0 pp | 888 Pa | 1420 ppm | 1.39 mg m-2 s-1 | Improves temperature/RH/CO2, worsens vapour. |
+| HPS | dynamic-grid | 16/16 | 9.56 C | 20.9 pp | 867 Pa | 1090 ppm | 1.37 mg m-2 s-1 | Improves T/RH/CO2 versus localmix, but keeps dynamic cover condensation disabled and vapour residual remains high. |
+| LED | baseline | 16/16 | 21.9 C | 47.8 pp | 959 Pa | 914 ppm | 1.15 mg m-2 s-1 | Long-horizon drift is too high. |
+| LED | localmix | 16/16 | 20.8 C | 45.4 pp | 1060 Pa | 818 ppm | 0.870 mg m-2 s-1 | Improves CO2 in 16/16 periods, worsens vapour in 16/16 periods. |
+| LED | dynamic-grid | 16/16 | 19.1 C | 43.3 pp | 989 Pa | 752 ppm | 0.952 mg m-2 s-1 | Improves T/RH/vapour/CO2 versus localmix, but keeps dynamic cover condensation disabled. |
+
+Decision: local CO2 mixing is statistically supported as a CO2/residual
+improvement, especially for LED, but it is not sufficient for a publishable
+long-horizon baseline because vapour-pressure dynamics regress. Dynamic
+cover-condensation states have now been implemented and are carried through
+project schemas, calibration JSON and reports; however, the current GreenLight
+period checks do not select them as a baseline. The next fidelity priority is
+therefore to extend surface physics beyond a single cover temperature, especially
+screen/floor moisture storage, dehumidification and actuator-specific vapour
+sinks, before exporting new calibrated `project.json` files.
+
+## Reliability Gate
+
+GreenFlux now has an explicit reliability gate for closing a calibrated model
+inside a declared scope. The gate is implemented in
+`greenflux.analysis.reliability` and writes machine-readable and Markdown
+artifacts:
+
+```bash
+uv run python examples/assess_greenlight_reliability.py \
+  --installation HPS \
+  --period-days 1 \
+  --stride-days 1 \
+  --output-dir outputs/validation/greenlight_hps_reliability_24h
+
+uv run python examples/assess_greenlight_reliability.py \
+  --installation LED \
+  --period-days 1 \
+  --stride-days 1 \
+  --output-dir outputs/validation/greenlight_led_reliability_24h
+```
+
+The default gate is intentionally scoped to many independent 24 h measured
+replay windows with crop coupling, not full-season production forecasting.
+This avoids judging local model quality mainly from accumulated perturbations,
+hidden controls or boundary-condition errors over long horizons. Multi-day
+runs remain useful drift diagnostics, but they should not be the primary
+acceptance criterion for this stage.
+
+The gate checks:
+
+- dataset sufficiency: evaluated periods, sufficient fraction and horizon
+- window pass fraction: the fraction of sufficient 24 h windows that pass
+  variable-level limits
+- level error: mean and p90-period RMSE for temperature, RH, vapour pressure
+  and CO2
+- dynamic response: mean increment RMSE for the same state variables
+- physical residuals: hidden heat, vapour and CO2 residual RMS
+- crop plausibility: final LAI bounds and mean transpiration bounds
+
+Default acceptance limits for the 24 h ensemble scope are:
+
+| Layer | Limit |
+| --- | ---: |
+| Horizon | <= 1 d |
+| Sufficient fraction | >= 0.90 |
+| Period pass fraction | >= 0.65 |
+| Mean temperature RMSE | <= 3.0 C |
+| Mean RH RMSE | <= 10 percentage points |
+| Mean vapour-pressure RMSE | <= 400 Pa |
+| Mean CO2 RMSE | <= 250 ppm |
+| p90-period temperature RMSE | <= 5.0 C |
+| p90-period RH RMSE | <= 15 percentage points |
+| p90-period vapour-pressure RMSE | <= 600 Pa |
+| p90-period CO2 RMSE | <= 400 ppm |
+| Mean heat residual RMS | <= 15 W m-2 |
+| Mean vapour residual RMS | <= 4e-6 kg m-2 s-1 |
+| Mean CO2 residual RMS | <= 1.0 mg m-2 s-1 |
+| Final LAI | 0.05 to 8.0 m2 m-2 |
+| Mean transpiration | <= 0.35 kg m-2 h-1 |
+
+Decision policy:
+
+- If the gate passes, the model is accepted for short measured-replay,
+  crop-coupled data generation and controller/anomaly studies over 24 h
+  horizons sampled across many days.
+- If the same project fails at 3-7 days, the failure is treated as drift or
+  missing slow-state evidence. It blocks week-scale claims, but it should not be
+  used alone to reject the local 24 h model if the 24 h ensemble gate passes.
+- A model change should not be promoted from calibration output into
+  `projects/greenlight_*_bleiswijk/project.json` unless it passes the gate for
+  both HPS and LED or the limitation is explicitly documented.
+
+Latest gate run:
+
+| Installation | Scope | Period selection | Period pass fraction | Decision | Main interpretation |
+| --- | --- | --- | ---: | --- | --- |
+| HPS | 1 d measured replay, crop-coupled | first calibrated period | 1.00 | accepted | Reliable inside the calibrated short replay window. |
+| LED | 1 d measured replay, crop-coupled | first calibrated period | 1.00 | accepted | Reliable inside the calibrated short replay window. |
+| HPS | 24 h ensemble, crop-coupled | all non-overlapping periods | 0.043 | not accepted | The model reacts plausibly in increments, but calibrated parameters do not transfer across many daily windows. |
+| LED | 24 h ensemble, crop-coupled | all non-overlapping periods | 0.018 | not accepted | The model reacts plausibly in increments, but daily level errors remain too high across the season. |
+| HPS | 3 d measured replay, crop-coupled | all non-overlapping periods | not used | drift diagnostic | Multi-day runs expose accumulation, but are not the primary acceptance gate. |
+
+The current reliability closure is therefore deliberately narrow: the exported
+projects are accepted for calibrated 24 h measured replay checks in HPS and
+LED, with physically plausible crop states and residuals. They are not accepted
+as transferable all-season models. The next calibration milestone must optimize
+against many independent 24 h periods directly.
+
+## Multi-Period Calibration
+
+The first multi-period calibration workflow is now available:
+
+```bash
+uv run python examples/calibrate_greenlight_multi_period.py \
+  --installation HPS \
+  --period-days 1 \
+  --stride-days 14 \
+  --max-periods 3 \
+  --rounds 1 \
+  --output-dir outputs/calibration/greenlight_hps_multi_period_smoke
+
+uv run python examples/calibrate_greenlight_multi_period.py \
+  --installation LED \
+  --period-days 1 \
+  --stride-days 14 \
+  --max-periods 3 \
+  --rounds 1 \
+  --output-dir outputs/calibration/greenlight_led_multi_period_smoke
+```
+
+For broader non-linear searches, the same workflow can use Optuna through the
+optional optimization extra:
+
+```bash
+uv run --extra optimization python examples/calibrate_greenlight_multi_period.py \
+  --installation HPS \
+  --period-days 1 \
+  --stride-days 14 \
+  --max-periods 8 \
+  --backend optuna \
+  --optuna-trials 120 \
+  --optuna-seed 13 \
+  --output-dir outputs/calibration/greenlight_hps_multi_period_optuna
+```
+
+Optuna is appropriate here because the objective is multi-period, non-linear
+and has interacting parameters. It should be used after the residual/bias
+diagnostics define plausible bounds and mechanisms. A small 10-trial smoke run
+confirmed that the backend works, but did not beat the initial candidate; this
+is expected and should not be read as evidence against Optuna. Meaningful runs
+need larger budgets and, ideally, better priors from residual diagnostics.
+
+The workflow scores each candidate over independent windows instead of one
+contiguous calibration segment. Each window is initialized from measured
+temperature, humidity and CO2, then simulated forward with the same parameter
+set. The objective includes level error, increment error and hidden residuals.
+The final candidate is passed through the reliability gate before it can be
+considered for project export.
+
+Smoke results:
+
+| Installation | Periods | Initial score | Final score | Reliability | Main result |
+| --- | ---: | ---: | ---: | --- | --- |
+| HPS | 3 | 9.003 | 8.288 | not accepted | CO2, increments and residuals pass on sufficient periods, but temperature/RH/vapour levels remain too biased. |
+| LED | 3 | 7.574 | 6.160 | not accepted | Increment and residual layers pass, but temperature/RH/vapour/CO2 level checks still fail. |
+| HPS Optuna smoke | 3 | 9.003 | 9.003 | not accepted | 10 trials validated the backend but did not improve over the initial candidate; use larger budgets after narrowing bounds. |
+
+Larger Optuna runs were then executed with 12 independent 24 h windows and 200
+trials per installation:
+
+```bash
+uv run --extra optimization python examples/calibrate_greenlight_multi_period.py \
+  --installation HPS \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --backend optuna \
+  --optuna-trials 200 \
+  --optuna-seed 31 \
+  --output-dir outputs/calibration/greenlight_hps_multi_period_optuna_12p200
+
+uv run --extra optimization python examples/calibrate_greenlight_multi_period.py \
+  --installation LED \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --backend optuna \
+  --optuna-trials 200 \
+  --optuna-seed 37 \
+  --output-dir outputs/calibration/greenlight_led_multi_period_optuna_12p200
+```
+
+| Installation | Periods | Initial score | Optuna score | Sufficient periods | Reliability | Main result |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| HPS | 12 | 13.067 | 7.2419 | 10/12 | not accepted | Strong objective improvement, but temperature, vapour pressure and CO2 level errors still fail the 24 h ensemble gate. |
+| LED | 12 | 12.000 | 4.9728 | 12/12 | not accepted | Strong objective improvement with lower CO2 residuals, but level errors still fail temperature, vapour pressure and CO2 limits. |
+
+This is a useful improvement but not a reliability closure. It says the current
+physics can reproduce short-term responses across separated windows better than
+before, while still missing slow-state or boundary-condition mechanisms that
+set the absolute climate level. The next structural target is therefore not
+more single-window fitting; it is to reduce multi-period level bias through
+better envelope boundary states, screen/floor moisture storage, LED cooling and
+regime-aware initialization/calibration.
+
+The next calibration pass used a staged Optuna backend with the same 12
+independent 24 h windows. Each installation received 120 trials for each
+physically grouped stage: thermal/ventilation, CO2 distribution and vapour
+condensation. This gives 360 objective evaluations per installation while
+keeping the search interpretable.
+
+```bash
+uv run --extra optimization python examples/calibrate_greenlight_multi_period.py \
+  --installation HPS \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --backend optuna-staged \
+  --optuna-trials 120 \
+  --optuna-seed 41 \
+  --output-dir outputs/calibration/greenlight_hps_multi_period_optuna_staged_12p120
+
+uv run --extra optimization python examples/calibrate_greenlight_multi_period.py \
+  --installation LED \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --backend optuna-staged \
+  --optuna-trials 120 \
+  --optuna-seed 43 \
+  --output-dir outputs/calibration/greenlight_led_multi_period_optuna_staged_12p120
+```
+
+| Installation | Periods | Initial score | Previous Optuna | Staged Optuna | Sufficient periods | Reliability | Main result |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| HPS | 12 | 13.067 | 7.2419 | 6.9204 | 10/12 | not accepted | Better temperature, vapour and CO2 level errors than the prior global Optuna run, but absolute level checks still fail. Increment and heat/vapour residual layers pass; CO2 residual is just above the limit. |
+| LED | 12 | 12.000 | 4.9728 | 4.6002 | 12/12 | not accepted | Best current multi-period artifact. Increment and residual layers pass, CO2 p90 passes, and mean CO2 RMSE is close to the limit; temperature and vapour level errors still fail. |
+
+The staged search improved both installations without adding unobserved
+humidity equipment to the default calibration. HPS improved from score `7.2419`
+to `6.9204`; LED improved from `4.9728` to `4.6002`. The improvements were
+largest in absolute CO2 error: HPS mean CO2 RMSE moved from `475 ppm` to
+`392 ppm`, and LED from `348 ppm` to `261 ppm`.
+
+The reliability gate still rejects both artifacts because level errors remain
+too large. This is now a useful diagnostic result: for both installations,
+temperature, relative-humidity, vapour-pressure and CO2 increment RMSE pass the
+gate, and heat/vapour residual RMS also pass. The remaining failure is a
+multi-period level-bias problem, not a basic dynamic-response failure. Future
+calibration should therefore target boundary offsets, weather/sensor alignment,
+screen/floor moisture storage, outside CO2 assumptions and documented actuator
+states before widening the search to latent dehumidifiers or fogging.
+
+Bias and residual-correlation diagnostics were then regenerated for the staged
+Optuna artifacts:
+
+```bash
+uv run python examples/diagnose_greenlight_period_bias.py \
+  --installation HPS \
+  --parameters outputs/calibration/greenlight_hps_multi_period_optuna_staged_12p120/parameters.json \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --output-dir outputs/validation/greenlight_hps_bias_staged_12p120
+
+uv run python examples/diagnose_greenlight_period_bias.py \
+  --installation LED \
+  --parameters outputs/calibration/greenlight_led_multi_period_optuna_staged_12p120/parameters.json \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --output-dir outputs/validation/greenlight_led_bias_staged_12p120
+
+uv run python examples/diagnose_greenlight_residual_correlations.py \
+  --installation HPS \
+  --parameters outputs/calibration/greenlight_hps_multi_period_optuna_staged_12p120/parameters.json \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --output-dir outputs/validation/greenlight_hps_residual_correlations_staged_12p120
+
+uv run python examples/diagnose_greenlight_residual_correlations.py \
+  --installation LED \
+  --parameters outputs/calibration/greenlight_led_multi_period_optuna_staged_12p120/parameters.json \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --output-dir outputs/validation/greenlight_led_residual_correlations_staged_12p120
+```
+
+| Installation | Dominant staged bias | Strongest residual-input correlation | Calibration direction |
+| --- | --- | --- | --- |
+| HPS | CO2 is under-predicted in all major regimes; aggregate bias `-332 ppm`, lighting-on bias `-458 ppm`. | CO2 residual vs processed CO2 injection signal at 5 min lag, `r=0.395`; heat residual vs heating power, `r=-0.290`. | Prioritize CO2 signal timing/memory and sensor mixing. Then inspect pipe/water-side heat dynamics. |
+| LED | Night/heating-off temperature is under-predicted; night bias `-5.95 C`, heating-off bias `-7.08 C`. CO2 aggregate bias is much smaller at `-44.7 ppm`. | CO2 residual vs processed CO2 injection signal at 5 min lag, `r=0.485`; heat residual vs heating power, `r=-0.239`. | Prioritize night boundary states and pipe/screen/floor thermal storage; keep improving CO2 timing but do not hide LED night bias inside CO2 parameters. |
+
+This confirms that the next model change should be mechanism-specific. HPS
+still needs a stronger CO2 observation/dosing timing model. LED no longer looks
+primarily CO2-limited after staged calibration; its largest remaining signal is
+night/heating-off thermal and vapour level bias.
+
+## Latent Equipment Hold-Out Check
+
+GreenFlux includes active humidity equipment and CO2 local-mixing models, but
+GreenLight only documents the CO2 dosing signal. The humidity equipment
+therefore has to be treated as a latent hypothesis unless another data source
+confirms it. The comparison script learns a simple dehumidifier/fogging policy
+from training-period residuals and evaluates it on hold-out periods:
+
+```bash
+uv run python examples/compare_greenlight_latent_equipment.py \
+  --installation HPS \
+  --parameters outputs/calibration/greenlight_hps_multi_period_optuna_12p200/parameters.json \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --train-fraction 0.5 \
+  --output-dir outputs/validation/greenlight_hps_latent_equipment_optuna_12p_holdout
+
+uv run python examples/compare_greenlight_latent_equipment.py \
+  --installation LED \
+  --parameters outputs/calibration/greenlight_led_multi_period_optuna_12p200/parameters.json \
+  --period-days 1 \
+  --stride-days 7 \
+  --max-periods 12 \
+  --train-fraction 0.5 \
+  --output-dir outputs/validation/greenlight_led_latent_equipment_optuna_12p_holdout
+```
+
+| Installation | Best hold-out variant | Score | T RMSE C | RH RMSE pp | Vapour RMSE Pa | CO2 RMSE ppm | Interpretation |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| HPS | `co2_local_mixing` | 4.582 | 5.84 | 8.92 | 588 | 495 | CO2 sensor-local mixing improves hold-out score slightly; inferred humidity policy is not clearly better than baseline. |
+| LED | `co2_local_mixing` | 4.108 | 5.73 | 8.80 | 576 | 367 | CO2 sensor-local mixing is again best, but the gain is small and level errors remain too high. |
+
+The latent-humidity policy does not provide a convincing hold-out gain, and
+dynamic cover condensation in the current form worsens RH/vapour. Therefore the
+model should not claim an observed GreenLight dehumidifier. The supported
+interpretation is narrower: CO2 dosing is observed and local sensor/mixing
+effects are plausible, while humidity residuals still point to missing
+screen/floor storage, condensation dynamics, crop transpiration calibration or
+unobserved humidity-control signals.
+
+## Bias Diagnostics
+
+GreenFlux now includes a bias diagnostic layer for the same period-validation
+objects:
+
+```bash
+uv run python examples/diagnose_greenlight_period_bias.py \
+  --installation HPS \
+  --parameters outputs/calibration/greenlight_hps_multi_period_smoke/parameters.json \
+  --period-days 1 \
+  --stride-days 14 \
+  --max-periods 3 \
+  --output-dir outputs/calibration/greenlight_hps_multi_period_smoke/bias
+
+uv run python examples/diagnose_greenlight_period_bias.py \
+  --installation LED \
+  --parameters outputs/calibration/greenlight_led_multi_period_smoke/parameters.json \
+  --period-days 1 \
+  --stride-days 14 \
+  --max-periods 3 \
+  --output-dir outputs/calibration/greenlight_led_multi_period_smoke/bias
+```
+
+The first diagnostics show the dominant level-bias regimes:
+
+| Installation | Dominant regime | Main bias | Interpretation |
+| --- | --- | --- | --- |
+| HPS | lighting on | +9.18 C temperature, -20.5 pp RH, +650 Pa vapour | Lighting heat partition and moisture response are too strong during lit periods. |
+| HPS | lighting off | -5.21 C temperature, +8.23 pp RH, -342 Pa vapour | Night heating/envelope/screen boundary states are too cold/wet. |
+| LED | lighting on | +14.7 C temperature, -32.7 pp RH, +1073 Pa vapour | LED/toplight heat removal or fixture heat partition is missing at lit periods. |
+| LED | high humidity | +14.7 C temperature, -35.1 pp RH, +1012 Pa vapour | The model is too hot and too dry in high-humidity regimes; inspect screen/floor moisture storage and condensation. |
+| LED | CO2 all regimes | about -287 ppm mean CO2 | CO2 is still under-predicted across periods; inspect dosing memory/local mixing and ventilation losses. |
+
+This narrows the next physics target. The multi-period model does not fail
+because short-term dynamics are incoherent; it fails because the absolute
+climate level shifts by regime. The next implementation should prioritize:
+
+1. lamp heat partition and LED fixture-cooling heat removal
+2. screen/floor moisture storage or condensation state for high-humidity periods
+3. slow boundary-state initialization for night/envelope regimes
+4. CO2 memory/local mixing across independent replay windows.
 
 ## Longer Crop-Coupled Replay
 

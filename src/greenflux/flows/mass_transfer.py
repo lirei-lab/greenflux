@@ -5,6 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import exp
 
+from greenflux.constants import (
+    CO2_PPM_TO_MG_M3,
+    SECONDS_PER_HOUR,
+    co2_mg_m3_to_ppm,
+)
 from greenflux.flows.ventilation import natural_ventilation_rate_1, natural_ventilation_rate_2
 
 
@@ -24,7 +29,7 @@ class CO2Air:
 
     @staticmethod
     def ppm(concentration_mg_m3: float) -> float:
-        return concentration_mg_m3 / 1.94
+        return co2_mg_m3_to_ppm(concentration_mg_m3)
 
 
 def co2_setpoint(
@@ -44,7 +49,7 @@ def co2_setpoint(
     g_uv_raw = 1 / (1 + exp(100 * (vent_opening - vent_opening_max))) * (1 - vent_opening / vent_opening_max)
     g_uv = max(0.0, min(1.0, g_uv_raw))
     co2_umol_mol = f_ig * g_uv * (co2_max_umol_mol - co2_min_umol_mol) + co2_min_umol_mol
-    return co2_umol_mol * 1.94
+    return co2_umol_mol * CO2_PPM_TO_MG_M3
 
 
 def prescribed_co2_concentration(concentration_mg_m3: float) -> float:
@@ -89,7 +94,7 @@ def fixed_co2_flow(mc_flow_mg_m2_s: float) -> float:
 
 
 def prescribed_co2_flow(*, control: float, capacity_g_m2_h: float = 27.0) -> float:
-    mc_flow = control * capacity_g_m2_h / 3600 * 1000
+    mc_flow = control * capacity_g_m2_h / SECONDS_PER_HOUR * 1000
     return -mc_flow
 
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from statistics import mean
 
 from greenflux.actuation.core import ActionSchedule, GreenhouseActuation
+from greenflux.constants import co2_mg_m3_to_ppm, kelvin_to_celsius
 from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure
 from greenflux.projects.builder import build_greenhouse_unit, initial_greenhouse_unit_state, resolve_project_weather
 from greenflux.projects.schema import GreenhouseProject
@@ -231,13 +232,13 @@ class GreenhouseProblemResult:
 
 
 def _observation_from_state(time_s: float, state: GreenhouseUnitState) -> GreenhouseObservation:
-    temperature_c = state.air_temperature_k - 273.15
+    temperature_c = kelvin_to_celsius(state.air_temperature_k)
     return GreenhouseObservation(
         time_s=time_s,
         air_temperature_c=temperature_c,
         relative_humidity_percent=relative_humidity_from_vapour_pressure(temperature_c, state.vapour_pressure_pa),
         vapour_pressure_pa=state.vapour_pressure_pa,
-        co2_ppm=state.co2_mg_m3 / 1.94,
+        co2_ppm=co2_mg_m3_to_ppm(state.co2_mg_m3),
         harvested_dry_kg_m2=state.crop.harvested_mg_m2 / 1.0e6,
     )
 

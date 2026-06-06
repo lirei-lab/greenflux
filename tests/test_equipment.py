@@ -3,7 +3,9 @@ import unittest
 from greenflux.equipment import (
     Boiler,
     CO2DosingMemory,
+    CO2LocalMixing,
     CO2Tank,
+    CondensationSurface,
     Dehumidifier,
     DripperLine,
     EnvelopeAssembly,
@@ -144,6 +146,39 @@ class EquipmentTest(unittest.TestCase):
         self.assertAlmostEqual(wet.vapour_added_kg_m2_s, 1.0e-5)
         self.assertLess(wet.latent_power_w_m2, 0.0)
 
+    def test_condensation_surface_removes_vapour_when_surface_is_cold(self):
+        surface = CondensationSurface(enabled=True, area_fraction=1.0, air_temperature_weight=0.0)
+
+        output = surface.step(
+            surface_temperature_k=283.15,
+            air_temperature_k=293.15,
+            outside_temperature_k=283.15,
+            vapour_pressure_air_pa=2500.0,
+            wind_speed_m_s=2.0,
+            floor_area_m2=100.0,
+            dt_s=300.0,
+        )
+
+        self.assertGreater(output.vapour_removed_kg_m2_s, 0.0)
+        self.assertAlmostEqual(output.surface_temperature_k, 283.15)
+        self.assertGreater(output.heat_exchange_coefficient_w_m2_k, 0.0)
+
+    def test_disabled_condensation_surface_updates_temperature_without_sink(self):
+        surface = CondensationSurface(enabled=False, air_temperature_weight=0.5, time_constant_s=600.0)
+
+        output = surface.step(
+            surface_temperature_k=283.15,
+            air_temperature_k=293.15,
+            outside_temperature_k=283.15,
+            vapour_pressure_air_pa=2500.0,
+            wind_speed_m_s=0.0,
+            floor_area_m2=100.0,
+            dt_s=300.0,
+        )
+
+        self.assertEqual(output.vapour_removed_kg_m2_s, 0.0)
+        self.assertGreater(output.surface_temperature_k, 283.15)
+
     def test_co2_sources_provide_capacity_and_contaminant_accounting(self):
         tank = CO2Tank(capacity_mg_m2_s=20.0, purity=0.99)
         flue = FlueGasCO2Source(co2_yield_mg_j=0.05, max_fuel_power_w_m2=100.0, contaminant_fraction=0.1)
@@ -168,6 +203,54 @@ class EquipmentTest(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             CO2DosingMemory(time_constant_s=0.0)
+
+    def test_co2_local_mixing_reports_sensor_enrichment(self):
+        mixing = CO2LocalMixing(
+            local_volume_fraction=0.25,
+            exchange_rate_s=1.0 / 600.0,
+            injection_capture_fraction=0.5,
+            sensor_global_weight=0.2,
+        )
+
+        output = mixing.step(
+            global_co2_mg_m3=800.0,
+            local_co2_mg_m3=800.0,
+            co2_injection_mg_m2_s=20.0,
+            co2_capacity_m=4.0,
+            dt_s=60.0,
+        )
+
+        self.assertGreater(output.local_co2_mg_m3, 800.0)
+        self.assertGreater(output.sensor_co2_mg_m3, 800.0)
+        self.assertGreater(output.local_injection_gain_mg_m3_s, 0.0)
+
+    def test_co2_local_mixing_defaults_follow_global_concentration(self):
+        mixing = CO2LocalMixing()
+
+        output = mixing.step(
+            global_co2_mg_m3=850.0,
+            local_co2_mg_m3=None,
+            co2_injection_mg_m2_s=50.0,
+            co2_capacity_m=4.0,
+            dt_s=60.0,
+        )
+
+        self.assertAlmostEqual(output.local_co2_mg_m3, 850.0)
+        self.assertAlmostEqual(output.sensor_co2_mg_m3, 850.0)
+        self.assertAlmostEqual(output.local_injection_gain_mg_m3_s, 0.0)
+
+    def test_co2_local_mixing_rejects_invalid_parameters(self):
+        with self.assertRaises(ValueError):
+            CO2LocalMixing(local_volume_fraction=0.0)
+
+        with self.assertRaises(ValueError):
+            CO2LocalMixing(exchange_rate_s=-1.0)
+
+        with self.assertRaises(ValueError):
+            CO2LocalMixing(injection_capture_fraction=1.1)
+
+        with self.assertRaises(ValueError):
+            CO2LocalMixing(sensor_global_weight=-0.1)
 
     def test_irrigation_line_generates_dose_with_solution_metadata(self):
         solution = FertigationSolution(ec_ds_m=2.5, ph=5.8, nutrient_concentration_mg_l={"N": 150.0})

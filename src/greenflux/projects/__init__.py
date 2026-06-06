@@ -20,6 +20,7 @@ from greenflux.projects.runs import (
     write_project_greenhouse_unit_outputs,
 )
 from greenflux.projects.schema import (
+    CO2MixingDefinition,
     CO2SourceDefinition,
     CropDefinition,
     EnvelopeBoundaryDefinition,
@@ -41,6 +42,7 @@ from greenflux.projects.schema import (
 from greenflux.projects.store import ProjectStore, load_project, save_project
 
 __all__ = [
+    "CO2MixingDefinition",
     "CO2SourceDefinition",
     "CropDefinition",
     "EnvelopeBoundaryDefinition",

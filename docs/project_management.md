@@ -149,16 +149,38 @@ The standard project runner writes:
   heat/vapour/CO2 fluxes.
 - `summary.json`: project id, case, run id, record count and final state
   metrics.
+- `resources/resource_statistics.json` and `resources/resource_statistics.md`:
+  simulated heat, electricity, CO2, irrigation and drain accounting integrated
+  over the run horizon.
+- `resources/resource_comparison.json` and `resources/resource_comparison.md`
+  when the case uses an AGC forcing source and the matching
+  `data/raw/agc_2019/<team>/Resources.csv` table is available.
 - optional PNG figures with `--plots` or `plots=True`:
   - `climate.png`: indoor/outdoor temperature, vapour pressure and CO2.
   - `actuation.png`: roof, screen, heating and lighting traces.
   - `crop.png`: crop biomass pools and selected crop/energy fluxes.
+
+Project resource accounting uses the project equipment definitions and runner
+controls. Constant controls can be passed through `GreenhouseUnitWeatherControls`
+for heating, lighting, CO2 dosing, humidity equipment, irrigation control and
+target drainage fraction. If no irrigation control is supplied, simulated
+irrigation remains zero and any measured-resource comparison will expose that
+gap instead of filling it implicitly.
+
+When a simulation case uses `forcing_source="greenlight:<installation>"` or
+`forcing_source="agc:<team>"`, the runner also tries to load the corresponding
+measured actuator/control records from `data/raw/`. If available, those records
+drive roof opening, screen closure, lighting power, CO2 dosing and a grow-pipe
+heating proxy using the project's calibration profile. Use
+`--constant-controls` in the CLI, or `use_measured_controls=False` in the SDK,
+when a controlled synthetic run should ignore measured actuator traces.
 
 Examples:
 
 ```bash
 uv run --extra plots greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline --plots
 uv run --extra plots python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id baseline --plots
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id constant_controls --constant-controls --heating-power-w-m2 80
 ```
 
 Both commands write to:
@@ -180,6 +202,7 @@ workspace = ProjectWorkspace.from_project_dir("projects/greenlight_hps_bleiswijk
 run = workspace.run_greenhouse_unit_case(run_id="baseline", plots=True)
 
 print(run.paths.timeseries_csv)
+print(run.paths.resource_statistics_report)
 print(run.paths.figures)
 print(run.result.final_state.co2_mg_m3)
 ```

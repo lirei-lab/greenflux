@@ -1,6 +1,7 @@
 import unittest
 from math import isclose
 
+from greenflux.constants import co2_ppm_to_mg_m3
 from greenflux.flows import (
     CO2Air,
     SoilConductionParameters,
@@ -264,8 +265,11 @@ class FlowsTest(unittest.TestCase):
         self.assertAlmostEqual(CO2Air.ppm(1940.0), 1000.0)
 
     def test_co2_setpoint_and_simple_sources(self):
-        self.assertGreater(co2_setpoint(global_irradiance_w_m2=500.0, vent_opening=0.0), 365.0 * 1.94)
-        self.assertGreaterEqual(co2_setpoint(global_irradiance_w_m2=500.0, vent_opening=1.0), 365.0 * 1.94)
+        self.assertGreater(co2_setpoint(global_irradiance_w_m2=500.0, vent_opening=0.0), co2_ppm_to_mg_m3(365.0))
+        self.assertGreaterEqual(
+            co2_setpoint(global_irradiance_w_m2=500.0, vent_opening=1.0),
+            co2_ppm_to_mg_m3(365.0),
+        )
         self.assertAlmostEqual(
             co2_ventilation2_flow(f_vent=0.2, concentration_a_mg_m3=1000, concentration_b_mg_m3=400),
             120.0,

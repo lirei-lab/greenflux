@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import cos, exp, pi
 
+from greenflux.constants import AIR_SPECIFIC_HEAT_J_KG_K, DRY_AIR_DENSITY_KG_M3
 from greenflux.flows.ventilation import natural_ventilation_rate_1
 
 STEFAN_BOLTZMANN = 5.670374419e-8
@@ -324,8 +325,8 @@ def free_ventilation_heat_flow(
         delta_t_k=temperature_a_k - temperature_b_k,
     )
     f_vent = rates.f_vent_top if top_air else rates.f_vent_air
-    rho_air = 1.2
-    cp_air = 1005.0
+    rho_air = DRY_AIR_DENSITY_KG_M3
+    cp_air = AIR_SPECIFIC_HEAT_J_KG_K
     if thermal_screen and not top_air:
         heat_exchange_coefficient = 0.0
     else:

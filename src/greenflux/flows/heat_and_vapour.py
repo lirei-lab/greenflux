@@ -10,6 +10,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import cos, exp
 
+from greenflux.constants import (
+    AIR_SPECIFIC_HEAT_J_KG_K,
+    DRY_AIR_DENSITY_KG_M3,
+    DRY_AIR_GAS_CONSTANT_J_KG_K,
+    REFERENCE_PRESSURE_PA,
+    UNIVERSAL_GAS_CONSTANT_J_KMOL_K,
+    WATER_MOLAR_MASS_KG_KMOL,
+)
 from greenflux.components.screen import (
     air_exchange_rate_through_screen as _screen_air_exchange_rate_through_screen,
     air_through_screen as _screen_air_through_screen,
@@ -17,12 +25,8 @@ from greenflux.components.screen import (
 from greenflux.flows.mass_transfer import vapour_condensation_flow
 from greenflux.flows.ventilation import forced_ventilation_rate, natural_ventilation_rate_2
 
-AIR_CP_J_KG_K = 1005.0
-AIR_DENSITY_KG_M3 = 1.2
-DRY_AIR_GAS_CONSTANT_J_KG_K = 287.0
-REFERENCE_PRESSURE_PA = 1e5
-UNIVERSAL_GAS_CONSTANT_J_KMOL_K = 8314.0
-WATER_MOLAR_MASS_KG_KMOL = 18.0
+AIR_CP_J_KG_K = AIR_SPECIFIC_HEAT_J_KG_K
+AIR_DENSITY_KG_M3 = DRY_AIR_DENSITY_KG_M3
 HEAT_TO_VAPOUR_COEFFICIENT = 6.4e-9
 
 

@@ -19,6 +19,16 @@ class GreenLightProjectExportTest(unittest.TestCase):
                 "co2_injection_timing_blend": 0.25,
                 "co2_pulse_gain": 0.2,
                 "co2_pulse_time_constant_s": 600.0,
+                "co2_local_volume_fraction": 0.25,
+                "co2_local_exchange_rate_s": 0.003,
+                "co2_local_injection_capture_fraction": 0.7,
+                "co2_sensor_global_weight": 0.2,
+                "dynamic_condensation_enabled": True,
+                "cover_condensation_area_fraction": 0.75,
+                "cover_condensation_air_temperature_weight": 0.2,
+                "cover_condensation_time_constant_s": 1200.0,
+                "cover_condensation_heat_exchange_base_w_m2_k": 3.4,
+                "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": 1.6,
                 "co2_ventilation_loss_multiplier": 1.4,
                 "condensation_multiplier": 0.7,
                 "effective_envelope_u_w_m2_k": 1.8,
@@ -46,6 +56,14 @@ class GreenLightProjectExportTest(unittest.TestCase):
         self.assertAlmostEqual(unit_parameters.roof_vent.roof_to_floor_area_ratio, 0.144)
         self.assertAlmostEqual(unit_parameters.roof_vent.discharge_coefficient, 0.72)
         self.assertAlmostEqual(unit_parameters.co2_ventilation_exchange_multiplier, 1.4)
+        self.assertAlmostEqual(unit_parameters.co2_local_mixing.local_volume_fraction, 0.25)
+        self.assertAlmostEqual(unit_parameters.co2_local_mixing.injection_capture_fraction, 0.7)
+        self.assertAlmostEqual(profile.co2_sensor_global_weight, 0.2)
+        self.assertTrue(project.envelope.cover_condensation_enabled)
+        self.assertAlmostEqual(unit_parameters.cover_condensation.area_fraction, 0.75)
+        self.assertAlmostEqual(unit_parameters.cover_condensation.time_constant_s, 1200.0)
+        self.assertTrue(profile.dynamic_condensation_enabled)
+        self.assertAlmostEqual(profile.cover_condensation_heat_exchange_base_w_m2_k, 3.4)
         self.assertAlmostEqual(project.equipment.effective_co2_injection_capacity_mg_m2_s, 5.5)
 
 

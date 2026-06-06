@@ -30,6 +30,10 @@ Current gaps:
 - no causal discovery workflow
 - no posterior/uncertainty-oriented calibration workflow
 
+See `docs/uncertainty_and_residual_diagnostics.md` for the current uncertainty
+inventory and the residual-correlation workflow used to decide whether model
+errors still contain structured information after calibration.
+
 ## Parameter Estimation Recommendation
 
 ### Keep SciPy For Local Calibration
@@ -75,11 +79,42 @@ optimization = ["optuna>=4"]
 
 Do not make Optuna a required dependency. The core simulator should stay small.
 
+Current status: Optuna is integrated as an optional backend for bounded
+parameters and is now available in the multi-period GreenLight calibration
+workflow:
+
+```bash
+uv run --extra optimization python examples/calibrate_greenlight_multi_period.py \
+  --installation HPS \
+  --period-days 1 \
+  --stride-days 14 \
+  --max-periods 8 \
+  --backend optuna \
+  --optuna-trials 120
+```
+
+Use Optuna when the objective is evaluated over many independent 24 h windows
+and the residual/bias diagnostics have identified plausible mechanisms and
+bounds. Do not use a large unconstrained search as a substitute for physics:
+the best trials should still be accepted only if level errors, increment
+errors, residuals and parameter plausibility all improve together.
+
 ### Later: Bayesian Calibration
 
 For uncertainty quantification, use a Bayesian workflow later, probably through
 PyMC or CausalPy/PyMC models. This is useful for credible intervals on inferred
 hidden flows, but it is heavier than needed for the next calibration step.
+
+Bayesian optimization and Bayesian posterior calibration are different tools:
+
+- Optuna/TPE is useful now for efficient black-box search over bounded
+  parameters.
+- Bayesian posterior calibration is useful later for uncertainty intervals,
+  parameter identifiability and probabilistic scenario generation.
+
+GreenFlux should first stabilize multi-period Optuna calibration, then add
+posterior workflows for the smaller subset of parameters that remain
+identifiable after residual diagnostics.
 
 ## Causal Inference Recommendation
 
@@ -234,6 +269,13 @@ These residual time series should be summarized by regime before calibration:
 Persistent residual structure in one regime is better evidence for a missing
 equipment/control mechanism than a single aggregate RMSE.
 
+Residuals should also be checked against model inputs. The goal is to decide
+whether remaining errors behave like random uncertainty or still contain
+diagnostic structure. Strong residual correlation with lighting, heating,
+screens, vents, humidity, CO2 dosing, crop fluxes or time lags should trigger a
+targeted model/calibration change before adding broader parameter search. See
+`docs/uncertainty_and_residual_diagnostics.md` for the decision table.
+
 ## Calibration With Residual Objectives
 
 The recommended calibration objective is layered:
@@ -306,12 +348,16 @@ structural mechanism such as CO2 mixing/distribution is still missing.
 
 1. Done: add residual attribution utilities for heat, vapour and CO2 balances.
 2. Done: add an Optuna backend for bounded parameter search.
-3. Add a causal schema/dataframe exporter for project results.
-4. Add conditional Optuna search spaces for optional equipment.
-5. Add a DoWhy adapter for explicit graph-based causal-effect checks.
-6. Add fault/sensor perturbation datasets with known interventions.
-7. Add causal discovery as exploratory comparison against the physical graph.
-8. Add CausalPy/EconML/CausalML only when the project has enough intervention
+3. Done: add staged Optuna search spaces for thermal/ventilation, CO2 and
+   vapour-condensation groups in the multi-period GreenLight workflow.
+4. Add a causal schema/dataframe exporter for project results.
+5. Add residual-input and lagged residual-input correlation diagnostics.
+6. Add conditional Optuna search spaces for optional equipment only when
+   residual evidence or metadata supports that equipment.
+7. Add a DoWhy adapter for explicit graph-based causal-effect checks.
+8. Add fault/sensor perturbation datasets with known interventions.
+9. Add causal discovery as exploratory comparison against the physical graph.
+10. Add CausalPy/EconML/CausalML only when the project has enough intervention
    datasets to justify treatment-effect workflows.
 
 ## Dependency Policy

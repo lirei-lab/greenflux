@@ -25,6 +25,8 @@ class ScipySimulatorTest(unittest.TestCase):
         self.assertTrue(result.success, result.message)
         self.assertEqual(result.time_s, (0.0, 0.5, 1.0))
         self.assertAlmostEqual(float(result.final_state[0]), math.exp(-1.0), places=7)
+        self.assertGreater(result.evaluation_count, 0)
+        self.assertEqual(result.status, 0)
 
     def test_simulate_ivp_rejects_invalid_time_vectors(self):
         with self.assertRaises(ValueError):
@@ -51,6 +53,48 @@ class ScipySimulatorTest(unittest.TestCase):
                 start_s=0.0,
                 stop_s=1.0,
                 t_eval_s=[1.0, 0.0],
+            )
+
+        with self.assertRaises(ValueError):
+            simulate_ivp(
+                lambda _time_s, state: state,
+                initial_state=[1.0],
+                start_s=0.0,
+                stop_s=1.0,
+                t_eval_s=[0.5, 0.5],
+            )
+
+    def test_simulate_ivp_rejects_invalid_solver_options(self):
+        with self.assertRaises(ValueError):
+            ScipyIVPOptions(method="Euler")
+        with self.assertRaises(ValueError):
+            ScipyIVPOptions(relative_tolerance=0.0)
+        with self.assertRaises(ValueError):
+            ScipyIVPOptions(max_step_s=0.0)
+
+    def test_simulate_ivp_checks_initial_state_and_derivative_shape(self):
+        with self.assertRaises(ValueError):
+            simulate_ivp(
+                lambda _time_s, state: state,
+                initial_state=[float("nan")],
+                start_s=0.0,
+                stop_s=1.0,
+            )
+
+        with self.assertRaises(ValueError):
+            simulate_ivp(
+                lambda _time_s, _state: [0.0, 1.0],
+                initial_state=[1.0],
+                start_s=0.0,
+                stop_s=1.0,
+            )
+
+        with self.assertRaises(ValueError):
+            simulate_ivp(
+                lambda _time_s, _state: [float("inf")],
+                initial_state=[1.0],
+                start_s=0.0,
+                stop_s=1.0,
             )
 
     def test_solve_residual_graph_closes_nonlinear_equation(self):

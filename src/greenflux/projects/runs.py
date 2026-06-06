@@ -5,19 +5,34 @@ from __future__ import annotations
 import csv
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from greenflux.analysis.metrics import DynamicRegressionMetrics
+from greenflux.analysis.resource_statistics import (
+    assess_resource_macro_statistics,
+    compare_resource_macro_statistics,
+    greenhouse_unit_resource_flux_sample,
+    summarize_agc_resources,
+    summarize_resource_fluxes,
+    write_resource_comparison_outputs,
+    write_resource_statistics_outputs,
+)
+from greenflux.io.calibration_data import load_agc_resource_records
 from greenflux.projects.builder import (
+    CalibrationControlDataset,
     GreenhouseUnitWeatherControls,
     initial_greenhouse_unit_state,
+    resolve_project_control_dataset,
     simulate_project_greenhouse_unit,
 )
 from greenflux.projects.paths import project_results_dir, timestamp_run_id
 from greenflux.projects.schema import GreenhouseProject
 from greenflux.projects.store import load_project
 from greenflux.simulators.core import SimulationResult
+from greenflux.constants import co2_mg_m3_to_ppm
+from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure, water_vapour_pressure
 from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState, GreenhouseUnitStep
 from greenflux.weather.schema import WeatherDataset
 
@@ -33,6 +48,12 @@ class ProjectRunPaths:
     timeseries_csv: Path
     summary_json: Path
     figures: tuple[Path, ...] = ()
+    resource_statistics_json: Path | None = None
+    resource_statistics_report: Path | None = None
+    resource_comparison_json: Path | None = None
+    resource_comparison_report: Path | None = None
+    quality_json: Path | None = None
+    quality_report: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +113,7 @@ class ProjectWorkspace:
         run_id: str | None = None,
         output_dir: str | Path | None = None,
         controls: GreenhouseUnitWeatherControls | None = None,
+        use_measured_controls: bool = True,
         weather: WeatherDataset | None = None,
         initial_air_temperature_c: float = 20.0,
         initial_relative_humidity_percent: float = 70.0,
@@ -104,6 +126,7 @@ class ProjectWorkspace:
             run_id=run_id,
             output_dir=output_dir,
             controls=controls,
+            use_measured_controls=use_measured_controls,
             data_root=self.data_root,
             weather=weather,
             initial_air_temperature_c=initial_air_temperature_c,
@@ -183,6 +206,52 @@ def default_project_case(project: GreenhouseProject) -> str:
     return project.simulations[0].name
 
 
+def _project_run_initial_state(
+    project: GreenhouseProject,
+    *,
+    air_temperature_c: float,
+    relative_humidity_percent: float,
+    co2_ppm: float,
+    measured_controls: CalibrationControlDataset | None,
+) -> GreenhouseUnitState:
+    if (
+        measured_controls is not None
+        and air_temperature_c == 20.0
+        and relative_humidity_percent == 70.0
+        and co2_ppm == 400.0
+    ):
+        first = measured_controls.records[0]
+        if (
+            first.indoor_temperature_c is not None
+            and first.indoor_relative_humidity_percent is not None
+            and first.indoor_co2_ppm is not None
+        ):
+            return initial_greenhouse_unit_state(
+                project,
+                air_temperature_c=first.indoor_temperature_c,
+                relative_humidity_percent=first.indoor_relative_humidity_percent,
+                co2_ppm=first.indoor_co2_ppm,
+            )
+    return initial_greenhouse_unit_state(
+        project,
+        air_temperature_c=air_temperature_c,
+        relative_humidity_percent=relative_humidity_percent,
+        co2_ppm=co2_ppm,
+    )
+
+
+def _safe_resolve_project_control_dataset(
+    project: GreenhouseProject,
+    *,
+    case_name: str,
+    data_root: Path,
+) -> CalibrationControlDataset | None:
+    try:
+        return resolve_project_control_dataset(project, case_name=case_name, data_root=data_root)
+    except FileNotFoundError:
+        return None
+
+
 def run_project_greenhouse_unit_case(
     project_path: str | Path,
     *,
@@ -190,6 +259,7 @@ def run_project_greenhouse_unit_case(
     run_id: str | None = None,
     output_dir: str | Path | None = None,
     controls: GreenhouseUnitWeatherControls | None = None,
+    use_measured_controls: bool = True,
     data_root: str | Path = "data/raw",
     weather: WeatherDataset | None = None,
     initial_air_temperature_c: float = 20.0,
@@ -209,17 +279,24 @@ def run_project_greenhouse_unit_case(
     selected_case = case_name or default_project_case(project)
     selected_run_id = run_id or timestamp_run_id()
     destination = Path(output_dir) if output_dir is not None else project_results_dir(path, case_name=selected_case, run_id=selected_run_id)
-    initial_state = initial_greenhouse_unit_state(
+    measured_controls = _safe_resolve_project_control_dataset(
+        project,
+        case_name=selected_case,
+        data_root=Path(data_root),
+    )
+    initial_state = _project_run_initial_state(
         project,
         air_temperature_c=initial_air_temperature_c,
         relative_humidity_percent=initial_relative_humidity_percent,
         co2_ppm=initial_co2_ppm,
+        measured_controls=measured_controls if weather is None else None,
     )
     result = simulate_project_greenhouse_unit(
         project,
         case_name=selected_case,
         weather=weather,
         controls=controls,
+        use_measured_controls=use_measured_controls,
         data_root=data_root,
         project_root=path.parent,
         initial_state=initial_state,
@@ -231,6 +308,8 @@ def run_project_greenhouse_unit_case(
         result=result,
         output_dir=destination,
         project_path=path,
+        controls=controls,
+        data_root=data_root,
         plots=plots,
     )
     return ProjectRunResult(
@@ -250,6 +329,8 @@ def write_project_greenhouse_unit_outputs(
     result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
     output_dir: str | Path,
     project_path: str | Path,
+    controls: GreenhouseUnitWeatherControls | None = None,
+    data_root: str | Path = "data/raw",
     plots: bool = False,
 ) -> ProjectRunPaths:
     destination = Path(output_dir)
@@ -257,10 +338,33 @@ def write_project_greenhouse_unit_outputs(
     timeseries_csv = destination / "timeseries.csv"
     summary_json = destination / "summary.json"
     _write_greenhouse_unit_timeseries(result, timeseries_csv)
+    resource_paths = _write_project_resource_outputs(
+        project,
+        case_name=case_name,
+        result=result,
+        output_dir=destination / "resources",
+        controls=controls,
+        data_root=Path(data_root),
+    )
+    quality_paths = _write_project_quality_outputs(
+        project,
+        case_name=case_name,
+        result=result,
+        output_dir=destination / "quality",
+        data_root=Path(data_root),
+    )
+    output_paths = {**resource_paths, **quality_paths}
     figures = write_project_greenhouse_unit_figures(result, destination) if plots else ()
     summary_json.write_text(
         json.dumps(
-            _greenhouse_unit_summary(project, case_name=case_name, run_id=run_id, result=result, figures=figures),
+            _greenhouse_unit_summary(
+                project,
+                case_name=case_name,
+                run_id=run_id,
+                result=result,
+                figures=figures,
+                resource_paths=output_paths,
+            ),
             indent=2,
             sort_keys=True,
         )
@@ -273,6 +377,12 @@ def write_project_greenhouse_unit_outputs(
         timeseries_csv=timeseries_csv,
         summary_json=summary_json,
         figures=figures,
+        resource_statistics_json=resource_paths.get("resource_statistics_json"),
+        resource_statistics_report=resource_paths.get("resource_statistics_report"),
+        resource_comparison_json=resource_paths.get("resource_comparison_json"),
+        resource_comparison_report=resource_paths.get("resource_comparison_report"),
+        quality_json=quality_paths.get("quality_json"),
+        quality_report=quality_paths.get("quality_report"),
     )
 
 
@@ -301,6 +411,9 @@ def write_project_greenhouse_unit_figures(
     outside_temperature_c = [record.inputs.outside_temperature_k - 273.15 for record in records]
     vapour_pressure_pa = [record.state.vapour_pressure_pa for record in records]
     co2_mg_m3 = [record.state.co2_mg_m3 for record in records]
+    sensor_co2_mg_m3 = [
+        record.step.fluxes.sensor_co2_mg_m3 if record.step is not None else record.state.co2_mg_m3 for record in records
+    ]
     roof_opening = [record.inputs.roof_opening for record in records]
     screen_closure = [record.inputs.screen_closure for record in records]
     heating_power_w_m2 = [record.inputs.heating_power_w_m2 for record in records]
@@ -326,9 +439,11 @@ def write_project_greenhouse_unit_figures(
     axes[0].legend(loc="best")
     axes[1].plot(hours, vapour_pressure_pa, color="tab:cyan")
     axes[1].set_ylabel("Vapour pressure [Pa]")
-    axes[2].plot(hours, co2_mg_m3, color="tab:green")
+    axes[2].plot(hours, co2_mg_m3, label="global", color="tab:green")
+    axes[2].plot(hours, sensor_co2_mg_m3, label="sensor", color="tab:olive", alpha=0.75)
     axes[2].set_ylabel("CO2 [mg m-3]")
     axes[2].set_xlabel("Time [h]")
+    axes[2].legend(loc="best")
     fig.tight_layout()
     fig.savefig(climate_path, dpi=150)
     plt.close(fig)
@@ -371,6 +486,194 @@ def write_project_greenhouse_unit_figures(
     return tuple(written)
 
 
+def _write_project_resource_outputs(
+    project: GreenhouseProject,
+    *,
+    case_name: str,
+    result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
+    output_dir: Path,
+    controls: GreenhouseUnitWeatherControls | None,
+    data_root: Path,
+) -> dict[str, Path]:
+    samples = _greenhouse_unit_resource_samples(project, result=result, controls=controls)
+    simulated = summarize_resource_fluxes(samples)
+    assessment_json, assessment_report = write_resource_statistics_outputs(
+        simulated,
+        assessment=assess_resource_macro_statistics(simulated),
+        output_dir=output_dir,
+    )
+    paths = {
+        "resource_statistics_json": assessment_json,
+        "resource_statistics_report": assessment_report,
+    }
+    measured_records = _load_measured_resource_records(project, case_name=case_name, data_root=data_root)
+    if measured_records:
+        measured = summarize_agc_resources(measured_records)
+        comparison = compare_resource_macro_statistics(measured, simulated)
+        comparison_json, comparison_report = write_resource_comparison_outputs(comparison, output_dir)
+        paths["resource_comparison_json"] = comparison_json
+        paths["resource_comparison_report"] = comparison_report
+    return paths
+
+
+def _write_project_quality_outputs(
+    project: GreenhouseProject,
+    *,
+    case_name: str,
+    result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
+    output_dir: Path,
+    data_root: Path,
+) -> dict[str, Path]:
+    measured = _safe_resolve_project_control_dataset(project, case_name=case_name, data_root=data_root)
+    if measured is None:
+        return {}
+    metrics = _project_quality_metrics(result, measured)
+    if not metrics:
+        return {}
+    output_dir.mkdir(parents=True, exist_ok=True)
+    json_path = output_dir / "quality_metrics.json"
+    report_path = output_dir / "quality_metrics.md"
+    payload = {name: asdict(metric) for name, metric in metrics.items()}
+    json_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    report_path.write_text(_project_quality_report(metrics), encoding="utf-8")
+    return {
+        "quality_json": json_path,
+        "quality_report": report_path,
+    }
+
+
+def _project_quality_metrics(
+    result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
+    measured,
+) -> dict[str, DynamicRegressionMetrics]:
+    series: dict[str, list[tuple[float, float, float]]] = {
+        "air_temperature_c": [],
+        "relative_humidity_percent": [],
+        "vapour_pressure_pa": [],
+        "co2_ppm": [],
+    }
+    for simulation_record in result.records:
+        observed = measured.record_at(simulation_record.time_s)
+        state = simulation_record.state
+        simulated_temperature_c = state.air_temperature_k - 273.15
+        try:
+            simulated_rh = 100.0 * relative_humidity_from_vapour_pressure(simulated_temperature_c, state.vapour_pressure_pa)
+        except ValueError:
+            simulated_rh = None
+        simulated_co2_mg_m3 = (
+            simulation_record.step.fluxes.sensor_co2_mg_m3
+            if simulation_record.step is not None
+            else state.co2_mg_m3
+        )
+        if observed.indoor_temperature_c is not None:
+            series["air_temperature_c"].append(
+                (simulation_record.time_s, observed.indoor_temperature_c, simulated_temperature_c)
+            )
+        if observed.indoor_relative_humidity_percent is not None and simulated_rh is not None:
+            series["relative_humidity_percent"].append(
+                (simulation_record.time_s, observed.indoor_relative_humidity_percent, simulated_rh)
+            )
+        if observed.indoor_temperature_c is not None and observed.indoor_relative_humidity_percent is not None:
+            observed_vapour = water_vapour_pressure(
+                observed.indoor_temperature_c,
+                observed.indoor_relative_humidity_percent,
+            )
+            series["vapour_pressure_pa"].append((simulation_record.time_s, observed_vapour, state.vapour_pressure_pa))
+        if observed.indoor_co2_ppm is not None:
+            series["co2_ppm"].append(
+                (simulation_record.time_s, observed.indoor_co2_ppm, co2_mg_m3_to_ppm(simulated_co2_mg_m3))
+            )
+    metrics: dict[str, DynamicRegressionMetrics] = {}
+    for name, values in series.items():
+        if len(values) < 2:
+            continue
+        metrics[name] = DynamicRegressionMetrics.from_time_series(
+            (item[0] for item in values),
+            (item[1] for item in values),
+            (item[2] for item in values),
+            window_s=86400.0,
+        )
+    return metrics
+
+
+def _project_quality_report(metrics: dict[str, DynamicRegressionMetrics]) -> str:
+    lines = [
+        "# Project Simulation Quality",
+        "",
+        "| Variable | Samples | RMSE | MAE | Bias | Increment RMSE | Drift per hour |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for name, metric in metrics.items():
+        lines.append(
+            f"| `{name}` | {metric.level.count} | {metric.level.rmse:.4g} | "
+            f"{metric.level.mae:.4g} | {metric.level.bias:.4g} | "
+            f"{metric.increments.rmse:.4g} | {metric.drift.drift_per_hour:.4g} |"
+        )
+    lines.append("")
+    lines.append("Increment metrics compare one-step changes, which are often more useful than full-horizon level error for dynamic states.")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _greenhouse_unit_resource_samples(
+    project: GreenhouseProject,
+    *,
+    result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
+    controls: GreenhouseUnitWeatherControls | None,
+):
+    selected_controls = controls or GreenhouseUnitWeatherControls()
+    dripper = project.equipment.irrigation.to_dripper_line()
+    samples = []
+    for previous, record in zip(result.records, result.records[1:]):
+        if record.step is None:
+            continue
+        dt_s = record.time_s - previous.time_s
+        if dt_s <= 0.0:
+            continue
+        irrigation = dripper.irrigate(
+            duration_s=dt_s,
+            control=selected_controls.irrigation_control,
+            drain_target_fraction=selected_controls.drain_target_fraction,
+        )
+        irrigation_rate = irrigation.water_kg_m2 / dt_s
+        drain_rate = irrigation_rate * selected_controls.drain_target_fraction
+        samples.append(
+            greenhouse_unit_resource_flux_sample(
+                time_s=previous.time_s,
+                dt_s=dt_s,
+                fluxes=record.step.fluxes,
+                irrigation_kg_m2_s=irrigation_rate,
+                drain_kg_m2_s=drain_rate,
+            )
+        )
+    return tuple(samples)
+
+
+def _load_measured_resource_records(
+    project: GreenhouseProject,
+    *,
+    case_name: str,
+    data_root: Path,
+):
+    case = project.simulation_case(case_name)
+    if not case.forcing_source:
+        return ()
+    parts = case.forcing_source.split(":", 1)
+    family = parts[0].strip().lower()
+    if family not in {"agc", "agc_2019"}:
+        return ()
+    team = parts[1].strip() if len(parts) == 2 and parts[1].strip() else "Reference"
+    root = data_root / "agc_2019"
+    resources_path = root / team / "Resources.csv"
+    if not resources_path.exists():
+        return ()
+    return tuple(
+        record
+        for record in load_agc_resource_records(root, team=team)
+        if case.start_s <= record.time_s < case.stop_s
+    )
+
+
 def _write_greenhouse_unit_timeseries(
     result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
     path: Path,
@@ -389,6 +692,8 @@ def _write_greenhouse_unit_timeseries(
                 "air_temperature_c",
                 "vapour_pressure_pa",
                 "co2_mg_m3",
+                "local_co2_mg_m3",
+                "sensor_co2_mg_m3",
                 "crop_buffer_mg_m2",
                 "crop_leaf_mg_m2",
                 "crop_stem_mg_m2",
@@ -417,6 +722,8 @@ def _write_greenhouse_unit_timeseries(
                     state.air_temperature_k - 273.15,
                     state.vapour_pressure_pa,
                     state.co2_mg_m3,
+                    fluxes.local_co2_mg_m3 if fluxes is not None else state.local_co2_mg_m3 or "",
+                    fluxes.sensor_co2_mg_m3 if fluxes is not None else "",
                     state.crop.buffer_mg_m2,
                     state.crop.leaf_mg_m2,
                     state.crop.stem_mg_m2,
@@ -438,8 +745,10 @@ def _greenhouse_unit_summary(
     run_id: str,
     result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
     figures: tuple[Path, ...] = (),
+    resource_paths: dict[str, Path] | None = None,
 ) -> dict[str, object]:
     final = result.final_state
+    resources = resource_paths or {}
     return {
         "project_id": project.project_id,
         "project_name": project.name,
@@ -456,6 +765,7 @@ def _greenhouse_unit_summary(
         "final_crop_stem_mg_m2": final.crop.stem_mg_m2,
         "final_crop_harvested_mg_m2": final.crop.harvested_mg_m2,
         "figures": [path.name for path in figures],
+        "resources": {name: str(path.relative_to(path.parent.parent)) for name, path in resources.items()},
     }
 
 

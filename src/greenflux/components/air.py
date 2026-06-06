@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from greenflux.constants import (
+    ATMOSPHERIC_PRESSURE_PA,
+    DRY_AIR_GAS_CONSTANT_J_KG_K,
+    KELVIN_OFFSET_C,
+    WATER_VAPOUR_GAS_CONSTANT_J_KG_K,
+)
 from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure
 
 
@@ -15,9 +21,9 @@ class GreenhouseAirParameters:
     height_m: float = 4.0
     density_kg_m3: float = 1.2
     specific_heat_j_kg_k: float = 1000.0
-    atmospheric_pressure_pa: float = 101325.0
-    dry_air_gas_constant_j_kg_k: float = 287.0
-    water_vapour_gas_constant_j_kg_k: float = 461.5
+    atmospheric_pressure_pa: float = ATMOSPHERIC_PRESSURE_PA
+    dry_air_gas_constant_j_kg_k: float = DRY_AIR_GAS_CONSTANT_J_KG_K
+    water_vapour_gas_constant_j_kg_k: float = WATER_VAPOUR_GAS_CONSTANT_J_KG_K
 
     @property
     def volume_m3(self) -> float:
@@ -88,6 +94,6 @@ class GreenhouseAir:
 
     def relative_humidity(self, state: AirState) -> float:
         return relative_humidity_from_vapour_pressure(
-            state.temperature_k - 273.15,
+            state.temperature_k - KELVIN_OFFSET_C,
             state.vapour_pressure_pa,
         )

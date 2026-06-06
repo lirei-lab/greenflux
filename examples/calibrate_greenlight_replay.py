@@ -52,6 +52,22 @@ def main() -> None:
     print(f"co2_injection_timing_blend={result.parameters.co2_injection_timing_blend:.3g}")
     print(f"co2_pulse_gain={result.parameters.co2_pulse_gain:.3g}")
     print(f"co2_pulse_time_constant_s={result.parameters.co2_pulse_time_constant_s:.3g}")
+    print(f"co2_local_volume_fraction={result.parameters.co2_local_volume_fraction:.3g}")
+    print(f"co2_local_exchange_rate_s={result.parameters.co2_local_exchange_rate_s:.3g}")
+    print(f"co2_local_injection_capture_fraction={result.parameters.co2_local_injection_capture_fraction:.3g}")
+    print(f"co2_sensor_global_weight={result.parameters.co2_sensor_global_weight:.3g}")
+    print(f"dynamic_condensation_enabled={result.parameters.dynamic_condensation_enabled}")
+    print(f"cover_condensation_area_fraction={result.parameters.cover_condensation_area_fraction:.3g}")
+    print(f"cover_condensation_air_temperature_weight={result.parameters.cover_condensation_air_temperature_weight:.3g}")
+    print(f"cover_condensation_time_constant_s={result.parameters.cover_condensation_time_constant_s:.3g}")
+    print(
+        "cover_condensation_heat_exchange_base_w_m2_k="
+        f"{result.parameters.cover_condensation_heat_exchange_base_w_m2_k:.3g}"
+    )
+    print(
+        "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s="
+        f"{result.parameters.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s:.3g}"
+    )
     print(f"co2_injection_duty_factor={result.parameters.co2_injection_duty_factor:.3g}")
     print(f"condensation_multiplier={result.parameters.condensation_multiplier:.3g}")
     print(f"parameters_json={parameters_path}")

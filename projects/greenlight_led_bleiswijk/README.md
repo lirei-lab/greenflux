@@ -48,6 +48,31 @@ New calibration runs use the residual-aware objective by default, so a fresh
 `project.json` only after the candidate improves state errors, hidden residuals
 and operating-regime diagnostics together.
 
+## Current Multi-Period Calibration Artifacts
+
+The latest retained calibration artifact for this project is:
+
+```text
+projects/greenlight_led_bleiswijk/calibration/multi_period_optuna_staged_12p120/
+```
+
+It was produced with 12 independent 24 h windows, staged Optuna search and 360
+objective evaluations. The score is 4.6002 with 12/12 sufficient periods. The
+reliability gate is still `not_accepted_for_scope`, so these parameters are
+kept as the current best multi-period candidate and diagnostic baseline, not
+automatically promoted into `project.json`.
+
+The matching diagnostics are stored under:
+
+```text
+projects/greenlight_led_bleiswijk/results/diagnostics/staged_12p120/
+```
+
+The dominant remaining issue is night/heating-off temperature and vapour level
+bias. CO2 is much closer after staged calibration, so the next model change
+should focus on slow thermal boundary states, pipe/screen/floor dynamics and
+night initialization before widening CO2 parameters again.
+
 ## Run With CLI
 
 ```bash
@@ -124,6 +149,32 @@ projects/greenlight_led_bleiswijk/results/measured_open_loop/baseline/
 
 With plots enabled, that folder includes `climate.png`, `actuation.png` and
 `crop.png`.
+
+## Latest Project-Run Quality
+
+The latest measured-control project run was generated with:
+
+```bash
+uv run --extra plots python projects/greenlight_led_bleiswijk/scripts/run_simulation.py --run-id measured_quality_v3 --plots
+```
+
+Outputs:
+
+```text
+projects/greenlight_led_bleiswijk/results/measured_open_loop/measured_quality_v3/
+```
+
+Quality summary for the first 24 h GreenLight window:
+
+| Variable | RMSE | Bias | Increment RMSE |
+| --- | ---: | ---: | ---: |
+| air temperature | 1.509 C | 0.041 C | 0.170 C |
+| relative humidity | 28.07 pp | 27.81 pp | 1.478 pp |
+| vapour pressure | 850.8 Pa | 790.2 Pa | 49.82 Pa |
+| CO2 | 189.3 ppm | -120.4 ppm | 26.04 ppm |
+
+Temperature is strong in this project-run path. CO2 is usable but biased low,
+and humidity/vapour pressure remain the limiting quality gap.
 
 The real measured-weather replay requires the external GreenLight dataset under
 `data/raw/greenlight_led_hps`.

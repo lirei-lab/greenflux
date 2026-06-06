@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from dataclasses import replace
@@ -13,12 +14,14 @@ from greenflux.projects.builder import (
     build_project_model_bundle,
     greenhouse_unit_weather_input_schedule,
     initial_greenhouse_unit_state,
+    resolve_project_control_dataset,
     resolve_project_weather,
     simulate_project_greenhouse_unit,
 )
 from greenflux.projects.calibration import calibrate_greenlight_project
 from greenflux.projects.runs import ProjectWorkspace, run_project_greenhouse_unit_case
 from greenflux.projects.schema import (
+    CO2MixingDefinition,
     CO2SourceDefinition,
     CropDefinition,
     EnvelopeBoundaryDefinition,
@@ -145,8 +148,43 @@ class GreenhouseProjectTest(unittest.TestCase):
             condensation_multiplier=0.6,
             co2_pulse_gain=0.25,
             co2_pulse_time_constant_s=900.0,
+            co2_local_volume_fraction=0.35,
+            co2_local_exchange_rate_s=0.002,
+            co2_local_injection_capture_fraction=0.4,
+            co2_sensor_global_weight=0.25,
+            dynamic_condensation_enabled=True,
+            cover_condensation_area_fraction=0.8,
+            cover_condensation_air_temperature_weight=0.2,
+            cover_condensation_time_constant_s=1200.0,
+            cover_condensation_heat_exchange_base_w_m2_k=3.1,
+            cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=1.5,
         )
-        project = replace(_project(), calibration_profiles=(profile,))
+        project = replace(
+            _project(),
+            envelope=replace(
+                _project().envelope,
+                cover_condensation_enabled=True,
+                cover_condensation_area_fraction=0.8,
+                cover_condensation_air_temperature_weight=0.2,
+                cover_condensation_time_constant_s=1200.0,
+                cover_condensation_heat_exchange_base_w_m2_k=3.1,
+                cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=1.5,
+                screen_condensation_enabled=True,
+                screen_condensation_area_fraction=0.6,
+                floor_condensation_enabled=True,
+                floor_condensation_area_fraction=0.9,
+            ),
+            equipment=replace(
+                _project().equipment,
+                co2_mixing=CO2MixingDefinition(
+                    local_volume_fraction=0.35,
+                    exchange_rate_s=0.002,
+                    injection_capture_fraction=0.4,
+                    sensor_global_weight=0.25,
+                ),
+            ),
+            calibration_profiles=(profile,),
+        )
 
         loaded = GreenhouseProject.from_mapping(project.to_mapping())
 
@@ -156,10 +194,21 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertEqual(loaded.crop.cultivar, "Sunstream")
         self.assertEqual(len(loaded.equipment.screens), 2)
         self.assertEqual(loaded.equipment.ventilation.fan_max_flow_m3_s, 8.0)
+        self.assertAlmostEqual(loaded.equipment.co2_mixing.local_volume_fraction, 0.35)
+        self.assertAlmostEqual(loaded.equipment.co2_mixing.sensor_global_weight, 0.25)
         self.assertEqual(loaded.equipment.irrigation.nutrient_concentration_mg_l["K"], 260.0)
         self.assertEqual(loaded.simulation_case("winter_day").dt_s, 300.0)
         self.assertAlmostEqual(loaded.calibration_profile().score, 1.2)
         self.assertAlmostEqual(loaded.calibration_profile().co2_pulse_time_constant_s, 900.0)
+        self.assertAlmostEqual(loaded.calibration_profile().co2_local_injection_capture_fraction, 0.4)
+        self.assertTrue(loaded.envelope.cover_condensation_enabled)
+        self.assertAlmostEqual(loaded.to_greenhouse_unit_parameters().cover_condensation.area_fraction, 0.8)
+        self.assertTrue(loaded.envelope.screen_condensation_enabled)
+        self.assertAlmostEqual(loaded.to_greenhouse_unit_parameters().screen_condensation.area_fraction, 0.6)
+        self.assertTrue(loaded.envelope.floor_condensation_enabled)
+        self.assertAlmostEqual(loaded.to_greenhouse_unit_parameters().floor_condensation.area_fraction, 0.9)
+        self.assertTrue(loaded.calibration_profile().dynamic_condensation_enabled)
+        self.assertAlmostEqual(loaded.calibration_profile().cover_condensation_time_constant_s, 1200.0)
 
     def test_project_rejects_duplicate_calibration_profiles(self):
         profile = GreenhouseCalibrationProfile(name="measured_replay")
@@ -253,6 +302,9 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertGreater(infiltration.output(wind_speed_m_s=3.0).air_exchange_m3_m2_s, 0.0)
         self.assertAlmostEqual(dehumidifier.output(control=1.0).vapour_removed_kg_m2_s, 1.0e-5)
         self.assertAlmostEqual(fogging.output(0.5).vapour_added_kg_m2_s, 1.0e-5)
+        unit_parameters = project.to_greenhouse_unit_parameters()
+        self.assertIsNotNone(unit_parameters.dehumidifier)
+        self.assertIsNotNone(unit_parameters.fogging_system)
         self.assertAlmostEqual(co2_source.dose(1.0).co2_flow_mg_m2_s, 19.8)
         self.assertAlmostEqual(dripper.max_flow_kg_m2_s, 8.0 / 3600.0)
         self.assertEqual(solution.ph, 5.8)
@@ -278,6 +330,28 @@ class GreenhouseProjectTest(unittest.TestCase):
 
         self.assertAlmostEqual(unit_parameters.co2_ventilation_exchange_multiplier, 0.6)
         self.assertAlmostEqual(inventory.co2_source.dose(1.0).co2_flow_mg_m2_s, 7.5 * 0.999)
+
+    def test_project_co2_mixing_definition_reaches_unit_and_inventory(self):
+        project = replace(
+            _project(),
+            equipment=replace(
+                _project().equipment,
+                co2_mixing=CO2MixingDefinition(
+                    local_volume_fraction=0.25,
+                    exchange_rate_s=0.001,
+                    injection_capture_fraction=0.6,
+                    sensor_global_weight=0.2,
+                ),
+            ),
+        )
+
+        unit_parameters = project.to_greenhouse_unit_parameters()
+        inventory = project.equipment_inventory()
+
+        self.assertAlmostEqual(unit_parameters.co2_local_mixing.local_volume_fraction, 0.25)
+        self.assertAlmostEqual(unit_parameters.co2_local_mixing.injection_capture_fraction, 0.6)
+        self.assertAlmostEqual(inventory.co2_local_mixing.exchange_rate_s, 0.001)
+        self.assertAlmostEqual(inventory.co2_local_mixing.sensor_global_weight, 0.2)
 
     def test_builder_creates_unit_and_initial_state(self):
         project = _project()
@@ -347,6 +421,65 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertEqual(inputs.global_radiation_w_m2, 50.0)
         self.assertEqual(inputs.wind_speed_m_s, 3.0)
 
+    def test_weather_input_schedule_can_apply_measured_controls(self):
+        project = _project()
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+            )
+        )
+        controls = GreenhouseUnitWeatherControls(
+            roof_opening=0.0,
+            screen_closure=0.0,
+            heating_power_w_m2=0.0,
+            lighting_power_w_m2=0.0,
+            co2_injection_mg_m2_s=0.0,
+        )
+        measured = _calibration_record(0)
+        schedule = greenhouse_unit_weather_input_schedule(
+            dataset,
+            controls=controls,
+            project=project,
+            measured_controls=type("Controls", (), {"record_at": lambda _self, _time_s: measured})(),
+        )
+
+        inputs = schedule(0.0, initial_greenhouse_unit_state(project))
+
+        self.assertGreater(inputs.roof_opening, 0.0)
+        self.assertGreater(inputs.screen_closure, 0.0)
+        self.assertGreater(inputs.lighting_power_w_m2, 0.0)
+        self.assertGreater(inputs.heating_power_w_m2, 0.0)
+        self.assertGreater(inputs.co2_injection_mg_m2_s, 0.0)
+
+    def test_resolve_project_control_dataset_loads_agc_controls(self):
+        project = replace(
+            _project(),
+            simulations=(SimulationCaseDefinition(name="agc_case", stop_s=300.0, dt_s=300.0, forcing_source="agc:Reference"),),
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "agc_2019" / "Weather").mkdir(parents=True)
+            (root / "agc_2019" / "Reference").mkdir(parents=True)
+            (root / "agc_2019" / "Weather" / "Weather.csv").write_text(
+                "%time,AbsHumOut,Iglob,PARout,Rain,Rhout,Tout,Windsp\n"
+                "43815,6.2,0,0,0,80.6,6.9,4.7\n"
+                "43815.00347,6.2,10,20,0,79.0,7.1,4.5\n",
+                encoding="utf-8",
+            )
+            (root / "agc_2019" / "Reference" / "GreenhouseClimate.csv").write_text(
+                "%time,AssimLight,BlackScr,CO2air,EnScr,HumDef,PipeGrow,PipeLow,Rhair,Tair,Tot_PAR,VentLee,Ventwind,co2_dos\n"
+                "43815,0,35,472,100,7.2,35,45.2,60.6,20.9,12,1,0,1\n"
+                "43815.00347,10,85,501,100,6.9,36,43.6,61.4,20.7,22,1,0,0\n",
+                encoding="utf-8",
+            )
+
+            controls = resolve_project_control_dataset(project, case_name="agc_case", data_root=root)
+
+        self.assertIsNotNone(controls)
+        self.assertEqual(len(controls.records), 2)
+        self.assertEqual(controls.records[1].lighting_percent, 10.0)
+
     def test_simulate_project_greenhouse_unit_runs_against_weather_dataset(self):
         project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),))
         dataset = WeatherDataset(
@@ -386,10 +519,84 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertEqual(run.paths.output_dir, Path(directory) / "bleiswijk_tomato" / "results" / "weather_case" / "unit_test")
             self.assertTrue(run.paths.timeseries_csv.exists())
             self.assertTrue(run.paths.summary_json.exists())
+            self.assertIsNotNone(run.paths.resource_statistics_json)
+            self.assertIsNotNone(run.paths.resource_statistics_report)
+            self.assertTrue(run.paths.resource_statistics_json.exists())
+            self.assertTrue(run.paths.resource_statistics_report.exists())
+            self.assertIsNone(run.paths.quality_json)
             self.assertIn("crop_transpiration_kg_m2_s", run.paths.timeseries_csv.read_text(encoding="utf-8").splitlines()[0])
+            self.assertIn("sensor_co2_mg_m3", run.paths.timeseries_csv.read_text(encoding="utf-8").splitlines()[0])
             self.assertIn('"case_name": "weather_case"', run.paths.summary_json.read_text(encoding="utf-8"))
+            self.assertIn("resources/resource_statistics.json", run.paths.summary_json.read_text(encoding="utf-8"))
             self.assertEqual(len(run.result.records), 3)
             self.assertEqual(run.paths.figures, ())
+
+    def test_project_run_compares_agc_resources_when_available(self):
+        project = replace(
+            _project(),
+            simulations=(SimulationCaseDefinition(name="agc_case", stop_s=2.0 * 86400.0, dt_s=86400.0, forcing_source="agc:Reference"),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=86400.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+                WeatherRecord(time_s=2.0 * 86400.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=76.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data_root = root / "data"
+            resources_dir = data_root / "agc_2019" / "Reference"
+            resources_dir.mkdir(parents=True)
+            weather_dir = data_root / "agc_2019" / "Weather"
+            weather_dir.mkdir(parents=True)
+            (weather_dir / "Weather.csv").write_text(
+                "%time,AbsHumOut,Iglob,PARout,Rain,Rhout,Tout,Windsp\n"
+                "43815,6.2,0,0,0,80.6,6.9,4.7\n"
+                "43816,6.2,10,20,0,79.0,7.1,4.5\n",
+                encoding="utf-8",
+            )
+            (resources_dir / "GreenhouseClimate.csv").write_text(
+                "%time,AssimLight,BlackScr,CO2air,EnScr,HumDef,PipeGrow,PipeLow,Rhair,Tair,Tot_PAR,VentLee,Ventwind,co2_dos\n"
+                "43815,0,35,472,100,7.2,35,45.2,60.6,20.9,12,1,0,1\n"
+                "43816,10,85,501,100,6.9,36,43.6,61.4,20.7,22,1,0,0\n",
+                encoding="utf-8",
+            )
+            (resources_dir / "Resources.csv").write_text(
+                "%Time ,Heat_cons,ElecHigh,ElecLow,CO2_cons,Irr,Drain\n"
+                "43815,2.0,0.7,0.1,0.02,3.0,0.5\n"
+                "43816,3.0,0.8,0.2,0.03,4.0,0.6\n",
+                encoding="utf-8",
+            )
+            project_path = ProjectStore(root).save(project)
+            run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="agc_case",
+                run_id="resources",
+                weather=dataset,
+                data_root=data_root,
+                controls=GreenhouseUnitWeatherControls(
+                    heating_power_w_m2=100.0,
+                    lighting_power_w_m2=50.0,
+                    co2_injection_mg_m2_s=1000.0,
+                    irrigation_control=0.5,
+                    drain_target_fraction=0.2,
+                ),
+            )
+
+            resources = json.loads(run.paths.resource_statistics_json.read_text(encoding="utf-8"))
+            self.assertGreater(resources["statistics"]["co2_kg_m2"], 0.0)
+            self.assertIsNotNone(run.paths.resource_comparison_json)
+            self.assertIsNotNone(run.paths.resource_comparison_report)
+            self.assertIsNotNone(run.paths.quality_json)
+            self.assertIsNotNone(run.paths.quality_report)
+            self.assertTrue(run.paths.resource_comparison_json.exists())
+            self.assertTrue(run.paths.resource_comparison_report.exists())
+            self.assertTrue(run.paths.quality_json.exists())
+            self.assertTrue(run.paths.quality_report.exists())
+            self.assertIn("Resource Comparison", run.paths.resource_comparison_report.read_text(encoding="utf-8"))
+            self.assertIn("Project Simulation Quality", run.paths.quality_report.read_text(encoding="utf-8"))
 
     @unittest.skipIf(find_spec("matplotlib") is None, "matplotlib extra is not installed")
     def test_project_run_can_write_figures_inside_project_directory(self):

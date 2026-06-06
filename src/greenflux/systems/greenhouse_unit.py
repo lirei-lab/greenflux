@@ -11,6 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from greenflux.components.air import AirState, GreenhouseAir, GreenhouseAirParameters
+from greenflux.constants import co2_mg_m3_to_ppm, kelvin_to_celsius
+from greenflux.equipment.co2 import CO2LocalMixing
+from greenflux.equipment.humidity import CondensationSurface, Dehumidifier, FoggingSystem
 from greenflux.equipment.ventilation import RoofVent
 from greenflux.equipment.envelope import EnvelopeAssembly, EnvelopeBoundaryHeatLoss
 from greenflux.crop.model import StagedTomatoCropModel
@@ -35,6 +38,12 @@ class GreenhouseUnitParameters:
     lighting_par_umol_j: float = 2.3
     co2_capacity_m: float = 4.0
     co2_ventilation_exchange_multiplier: float = 1.0
+    co2_local_mixing: CO2LocalMixing = field(default_factory=CO2LocalMixing)
+    cover_condensation: CondensationSurface = field(default_factory=CondensationSurface)
+    screen_condensation: CondensationSurface = field(default_factory=CondensationSurface)
+    floor_condensation: CondensationSurface = field(default_factory=CondensationSurface)
+    dehumidifier: Dehumidifier | None = None
+    fogging_system: FoggingSystem | None = None
     vapour_capacity_pa_s_kg: float = 1.0e5
     solar: SolarModelParameters = field(default_factory=SolarModelParameters)
 
@@ -45,6 +54,10 @@ class GreenhouseUnitState:
     vapour_pressure_pa: float
     co2_mg_m3: float
     crop: TomatoStagedCropState
+    local_co2_mg_m3: float | None = None
+    cover_temperature_k: float | None = None
+    screen_temperature_k: float | None = None
+    floor_temperature_k: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -60,8 +73,16 @@ class GreenhouseUnitInputs:
     heating_power_w_m2: float = 0.0
     lighting_power_w_m2: float = 0.0
     co2_injection_mg_m2_s: float = 0.0
+    local_co2_injection_fraction: float = 1.0
+    co2_sensor_global_weight: float | None = None
+    crop_water_stress: float = 1.0
     vapour_source_kg_m2_s: float = 0.0
     vapour_sink_kg_m2_s: float = 0.0
+    cover_condensation_exposure_fraction: float = 1.0
+    screen_condensation_exposure_fraction: float | None = None
+    floor_condensation_exposure_fraction: float = 1.0
+    dehumidifier_control: float = 0.0
+    fogging_control: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -70,6 +91,7 @@ class GreenhouseUnitFluxes:
     solar_canopy_w_m2: float
     solar_floor_w_m2: float
     heating_w_m2: float
+    lighting_electric_power_w_m2: float
     lighting_heat_w_m2: float
     ventilation_exchange_m3_m2_s: float
     ventilation_natural_exchange_m3_m2_s: float
@@ -77,15 +99,44 @@ class GreenhouseUnitFluxes:
     ventilation_flow_reduction_factor: float
     ventilation_heat_w_m2: float
     envelope_loss_w_m2: float
+    air_temperature_tendency_k_s: float
     vapour_source_kg_m2_s: float
     crop_transpiration_kg_m2_s: float
     crop_transpiration_w_m2: float
     vapour_sink_kg_m2_s: float
+    total_vapour_sink_kg_m2_s: float
+    vapour_pressure_tendency_pa_s: float
+    vapour_pressure_clipping_pa: float
+    dehumidifier_vapour_removed_kg_m2_s: float
+    dehumidifier_sensible_heat_w_m2: float
+    dehumidifier_latent_power_w_m2: float
+    dehumidifier_electric_power_w_m2: float
+    fogging_vapour_added_kg_m2_s: float
+    fogging_latent_power_w_m2: float
+    fogging_electric_power_w_m2: float
+    cover_condensation_kg_m2_s: float
+    cover_temperature_k: float
+    cover_surface_vapour_pressure_pa: float
+    cover_condensation_heat_exchange_w_m2_k: float
+    screen_condensation_kg_m2_s: float
+    screen_temperature_k: float
+    screen_surface_vapour_pressure_pa: float
+    screen_condensation_heat_exchange_w_m2_k: float
+    floor_condensation_kg_m2_s: float
+    floor_temperature_k: float
+    floor_surface_vapour_pressure_pa: float
+    floor_condensation_heat_exchange_w_m2_k: float
     vapour_ventilation_kg_s: float
     co2_injection_mg_m2_s: float
     co2_ventilation_exchange_m3_m2_s: float
     co2_ventilation_mg_m2_s: float
     crop_co2_exchange_mg_m2_s: float
+    co2_tendency_mg_m3_s: float
+    co2_clipping_mg_m3: float
+    local_co2_mg_m3: float
+    sensor_co2_mg_m3: float
+    local_co2_injection_gain_mg_m3_s: float
+    local_co2_exchange_mg_m3_s: float
     envelope_boundary_losses: tuple[EnvelopeBoundaryHeatLoss, ...] = field(default_factory=tuple)
 
 
@@ -125,10 +176,12 @@ class GreenhouseUnit:
     ) -> GreenhouseUnitStep:
         if dt_s <= 0:
             raise ValueError("dt_s must be positive")
+        if not 0.0 <= inputs.crop_water_stress <= 1.0:
+            raise ValueError("crop_water_stress must be in [0, 1]")
         p = self.parameters
         air = GreenhouseAir(self.air_parameters())
         outside_vp = water_vapour_pressure(
-            inputs.outside_temperature_k - 273.15,
+            kelvin_to_celsius(inputs.outside_temperature_k),
             inputs.outside_relative_humidity_percent,
         )
         lai = self.crop_model.lai(state.crop)
@@ -142,9 +195,10 @@ class GreenhouseUnit:
             state.crop,
             dt_s=dt_s,
             par_umol_m2_s=par_umol_m2_s,
-            co2_umol_mol=state.co2_mg_m3 / 1.94,
-            temperature_c=state.air_temperature_k - 273.15,
+            co2_umol_mol=co2_mg_m3_to_ppm(state.co2_mg_m3),
+            temperature_c=kelvin_to_celsius(state.air_temperature_k),
             time_s=time_s,
+            water_stress=inputs.crop_water_stress,
         )
         ventilation = ventilation_heat_and_vapour(
             floor_area_m2=p.floor_area_m2,
@@ -179,31 +233,90 @@ class GreenhouseUnit:
         )
         crop_transpiration = canopy_transpiration(
             floor_area_m2=p.floor_area_m2,
-            vapour_pressure_canopy_pa=saturated_vapour_pressure(state.air_temperature_k - 273.15),
+            vapour_pressure_canopy_pa=saturated_vapour_pressure(kelvin_to_celsius(state.air_temperature_k)),
             vapour_pressure_air_pa=state.vapour_pressure_pa,
             leaf_area_index=lai,
             canopy_irradiance_w_m2=max(0.0, solar.canopy_global_w_m2 + inputs.lighting_power_w_m2),
-            co2_ppm=max(0.0, state.co2_mg_m3 / 1.94),
+            co2_ppm=max(0.0, co2_mg_m3_to_ppm(state.co2_mg_m3)),
             canopy_temperature_k=state.air_temperature_k,
+            water_stress=inputs.crop_water_stress,
         )
         lighting_heat_w_m2 = inputs.lighting_power_w_m2 * p.lighting_heat_fraction
+        dehumidifier = (
+            p.dehumidifier.output(control=inputs.dehumidifier_control)
+            if p.dehumidifier is not None
+            else None
+        )
+        fogging = p.fogging_system.output(inputs.fogging_control) if p.fogging_system is not None else None
         sensible_w = p.floor_area_m2 * (
             inputs.heating_power_w_m2
             + lighting_heat_w_m2
+            + (dehumidifier.sensible_heat_w_m2 if dehumidifier is not None else 0.0)
             + solar.air_global_w_m2
             - envelope_loss_w_m2
         ) - ventilation.heat_flow_w
-        next_air_temperature_k = air.step_temperature(
-            state.air_temperature_k,
-            dt_s,
+        air_temperature_tendency_k_s = air.temperature_derivative(
             sensible_heat_flow_w=sensible_w,
+        )
+        next_air_temperature_k = state.air_temperature_k + dt_s * air_temperature_tendency_k_s
+        cover_condensation = p.cover_condensation.step(
+            surface_temperature_k=state.cover_temperature_k,
+            air_temperature_k=state.air_temperature_k,
+            outside_temperature_k=inputs.outside_temperature_k,
+            vapour_pressure_air_pa=state.vapour_pressure_pa,
+            wind_speed_m_s=inputs.wind_speed_m_s,
+            floor_area_m2=p.floor_area_m2,
+            dt_s=dt_s,
+            exposure_fraction=inputs.cover_condensation_exposure_fraction,
+        )
+        screen_condensation_exposure = (
+            inputs.screen_condensation_exposure_fraction
+            if inputs.screen_condensation_exposure_fraction is not None
+            else inputs.screen_closure
+        )
+        screen_condensation = p.screen_condensation.step(
+            surface_temperature_k=state.screen_temperature_k,
+            air_temperature_k=state.air_temperature_k,
+            outside_temperature_k=inputs.outside_temperature_k,
+            vapour_pressure_air_pa=state.vapour_pressure_pa,
+            wind_speed_m_s=inputs.wind_speed_m_s,
+            floor_area_m2=p.floor_area_m2,
+            dt_s=dt_s,
+            exposure_fraction=screen_condensation_exposure,
+        )
+        floor_condensation = p.floor_condensation.step(
+            surface_temperature_k=state.floor_temperature_k,
+            air_temperature_k=state.air_temperature_k,
+            outside_temperature_k=inputs.outside_temperature_k,
+            vapour_pressure_air_pa=state.vapour_pressure_pa,
+            wind_speed_m_s=inputs.wind_speed_m_s,
+            floor_area_m2=p.floor_area_m2,
+            dt_s=dt_s,
+            exposure_fraction=inputs.floor_condensation_exposure_fraction,
+        )
+        dehumidifier_removed = dehumidifier.vapour_removed_kg_m2_s if dehumidifier is not None else 0.0
+        fogging_added = fogging.vapour_added_kg_m2_s if fogging is not None else 0.0
+        total_vapour_sink_kg_m2_s = (
+            inputs.vapour_sink_kg_m2_s
+            + dehumidifier_removed
+            + cover_condensation.vapour_removed_kg_m2_s
+            + screen_condensation.vapour_removed_kg_m2_s
+            + floor_condensation.vapour_removed_kg_m2_s
         )
         vapour_net_kg_s = (
             p.floor_area_m2
-            * (inputs.vapour_source_kg_m2_s + crop_transpiration.e_kg_m2_s - inputs.vapour_sink_kg_m2_s)
+            * (
+                inputs.vapour_source_kg_m2_s
+                + fogging_added
+                + crop_transpiration.e_kg_m2_s
+                - total_vapour_sink_kg_m2_s
+            )
             - ventilation.vapour_mass_flow_kg_s
         )
-        next_vapour_pressure = max(0.0, state.vapour_pressure_pa + dt_s * vapour_net_kg_s * p.vapour_capacity_pa_s_kg / p.floor_area_m2)
+        vapour_pressure_tendency_pa_s = vapour_net_kg_s * p.vapour_capacity_pa_s_kg / p.floor_area_m2
+        unclipped_next_vapour_pressure = state.vapour_pressure_pa + dt_s * vapour_pressure_tendency_pa_s
+        next_vapour_pressure = max(0.0, unclipped_next_vapour_pressure)
+        vapour_pressure_clipping_pa = max(0.0, -unclipped_next_vapour_pressure)
         co2_ventilation_exchange = ventilation.total_air_exchange_rate_m3_m2_s * p.co2_ventilation_exchange_multiplier
         co2_vent_mg_m2_s = co2_ventilation2_flow(
             f_vent=co2_ventilation_exchange,
@@ -211,13 +324,34 @@ class GreenhouseUnit:
             concentration_b_mg_m3=inputs.outside_co2_mg_m3,
         )
         co2_net_mg_m2_s = inputs.co2_injection_mg_m2_s - co2_vent_mg_m2_s - crop_rates.co2_exchange_mg_m2_s
-        next_co2 = max(0.0, state.co2_mg_m3 + dt_s * co2_net_mg_m2_s / p.co2_capacity_m)
+        co2_tendency_mg_m3_s = co2_net_mg_m2_s / p.co2_capacity_m
+        unclipped_next_co2 = state.co2_mg_m3 + dt_s * co2_tendency_mg_m3_s
+        next_co2 = max(0.0, unclipped_next_co2)
+        co2_clipping_mg_m3 = max(0.0, -unclipped_next_co2)
+        local_mixing = (
+            p.co2_local_mixing
+            if inputs.co2_sensor_global_weight is None
+            else CO2LocalMixing(
+                local_volume_fraction=p.co2_local_mixing.local_volume_fraction,
+                exchange_rate_s=p.co2_local_mixing.exchange_rate_s,
+                injection_capture_fraction=p.co2_local_mixing.injection_capture_fraction,
+                sensor_global_weight=inputs.co2_sensor_global_weight,
+            )
+        )
+        local_co2 = local_mixing.step(
+            global_co2_mg_m3=next_co2,
+            local_co2_mg_m3=state.local_co2_mg_m3,
+            co2_injection_mg_m2_s=inputs.co2_injection_mg_m2_s * inputs.local_co2_injection_fraction,
+            co2_capacity_m=p.co2_capacity_m,
+            dt_s=dt_s,
+        )
 
         fluxes = GreenhouseUnitFluxes(
             solar_air_w_m2=solar.air_global_w_m2,
             solar_canopy_w_m2=solar.canopy_global_w_m2,
             solar_floor_w_m2=solar.floor_global_w_m2,
             heating_w_m2=inputs.heating_power_w_m2,
+            lighting_electric_power_w_m2=inputs.lighting_power_w_m2,
             lighting_heat_w_m2=lighting_heat_w_m2,
             ventilation_exchange_m3_m2_s=ventilation.total_air_exchange_rate_m3_m2_s,
             ventilation_natural_exchange_m3_m2_s=ventilation.natural_air_exchange_rate_m3_m2_s,
@@ -225,22 +359,55 @@ class GreenhouseUnit:
             ventilation_flow_reduction_factor=ventilation.flow_reduction_factor,
             ventilation_heat_w_m2=ventilation.heat_flow_w / p.floor_area_m2,
             envelope_loss_w_m2=envelope_loss_w_m2,
+            air_temperature_tendency_k_s=air_temperature_tendency_k_s,
             envelope_boundary_losses=envelope_boundary_losses,
             vapour_source_kg_m2_s=inputs.vapour_source_kg_m2_s,
             crop_transpiration_kg_m2_s=crop_transpiration.e_kg_m2_s,
             crop_transpiration_w_m2=crop_transpiration.e_w_m2,
             vapour_sink_kg_m2_s=inputs.vapour_sink_kg_m2_s,
+            total_vapour_sink_kg_m2_s=total_vapour_sink_kg_m2_s,
+            vapour_pressure_tendency_pa_s=vapour_pressure_tendency_pa_s,
+            vapour_pressure_clipping_pa=vapour_pressure_clipping_pa,
+            dehumidifier_vapour_removed_kg_m2_s=dehumidifier_removed,
+            dehumidifier_sensible_heat_w_m2=dehumidifier.sensible_heat_w_m2 if dehumidifier is not None else 0.0,
+            dehumidifier_latent_power_w_m2=dehumidifier.latent_power_w_m2 if dehumidifier is not None else 0.0,
+            dehumidifier_electric_power_w_m2=dehumidifier.electric_power_w_m2 if dehumidifier is not None else 0.0,
+            fogging_vapour_added_kg_m2_s=fogging_added,
+            fogging_latent_power_w_m2=fogging.latent_power_w_m2 if fogging is not None else 0.0,
+            fogging_electric_power_w_m2=fogging.electric_power_w_m2 if fogging is not None else 0.0,
+            cover_condensation_kg_m2_s=cover_condensation.vapour_removed_kg_m2_s,
+            cover_temperature_k=cover_condensation.surface_temperature_k,
+            cover_surface_vapour_pressure_pa=cover_condensation.surface_vapour_pressure_pa,
+            cover_condensation_heat_exchange_w_m2_k=cover_condensation.heat_exchange_coefficient_w_m2_k,
+            screen_condensation_kg_m2_s=screen_condensation.vapour_removed_kg_m2_s,
+            screen_temperature_k=screen_condensation.surface_temperature_k,
+            screen_surface_vapour_pressure_pa=screen_condensation.surface_vapour_pressure_pa,
+            screen_condensation_heat_exchange_w_m2_k=screen_condensation.heat_exchange_coefficient_w_m2_k,
+            floor_condensation_kg_m2_s=floor_condensation.vapour_removed_kg_m2_s,
+            floor_temperature_k=floor_condensation.surface_temperature_k,
+            floor_surface_vapour_pressure_pa=floor_condensation.surface_vapour_pressure_pa,
+            floor_condensation_heat_exchange_w_m2_k=floor_condensation.heat_exchange_coefficient_w_m2_k,
             vapour_ventilation_kg_s=ventilation.vapour_mass_flow_kg_s,
             co2_injection_mg_m2_s=inputs.co2_injection_mg_m2_s,
             co2_ventilation_exchange_m3_m2_s=co2_ventilation_exchange,
             co2_ventilation_mg_m2_s=co2_vent_mg_m2_s,
             crop_co2_exchange_mg_m2_s=crop_rates.co2_exchange_mg_m2_s,
+            co2_tendency_mg_m3_s=co2_tendency_mg_m3_s,
+            co2_clipping_mg_m3=co2_clipping_mg_m3,
+            local_co2_mg_m3=local_co2.local_co2_mg_m3,
+            sensor_co2_mg_m3=local_co2.sensor_co2_mg_m3,
+            local_co2_injection_gain_mg_m3_s=local_co2.local_injection_gain_mg_m3_s,
+            local_co2_exchange_mg_m3_s=local_co2.exchange_mg_m3_s,
         )
         next_state = GreenhouseUnitState(
             air_temperature_k=next_air_temperature_k,
             vapour_pressure_pa=next_vapour_pressure,
             co2_mg_m3=next_co2,
             crop=crop_next,
+            local_co2_mg_m3=local_co2.local_co2_mg_m3,
+            cover_temperature_k=cover_condensation.surface_temperature_k,
+            screen_temperature_k=screen_condensation.surface_temperature_k,
+            floor_temperature_k=floor_condensation.surface_temperature_k,
         )
         return GreenhouseUnitStep(
             state=next_state,

@@ -69,6 +69,42 @@ bounded refinement. Heat, vapour and CO2 losses share the same project-defined
 `RoofVent` exchange rate instead of using separate ventilation proxies. CO2
 dosing also includes a short-term pulse/memory term so measured on/off commands
 can represent recent local enrichment instead of only instantaneous mass flow.
+The replay schema now distinguishes two vapour-removal mechanisms:
+`condensation_multiplier`, an empirical measured-replay sink inherited from the
+early GreenLight comparison workflow, and optional dynamic cover condensation
+configured with `dynamic_condensation_enabled` plus the physical
+`cover_condensation_*` parameters. The dynamic cover path is serialized in
+calibration JSON, exported projects and validation reports, but the current
+period validation has not selected it as the accepted baseline.
+Validation outputs also include `humidity_control_inference.csv`, a diagnostic
+translation of vapour residuals into bounded equivalent dehumidifier and
+fogging/misting controls. This schedule is not fed back into the open-loop
+simulation; it is meant to reveal whether unexplained vapour increments look
+like hidden humidity-control equipment, screen/floor condensation, or remaining
+crop/ventilation mismatch.
+Period reports aggregate the same inference across sufficient windows and
+report both p95 required capacity and worst-case required capacity. The p95
+value is the safer initial sizing target for calibration; isolated maxima are
+treated as candidate events, sensor artifacts or unmodelled fast dynamics rather
+than as continuous equipment capacity.
+
+GreenFlux also provides a humidity-informed replay diagnostic:
+
+```bash
+uv run python examples/replay_greenlight_with_humidity_schedule.py \
+  --installation HPS \
+  --parameters outputs/calibration/greenlight_hps_replay_humidity_inference_smoke/parameters.json \
+  --schedule outputs/calibration/greenlight_hps_replay_humidity_inference_smoke/validation/humidity_control_inference.csv \
+  --limit 48 \
+  --output-dir outputs/validation/greenlight_hps_humidity_informed_replay_smoke
+```
+
+The first smoke check intentionally used the raw inferred schedule. It reduced
+temperature RMSE slightly (`1.22 -> 1.19 C`) but worsened RH, vapour-pressure and
+vapour-residual metrics (`vapour RMSE 251 -> 293 Pa`; vapour residual RMS
+`2.80e-6 -> 9.41e-6 kg m-2 s-1`). This means the inferred schedule is useful for
+attribution, but should not be fed back as a direct controller without gain
+calibration, smoothing and event filtering.
 
 The current exported projects use the accepted measured-replay artifacts below.
 They optimize the joint environmental objective with temperature, RH, vapour
@@ -111,7 +147,17 @@ artifacts directly to the project definition: effective envelope U, roof-vent
 area/discharge/resistance and CO2 capacity/loss multipliers. The same files
 also store a `measured_replay` calibration profile with the replay-only
 parameters, including pipe heat multiplier, measured-opening scale,
-condensation multiplier and CO2 pulse/memory terms.
+condensation multiplier, dynamic cover-condensation parameters and CO2
+pulse/memory terms.
+
+The latest no-SciPy dynamic-grid check over the same 289-record windows tested
+candidate cover-condensation states and then replayed the selected parameters
+over sixteen 7-day periods per installation. Both HPS and LED produced 16/16
+statistically sufficient periods. The selected parameters kept
+`dynamic_condensation_enabled=False`, improved long-period temperature/RH/CO2
+relative to the local-mixing candidate, and did not remove the vapour residual
+gap. Therefore dynamic cover condensation is implemented but remains a
+calibration candidate, not a default project baseline.
 
 The physical ventilation integration changes the interpretation of the fit.
 The old scalar model could achieve a slightly lower HPS score by inflating a
@@ -130,6 +176,29 @@ Corrected regime diagnostics show LED is most biased during measured
 `co2_injection_on` events. The generalized diagnostics now let us verify that a
 future LED dosing fix does not simply move error into heating, ventilation,
 screen, lighting or high-humidity periods.
+
+A first local sensor-mixing check now compares measured CO2 against a
+sensor-proximal concentration while residual attribution still uses the global
+whole-compartment CO2 state.
+
+| Installation | Objective score | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | CO2-on RMSE | CO2-on bias | CO2 residual RMS | Interpretation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| HPS | 2.142 | 2.69 C | 8.80 pp | 341 Pa | 80.2 ppm | 100 ppm | -15.9 ppm | 0.492 mg m-2 s-1 | CO2 improves, but humidity/vapour and total score regress; do not export yet. |
+| LED | 2.038 | 1.59 C | 7.20 pp | 331 Pa | 159 ppm | 192 ppm | -72.3 ppm | 0.505 mg m-2 s-1 | Promising LED improvement; needs larger-budget and longer replay validation. |
+
+Both candidate runs selected `local_volume_fraction=0.25`,
+`exchange_rate_s=0.001`, `injection_capture_fraction=0.3` and
+`sensor_global_weight=0.0`. These values should be accepted into exported
+project JSON only after longer crop-coupled validation does not reveal drift or
+regime-specific regressions.
+
+The candidate was then checked over 16 non-overlapping 7-day periods per
+installation. All 16 HPS periods and all 16 LED periods passed sufficiency
+criteria for sample count, duration and CO2 dosing-on/off regime counts.
+Local mixing improved CO2 RMSE in 15/16 HPS periods and 16/16 LED periods, and
+improved CO2 residual RMS in 16/16 periods for both installations. However,
+vapour-pressure RMSE worsened in most HPS periods and all LED periods, so this
+is not yet an accepted public baseline.
 
 ## Longer Crop-Coupled Replay
 
@@ -203,9 +272,12 @@ The remaining gaps are structural:
 
 - heating uses real pipe rail and grow-pipe lengths/diameters, but still needs
   calibrated radiation/convection split and water-side dynamics
-- humidity now supports explicit vapour sources/sinks, crop transpiration, an
-  approximate condensation sink and vapour-pressure validation, but lacks
-  equipment-driven fogging/dehumidification in the real-data workflow
+- humidity now supports explicit vapour sources/sinks, crop transpiration,
+  cover/screen/floor condensation surfaces, active dehumidification/fogging
+  equipment and vapour-pressure validation. In GreenLight, no dehumidifier,
+  fogging or humidity-control schedule is documented, so the current
+  humidity-control schedule is a residual diagnostic rather than an observed
+  actuator trace.
 - CO2 has measured dosing capacity, ventilation loss, pulse/memory replay and
   crop uptake, but still lacks full controller timing and compartment mixing
   fidelity
@@ -216,7 +288,9 @@ The remaining gaps are structural:
 
 ## Next Implementation Targets
 
-1. Add equipment-driven fogging/dehumidification to the real-data workflow.
+1. Build AGC setpoint/action adapters for humidity, heating, ventilation,
+   screens, lighting, CO2 and irrigation, then use AGC `dx_sp`/`dx_vip` before
+   promoting any humidity-control inference into an open-loop replay input.
 2. Split the effective envelope into roof, neighbouring compartment and
    corridor boundary components.
 3. Replace the scalar ventilation-opening scale with vent geometry, discharge

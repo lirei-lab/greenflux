@@ -47,6 +47,10 @@ class WeatherRecord:
         screen_closure: float = 0.0,
         heating_power_w_m2: float = 0.0,
         lighting_power_w_m2: float = 0.0,
+        co2_injection_mg_m2_s: float = 0.0,
+        crop_water_stress: float = 1.0,
+        dehumidifier_control: float = 0.0,
+        fogging_control: float = 0.0,
     ) -> GreenhouseUnitInputs:
         """Convert one weather record into explicit greenhouse-unit inputs."""
 
@@ -64,6 +68,10 @@ class WeatherRecord:
             screen_closure=screen_closure,
             heating_power_w_m2=heating_power_w_m2,
             lighting_power_w_m2=lighting_power_w_m2,
+            co2_injection_mg_m2_s=co2_injection_mg_m2_s,
+            crop_water_stress=crop_water_stress,
+            dehumidifier_control=dehumidifier_control,
+            fogging_control=fogging_control,
         )
 
 

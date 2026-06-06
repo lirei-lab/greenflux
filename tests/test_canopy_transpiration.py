@@ -112,6 +112,27 @@ class CanopyTranspirationTest(unittest.TestCase):
         self.assertGreater(enriched.co2_resistance, ambient.co2_resistance)
         self.assertLess(enriched.mv_flow_kg_s, ambient.mv_flow_kg_s)
 
+    def test_water_stress_reduces_transpiration_capacity(self):
+        unstressed = canopy_transpiration(
+            floor_area_m2=100.0,
+            vapour_pressure_canopy_pa=2200.0,
+            vapour_pressure_air_pa=1600.0,
+            leaf_area_index=3.0,
+            canopy_irradiance_w_m2=300.0,
+            water_stress=1.0,
+        )
+        stressed = canopy_transpiration(
+            floor_area_m2=100.0,
+            vapour_pressure_canopy_pa=2200.0,
+            vapour_pressure_air_pa=1600.0,
+            leaf_area_index=3.0,
+            canopy_irradiance_w_m2=300.0,
+            water_stress=0.4,
+        )
+
+        self.assertAlmostEqual(stressed.vec_kg_s_pa_m2, 0.4 * unstressed.vec_kg_s_pa_m2)
+        self.assertAlmostEqual(stressed.mv_flow_kg_s, 0.4 * unstressed.mv_flow_kg_s)
+
     def test_zero_lai_or_area_gives_zero_flow(self):
         no_canopy = canopy_transpiration(
             floor_area_m2=100.0,
@@ -149,6 +170,13 @@ class CanopyTranspirationTest(unittest.TestCase):
                 vapour_pressure_canopy_pa=2200.0,
                 vapour_pressure_air_pa=1600.0,
                 canopy_irradiance_w_m2=-1.0,
+            )
+        with self.assertRaises(ValueError):
+            canopy_transpiration(
+                floor_area_m2=100.0,
+                vapour_pressure_canopy_pa=2200.0,
+                vapour_pressure_air_pa=1600.0,
+                water_stress=1.1,
             )
 
 

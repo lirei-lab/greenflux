@@ -142,6 +142,35 @@ class TomatoCropTest(unittest.TestCase):
 
         self.assertAlmostEqual(reduced_rates.net_photosynthesis_mg_m2_s, 0.5 * base_rates.net_photosynthesis_mg_m2_s)
 
+    def test_water_stress_scales_crop_carbon_assimilation(self):
+        model = TomatoCropModel()
+        state = TomatoCropState(buffer_mg_m2=10e3, leaf_mg_m2=75e3)
+
+        unstressed = model.rates(
+            state,
+            par_umol_m2_s=700.0,
+            co2_umol_mol=800.0,
+            temperature_c=21.0,
+            water_stress=1.0,
+        )
+        stressed = model.rates(
+            state,
+            par_umol_m2_s=700.0,
+            co2_umol_mol=800.0,
+            temperature_c=21.0,
+            water_stress=0.35,
+        )
+
+        self.assertAlmostEqual(stressed.net_photosynthesis_mg_m2_s, 0.35 * unstressed.net_photosynthesis_mg_m2_s)
+        with self.assertRaises(ValueError):
+            model.rates(
+                state,
+                par_umol_m2_s=700.0,
+                co2_umol_mol=800.0,
+                temperature_c=21.0,
+                water_stress=-0.1,
+            )
+
     def test_fruit_growth_has_temperature_window_and_buffer_gate(self):
         model = TomatoCropModel()
         active_state = TomatoCropState(

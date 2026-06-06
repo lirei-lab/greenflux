@@ -19,10 +19,20 @@ Positive flux conventions:
 | Flux | Unit | Positive means |
 | --- | ---: | --- |
 | `crop_transpiration_kg_m2_s` | kg m-2 s-1 | Canopy adds water vapour to greenhouse air. |
+| `cover_condensation_kg_m2_s` | kg m-2 s-1 | Dynamic cover condensation removes water vapour from greenhouse air. |
+| `screen_condensation_kg_m2_s` | kg m-2 s-1 | Dynamic screen condensation removes water vapour when the screen surface is active/cold. |
+| `floor_condensation_kg_m2_s` | kg m-2 s-1 | Dynamic floor/surface condensation removes water vapour through a slower surface state. |
+| `dehumidifier_vapour_removed_kg_m2_s` | kg m-2 s-1 | Active dehumidification removes water vapour according to project equipment and control. |
+| `fogging_vapour_added_kg_m2_s` | kg m-2 s-1 | Fogging/misting equipment adds water vapour according to project equipment and control. |
+| `total_vapour_sink_kg_m2_s` | kg m-2 s-1 | Sum of explicit replay sink, dehumidifier and all active condensation surfaces. |
+| `cover_temperature_k` | K | Diagnostic dynamic cover-surface temperature used by condensation. |
+| `cover_surface_vapour_pressure_pa` | Pa | Saturated vapour pressure at the diagnostic cover surface. |
+| `cover_condensation_heat_exchange_w_m2_k` | W m-2 K-1 | Air-to-cover transfer coefficient used by condensation. |
 | `vapour_ventilation_kg_s` | kg s-1 | Ventilation removes vapour from the inside air when inside vapour pressure is higher. |
 | `co2_injection_mg_m2_s` | mg m-2 s-1 | CO2 equipment adds CO2 to greenhouse air. |
 | `co2_ventilation_mg_m2_s` | mg m-2 s-1 | Ventilation removes CO2 from the inside air when inside concentration is higher. |
 | `crop_co2_exchange_mg_m2_s` | mg m-2 s-1 | Net crop photosynthesis consumes CO2 from greenhouse air. |
+| `sensor_co2_mg_m3` | mg m-3 | Diagnostic sensor-local concentration. It does not replace the conservative global CO2 state. |
 
 ## Balance Checks
 
@@ -34,7 +44,12 @@ Vapour pressure:
 
 ```text
 vapour_net_kg_s =
-    floor_area * (vapour_source + crop_transpiration - vapour_sink)
+    floor_area * (
+        vapour_source
+        + fogging
+        + crop_transpiration
+        - total_vapour_sink
+    )
     - vapour_ventilation
 
 vapour_pressure_next =
@@ -50,6 +65,26 @@ co2_net_mg_m2_s =
 co2_next =
     max(0, co2 + dt * co2_net_mg_m2_s / co2_capacity)
 ```
+
+The optional local CO2 mixing layer is intentionally outside this global
+balance. It reports a sensor/local concentration around a dosing volume while
+the whole-compartment state remains reconstructed from injection, ventilation
+and crop uptake.
+
+At project level this layer is configured through `equipment.co2_mixing`. The
+default setting has zero local capture and full global sensor weighting, so
+projects that do not opt into local mixing retain the same global CO2
+interpretation.
+
+Dynamic cover, screen and floor condensation are configured at project level
+through `envelope.cover_condensation_*`, `envelope.screen_condensation_*` and
+`envelope.floor_condensation_*`. They are part of the conservative vapour
+balance, unlike residual diagnostics. Active dehumidification and fogging are
+configured through `equipment.humidity` and controlled through
+`GreenhouseUnitInputs`. The measured-replay calibration still supports the
+older `condensation_multiplier` sink for direct GreenLight replay comparisons;
+reports publish the complete sink so hidden vapour balance checks see every
+known removal path.
 
 ## Component Residual Checks
 
@@ -76,6 +111,11 @@ The following physical responses are covered by unit tests:
 - Heating increases air temperature and reports the applied heat flux.
 - Envelope assemblies expose per-boundary heat losses and sum to the reported
   envelope loss.
+- Enabling the cover-condensation surface removes vapour only when the cover
+  surface vapour pressure is below the air vapour pressure, and reports the
+  cover state used in the calculation.
+- Screen/floor condensation and active humidity equipment have separate tests
+  and are included in `total_vapour_sink_kg_m2_s`.
 - Natural ventilation increases with vent opening and wind speed.
 - Thermal-screen closure reduces canopy radiation, ventilation exchange and
   crop transpiration.
@@ -84,6 +124,9 @@ The following physical responses are covered by unit tests:
   air.
 - Crop CO2 uptake reduces air CO2 when ventilation is isolated.
 - CO2 injection increases air CO2 and is exposed as a flux.
+- The default CO2 sensor diagnostic follows the global conservative state.
+- A configured local CO2 mixing layer can report sensor enrichment during
+  dosing without changing the global CO2 balance.
 - Lighting increases PAR-driven crop CO2 uptake, crop buffer accumulation and
   transpiration.
 - The CO2 ventilation multiplier only changes CO2 exchange, not the physical

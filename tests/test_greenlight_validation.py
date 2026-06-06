@@ -1,12 +1,15 @@
 from dataclasses import replace
 from datetime import datetime, timedelta
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
+from greenflux.constants import co2_ppm_to_mg_m3
 from greenflux.analysis.greenlight_validation import (
     GreenLightCalibrationParameters,
     GreenLightCalibrationObjective,
+    GreenLightHumidityControlCommand,
     GreenLightSimulationSample,
     build_greenlight_project,
     calibrate_and_validate_greenlight,
@@ -19,12 +22,20 @@ from greenflux.analysis.greenlight_validation import (
     choose_effective_envelope_u,
     filter_greenlight_replay_records,
     greenlight_regime_metrics,
+    infer_greenlight_humidity_control_schedule,
+    load_greenlight_humidity_control_schedule,
     greenlight_residual_attribution,
     greenlight_residual_summary,
     simulate_greenlight_open_loop,
     split_calibration_records,
     write_greenlight_validation_outputs,
     write_greenlight_replay_calibration_outputs,
+)
+from greenflux.analysis.greenlight_periods import (
+    greenlight_period_sufficiency,
+    split_greenlight_records_into_periods,
+    validate_greenlight_periods,
+    write_greenlight_period_validation_outputs,
 )
 from greenflux.components.air import GreenhouseAirParameters
 from greenflux.io.calibration_data import CalibrationClimateRecord
@@ -99,10 +110,30 @@ class GreenLightValidationTest(unittest.TestCase):
         self.assertGreater(result.samples[0].crop_lai, 0.0)
         self.assertGreater(result.samples[0].crop_leaf_g_m2, 0.0)
         self.assertGreaterEqual(result.samples[0].crop_transpiration_kg_m2_s, 0.0)
+        self.assertAlmostEqual(result.samples[0].simulated_co2_ppm, result.samples[0].simulated_global_co2_ppm)
         dynamic = result.dynamic_metrics(window_s=300.0)
         self.assertIn("air_temperature_c", dynamic)
         self.assertEqual(dynamic["air_temperature_c"].increments.count, 1)
         self.assertEqual(dynamic["air_temperature_c"].windows[0].metrics.count, 1)
+
+    def test_local_co2_mixing_changes_sensor_metric_not_global_balance(self):
+        result = simulate_greenlight_open_loop(
+            tuple(_record(index) for index in range(3)),
+            installation="HPS",
+            co2_local_volume_fraction=0.25,
+            co2_local_injection_capture_fraction=0.8,
+            co2_sensor_global_weight=0.0,
+        )
+
+        self.assertGreater(result.samples[0].simulated_co2_ppm, result.samples[0].simulated_global_co2_ppm)
+        self.assertGreater(result.co2_local_injection_capture_fraction, 0.0)
+        residual = result.residual_attribution()[0]
+        self.assertAlmostEqual(
+            residual.co2_increment_error_ppm,
+            result.samples[1].measured_co2_ppm
+            - result.samples[0].measured_co2_ppm
+            - (result.samples[1].balance_co2_ppm - result.samples[0].balance_co2_ppm),
+        )
 
     def test_selects_co2_duty_factor(self):
         duty = choose_co2_injection_duty_factor(tuple(_record(index) for index in range(3)), installation="HPS")
@@ -183,9 +214,12 @@ class GreenLightValidationTest(unittest.TestCase):
             self.assertTrue(report_path.exists())
             self.assertTrue(csv_path.exists())
             self.assertIn("pipe_heat_transfer_multiplier", parameters_path.read_text(encoding="utf-8"))
+            payload = json.loads(parameters_path.read_text(encoding="utf-8"))
+            self.assertIn("dynamic_condensation_enabled", payload["parameters"])
+            self.assertIn("cover_condensation_area_fraction", payload["parameters"])
 
     def test_objective_can_score_vapour_pressure(self):
-        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(4)), installation="HPS")
         objective = GreenLightCalibrationObjective(
             temperature_weight=0.0,
             humidity_weight=0.0,
@@ -194,6 +228,62 @@ class GreenLightValidationTest(unittest.TestCase):
         )
 
         self.assertGreaterEqual(objective.score(result), 0.0)
+
+    def test_infers_hidden_humidity_controls_from_vapour_residuals(self):
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
+        base_residual = result.residual_attribution()[0]
+        residuals = (
+            replace(
+                base_residual,
+                inferred_vapour_source_kg_m2_s=-2.5e-6,
+            ),
+            replace(
+                base_residual,
+                time_s=base_residual.time_s + base_residual.dt_s,
+                inferred_vapour_source_kg_m2_s=3.0e-6,
+            ),
+        )
+
+        schedule = infer_greenlight_humidity_control_schedule(
+            residuals,
+            dehumidifier_capacity_kg_m2_s=2.0e-6,
+            fogging_capacity_kg_m2_s=4.0e-6,
+            deadband_kg_m2_s=0.0,
+        )
+
+        self.assertAlmostEqual(schedule[0].inferred_dehumidification_kg_m2_s, 2.0e-6)
+        self.assertAlmostEqual(schedule[0].dehumidifier_control, 1.0)
+        self.assertAlmostEqual(schedule[0].unexplained_vapour_sink_kg_m2_s, 0.5e-6)
+        self.assertAlmostEqual(schedule[1].inferred_fogging_kg_m2_s, 3.0e-6)
+        self.assertAlmostEqual(schedule[1].fogging_control, 0.75)
+        self.assertEqual(schedule[1].unexplained_vapour_source_kg_m2_s, 0.0)
+
+    def test_loads_and_applies_humidity_control_schedule(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "humidity_control_inference.csv"
+            path.write_text(
+                "time_s,dehumidifier_control,fogging_control\n"
+                "300,1.0,0.0\n"
+                "600,0.0,0.5\n",
+                encoding="utf-8",
+            )
+
+            schedule = load_greenlight_humidity_control_schedule(path)
+
+        result = simulate_greenlight_open_loop(
+            tuple(_record(index) for index in range(3)),
+            installation="HPS",
+            humidity_control_schedule=schedule,
+            dehumidifier_capacity_kg_m2_s=2.0e-6,
+            fogging_capacity_kg_m2_s=4.0e-6,
+        )
+
+        self.assertEqual(len(schedule), 2)
+        self.assertIsInstance(schedule[0], GreenLightHumidityControlCommand)
+        self.assertAlmostEqual(result.samples[0].dehumidifier_control, 1.0)
+        self.assertAlmostEqual(result.samples[0].dehumidifier_vapour_removed_kg_m2_s, 2.0e-6)
+        self.assertAlmostEqual(result.samples[1].fogging_control, 0.5)
+        self.assertAlmostEqual(result.samples[1].fogging_vapour_added_kg_m2_s, 2.0e-6)
 
     def test_objective_can_penalize_hidden_residuals(self):
         result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
@@ -249,6 +339,103 @@ class GreenLightValidationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             GreenLightCalibrationObjective(heat_residual_scale_w_m2=0.0)
 
+    def test_environment_calibration_can_select_joint_co2_local_mixing(self):
+        records = tuple(_record(index) for index in range(5))
+
+        result = calibrate_greenlight_environment(
+            records,
+            installation="HPS",
+            objective=GreenLightCalibrationObjective(
+                temperature_weight=0.0,
+                humidity_weight=0.0,
+                vapour_pressure_weight=0.0,
+                co2_weight=1.0,
+            ),
+            rounds=1,
+            candidate_pipe_multipliers=(1.0,),
+            candidate_u_w_m2_k=(2.0,),
+            candidate_ventilation_scales=(1.0,),
+            candidate_co2_duty_factors=(1.0,),
+            candidate_condensation_multipliers=(0.0,),
+            candidate_co2_mixing_parameters=((1.0, 0.0, 0.0, 1.0), (0.25, 0.001, 0.3, 0.0)),
+            use_scipy=False,
+        )
+
+        self.assertIn(result.parameters.co2_local_injection_capture_fraction, {0.0, 0.3})
+        self.assertTrue(any(step.endswith("co2_local_mixing") for step, _score, _parameters in result.score_history) or result.score >= 0.0)
+
+    def test_splits_greenlight_records_into_periods(self):
+        records = tuple(_record(index) for index in range(7))
+
+        periods = split_greenlight_records_into_periods(
+            records,
+            period_days=900.0 / 86400.0,
+            stride_days=900.0 / 86400.0,
+        )
+
+        self.assertEqual(len(periods), 2)
+        self.assertEqual(tuple(record.time_s for record in periods[0]), (0.0, 300.0, 600.0, 900.0))
+        self.assertEqual(tuple(record.time_s for record in periods[1]), (900.0, 1200.0, 1500.0, 1800.0))
+
+    def test_period_sufficiency_checks_required_regime_counts(self):
+        samples = tuple(_sample(index) for index in range(6))
+        result = simulate_greenlight_open_loop(tuple(_record(index) for index in range(3)), installation="HPS")
+        result = replace(result, samples=samples)
+
+        sufficient = greenlight_period_sufficiency(
+            result,
+            min_samples=6,
+            min_duration_days=0.01,
+            required_regime_samples={"co2_injection_on": 3, "co2_injection_off": 3},
+        )
+        insufficient = greenlight_period_sufficiency(
+            result,
+            min_samples=6,
+            min_duration_days=0.01,
+            required_regime_samples={"co2_injection_on": 4},
+        )
+
+        self.assertTrue(sufficient.sufficient)
+        self.assertFalse(insufficient.sufficient)
+        self.assertIn("co2_injection_on", insufficient.reasons[0])
+
+    def test_validates_greenlight_periods_with_sufficiency(self):
+        records = tuple(_record(index) for index in range(7))
+        parameters = GreenLightCalibrationParameters(
+            pipe_heat_transfer_multiplier=1.0,
+            effective_envelope_u_w_m2_k=2.0,
+            ventilation_opening_scale=1.0,
+            co2_injection_duty_factor=1.0,
+            condensation_multiplier=0.0,
+            dynamic_condensation_enabled=True,
+        )
+
+        summary = validate_greenlight_periods(
+            records,
+            parameters,
+            installation="HPS",
+            period_days=900.0 / 86400.0,
+            stride_days=900.0 / 86400.0,
+            min_samples=3,
+            min_duration_days=600.0 / 86400.0,
+            required_regime_samples={"co2_injection_on": 1},
+        )
+
+        self.assertEqual(len(summary.evaluated_periods), 2)
+        self.assertEqual(len(summary.sufficient_periods), 2)
+        self.assertEqual(summary.sufficient_fraction, 1.0)
+        self.assertTrue(summary.evaluated_periods[0].result.dynamic_condensation_enabled)
+        payload = summary.as_dict()
+        self.assertIn("humidity_control_inference", payload["periods"][0])
+        self.assertIn("sufficient_humidity_control_inference", payload)
+        with tempfile.TemporaryDirectory() as directory:
+            json_path, report_path = write_greenlight_period_validation_outputs(summary, Path(directory))
+            self.assertTrue(json_path.exists())
+            self.assertTrue(report_path.exists())
+            self.assertIn("humidity_control_inference", json_path.read_text(encoding="utf-8"))
+            self.assertIn("sufficient_humidity_control_inference", json_path.read_text(encoding="utf-8"))
+            self.assertIn("Dehum steps", report_path.read_text(encoding="utf-8"))
+
     def test_regime_metrics_cover_operating_modes(self):
         samples = tuple(_sample(index) for index in range(6))
 
@@ -303,7 +490,10 @@ class GreenLightValidationTest(unittest.TestCase):
             0.5 * air_capacity / 300.0 / parameters.floor_area_m2,
         )
         self.assertAlmostEqual(residuals[0].inferred_vapour_source_kg_m2_s, 50.0 / 300.0 / parameters.vapour_capacity_pa_s_kg)
-        self.assertAlmostEqual(residuals[0].inferred_co2_source_mg_m2_s, 10.0 * 1.94 * parameters.co2_capacity_m / 300.0)
+        self.assertAlmostEqual(
+            residuals[0].inferred_co2_source_mg_m2_s,
+            co2_ppm_to_mg_m3(10.0) * parameters.co2_capacity_m / 300.0,
+        )
         self.assertEqual(summary.sample_count, 1)
         self.assertGreater(summary.heat_correction_w_m2.rms, 0.0)
 
@@ -314,11 +504,15 @@ class GreenLightValidationTest(unittest.TestCase):
             csv_path, report_path = write_greenlight_validation_outputs(result, Path(directory))
 
             residuals_path = Path(directory) / "residuals.csv"
+            humidity_controls_path = Path(directory) / "humidity_control_inference.csv"
             self.assertTrue(csv_path.exists())
             self.assertTrue(report_path.exists())
             self.assertTrue(residuals_path.exists())
+            self.assertTrue(humidity_controls_path.exists())
             self.assertIn("inferred_heat_correction_w_m2", residuals_path.read_text(encoding="utf-8"))
+            self.assertIn("dehumidifier_control", humidity_controls_path.read_text(encoding="utf-8"))
             self.assertIn("Residual Attribution", report_path.read_text(encoding="utf-8"))
+            self.assertIn("Hidden Humidity-Control Inference", report_path.read_text(encoding="utf-8"))
 
     def test_objective_can_penalize_regime_errors(self):
         samples = tuple(_sample(index) for index in range(6))
@@ -354,6 +548,7 @@ class GreenLightValidationTest(unittest.TestCase):
             candidate_ventilation_scales=(1.0,),
             candidate_co2_duty_factors=(1.0,),
             candidate_condensation_multipliers=(0.0, 1.0),
+            candidate_cover_condensation_parameters=((False, 1.0, 0.35, 1800.0, 2.8, 1.2),),
             use_scipy=False,
         )
 

@@ -5,12 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import exp
 
+from greenflux.constants import (
+    AIR_SPECIFIC_HEAT_J_KG_K,
+    KELVIN_OFFSET_C,
+    LATENT_HEAT_WATER_J_KG,
+    PSYCHROMETRIC_CONSTANT_PA_K,
+)
 
 BOUNDARY_LAYER_RESISTANCE_S_M = 275.0
 AIR_DENSITY_KG_M3 = 1.23
-AIR_SPECIFIC_HEAT_J_KG_K = 1005.0
-PSYCHROMETRIC_CONSTANT_PA_K = 65.8
-LATENT_HEAT_WATER_J_KG = 2.45e6
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ def canopy_transpiration(
     canopy_irradiance_w_m2: float = 100.0,
     co2_ppm: float = 350.0,
     canopy_temperature_k: float = 300.0,
+    water_stress: float = 1.0,
 ) -> CanopyTranspirationResult:
     """Port of ``Greenhouses.Flows.VapourMassTransfer.MV_CanopyTranspiration``.
 
@@ -62,8 +66,10 @@ def canopy_transpiration(
         raise ValueError("canopy_irradiance_w_m2 must be non-negative")
     if canopy_temperature_k <= 0:
         raise ValueError("canopy_temperature_k must be positive")
+    if not 0.0 <= water_stress <= 1.0:
+        raise ValueError("water_stress must be in [0, 1]")
 
-    if floor_area_m2 == 0 or leaf_area_index == 0:
+    if floor_area_m2 == 0 or leaf_area_index == 0 or water_stress == 0.0:
         return CanopyTranspirationResult(
             mv_flow_kg_s=0.0,
             e_kg_m2_s=0.0,
@@ -80,7 +86,7 @@ def canopy_transpiration(
 
     radiation_switch = _logistic(canopy_irradiance_w_m2 - 5.0)
     c_3 = 0.5e-2 * (1.0 - radiation_switch) + 2.3e-2 * radiation_switch
-    t_m = (33.6 + 273.15) * (1.0 - radiation_switch) + (24.5 + 273.15) * radiation_switch
+    t_m = (33.6 + KELVIN_OFFSET_C) * (1.0 - radiation_switch) + (24.5 + KELVIN_OFFSET_C) * radiation_switch
     c_4 = 1.1e-11 * (1.0 - radiation_switch) + 6.1e-7 * radiation_switch
     c_5 = 5.2e-6 * (1.0 - radiation_switch) + 4.3e-6 * radiation_switch
 
@@ -103,7 +109,7 @@ def canopy_transpiration(
         * temperature_resistance
     )
 
-    vec = (
+    vec = water_stress * (
         2.0
         * AIR_DENSITY_KG_M3
         * AIR_SPECIFIC_HEAT_J_KG_K

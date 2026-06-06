@@ -40,10 +40,12 @@ dev = ["pytest>=7"]
 plots = ["matplotlib>=3.7", "numpy>=1.24"]
 solar = ["pvlib>=0.10"]
 units = ["pint>=0.23"]
-psychrometrics = ["psychrolib>=2.5"]
+psychrometrics = ["psychrolib>=2.5", "CoolProp>=7.0"]
+equipment-modeling = ["CoolProp>=7.0"]
 performance = ["numba>=0.59"]
 optimization = ["optuna>=4"]
 all = [
+    "CoolProp>=7.0",
     "energydatamodel>=0.7.0; python_version >= '3.12'",
     "matplotlib>=3.7",
     "numba>=0.59",

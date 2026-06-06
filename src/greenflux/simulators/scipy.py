@@ -13,6 +13,7 @@ from greenflux.graph import EquationGraph
 
 
 VectorDerivative = Callable[[float, NDArray[np.float64]], Sequence[float]]
+SCIPY_IVP_METHODS = frozenset(("RK23", "RK45", "DOP853", "Radau", "BDF", "LSODA"))
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,20 @@ class ScipyIVPOptions:
     absolute_tolerance: float = 1e-9
     dense_output: bool = False
     max_step_s: float = np.inf
+    first_step_s: float | None = None
+    vectorized: bool = False
+
+    def __post_init__(self) -> None:
+        if self.method not in SCIPY_IVP_METHODS:
+            raise ValueError(f"method must be one of {', '.join(sorted(SCIPY_IVP_METHODS))}")
+        if self.relative_tolerance <= 0.0:
+            raise ValueError("relative_tolerance must be positive")
+        if self.absolute_tolerance <= 0.0:
+            raise ValueError("absolute_tolerance must be positive")
+        if self.max_step_s <= 0.0:
+            raise ValueError("max_step_s must be positive")
+        if self.first_step_s is not None and self.first_step_s <= 0.0:
+            raise ValueError("first_step_s must be positive")
 
 
 @dataclass(frozen=True)
@@ -35,6 +50,26 @@ class ScipyIVPResult:
     @property
     def final_state(self) -> NDArray[np.float64]:
         return self.states[:, -1]
+
+    @property
+    def evaluation_count(self) -> int:
+        return int(getattr(self.solver_result, "nfev", 0))
+
+    @property
+    def jacobian_evaluation_count(self) -> int:
+        return int(getattr(self.solver_result, "njev", 0))
+
+    @property
+    def lu_decomposition_count(self) -> int:
+        return int(getattr(self.solver_result, "nlu", 0))
+
+    @property
+    def status(self) -> int:
+        return int(getattr(self.solver_result, "status", 0))
+
+    @property
+    def event_times(self) -> tuple[tuple[float, ...], ...]:
+        return tuple(tuple(float(value) for value in event) for event in getattr(self.solver_result, "t_events", ()))
 
 
 @dataclass(frozen=True)
@@ -74,6 +109,7 @@ def simulate_ivp(
     t_eval_s: Sequence[float] | None = None,
     options: ScipyIVPOptions = ScipyIVPOptions(),
     events: Any = None,
+    jacobian: Any = None,
 ) -> ScipyIVPResult:
     """Integrate a vector ODE using :func:`scipy.integrate.solve_ivp`.
 
@@ -92,24 +128,43 @@ def simulate_ivp(
     y0 = np.asarray(tuple(initial_state), dtype=float)
     if y0.ndim != 1:
         raise ValueError("initial_state must be one-dimensional")
+    if y0.size == 0:
+        raise ValueError("initial_state must contain at least one value")
+    if not np.all(np.isfinite(y0)):
+        raise ValueError("initial_state values must be finite")
     t_eval = None if t_eval_s is None else np.asarray(tuple(t_eval_s), dtype=float)
     if t_eval is not None:
         if np.any(t_eval < start_s) or np.any(t_eval > stop_s):
             raise ValueError("t_eval_s values must lie within [start_s, stop_s]")
-        if np.any(np.diff(t_eval) < 0.0):
-            raise ValueError("t_eval_s values must be sorted")
+        if np.any(np.diff(t_eval) <= 0.0):
+            raise ValueError("t_eval_s values must be strictly increasing")
 
+    def checked_derivative(time_s: float, state: NDArray[np.float64]) -> NDArray[np.float64]:
+        values = np.asarray(tuple(derivative(time_s, state)), dtype=float)
+        if values.shape != y0.shape:
+            raise ValueError(f"derivative must return shape {y0.shape}, got {values.shape}")
+        if not np.all(np.isfinite(values)):
+            raise ValueError("derivative returned non-finite values")
+        return values
+
+    solve_kwargs = {
+        "method": options.method,
+        "t_eval": t_eval,
+        "rtol": options.relative_tolerance,
+        "atol": options.absolute_tolerance,
+        "dense_output": options.dense_output,
+        "max_step": options.max_step_s,
+        "first_step": options.first_step_s,
+        "vectorized": options.vectorized,
+        "events": events,
+    }
+    if jacobian is not None:
+        solve_kwargs["jac"] = jacobian
     result = solve_ivp(
-        derivative,
+        checked_derivative,
         (start_s, stop_s),
         y0,
-        method=options.method,
-        t_eval=t_eval,
-        rtol=options.relative_tolerance,
-        atol=options.absolute_tolerance,
-        dense_output=options.dense_output,
-        max_step=options.max_step_s,
-        events=events,
+        **solve_kwargs,
     )
     return ScipyIVPResult(
         time_s=tuple(float(value) for value in result.t),

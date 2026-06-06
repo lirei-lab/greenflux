@@ -7,11 +7,16 @@ from typing import Any
 
 from greenflux.assets import Greenhouse, GreenhouseZone, Illumination, ThermalScreen
 from greenflux.config import SimulationConfig
+from greenflux.constants import (
+    DEFAULT_DEHUMIDIFIER_ELECTRIC_POWER_W_PER_KG_S,
+    DEFAULT_DEHUMIDIFIER_SENSIBLE_HEAT_FRACTION,
+    DEFAULT_FOGGING_PUMP_POWER_W_PER_KG_S,
+)
 from greenflux.crop.fruit_development import FruitDevelopmentParameters
 from greenflux.crop.parameters import TomatoCropParameters
-from greenflux.equipment.co2 import CO2Tank, FlueGasCO2Source
+from greenflux.equipment.co2 import CO2LocalMixing, CO2Tank, FlueGasCO2Source
 from greenflux.equipment.envelope import EnvelopeAssembly, EnvelopeBoundary
-from greenflux.equipment.humidity import Dehumidifier, FoggingSystem
+from greenflux.equipment.humidity import CondensationSurface, Dehumidifier, FoggingSystem
 from greenflux.equipment.irrigation import DripperLine, FertigationSolution
 from greenflux.equipment.lighting import LampFixture
 from greenflux.equipment.screens import MovableScreen, ScreenMaterial
@@ -151,6 +156,27 @@ class EnvelopeDefinition:
     cover_u_w_m2_k: float = 5.5
     screen_heat_loss_reduction: float = 0.35
     screen_solar_reduction: float = 0.45
+    cover_condensation_enabled: bool = False
+    cover_condensation_area_fraction: float = 1.0
+    cover_condensation_air_temperature_weight: float = 0.35
+    cover_condensation_time_constant_s: float = 1800.0
+    cover_condensation_heat_exchange_base_w_m2_k: float = 2.8
+    cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 1.2
+    cover_condensation_max_vapour_removed_kg_m2_s: float | None = None
+    screen_condensation_enabled: bool = False
+    screen_condensation_area_fraction: float = 1.0
+    screen_condensation_air_temperature_weight: float = 0.55
+    screen_condensation_time_constant_s: float = 900.0
+    screen_condensation_heat_exchange_base_w_m2_k: float = 1.8
+    screen_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 0.3
+    screen_condensation_max_vapour_removed_kg_m2_s: float | None = None
+    floor_condensation_enabled: bool = False
+    floor_condensation_area_fraction: float = 1.0
+    floor_condensation_air_temperature_weight: float = 0.85
+    floor_condensation_time_constant_s: float = 7200.0
+    floor_condensation_heat_exchange_base_w_m2_k: float = 1.5
+    floor_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 0.0
+    floor_condensation_max_vapour_removed_kg_m2_s: float | None = None
     boundaries: tuple[EnvelopeBoundaryDefinition, ...] = field(default_factory=tuple)
 
     @classmethod
@@ -166,6 +192,9 @@ class EnvelopeDefinition:
             raise ValueError("envelope.screen_heat_loss_reduction must be in [0, 1]")
         if not 0.0 <= self.screen_solar_reduction <= 1.0:
             raise ValueError("envelope.screen_solar_reduction must be in [0, 1]")
+        self.to_cover_condensation_surface()
+        self.to_screen_condensation_surface()
+        self.to_floor_condensation_surface()
         for boundary in self.boundaries:
             boundary.validate()
 
@@ -183,6 +212,39 @@ class EnvelopeDefinition:
         if assembly is None:
             return self.cover_u_w_m2_k
         return assembly.effective_u_w_m2_k
+
+    def to_cover_condensation_surface(self) -> CondensationSurface:
+        return CondensationSurface(
+            enabled=self.cover_condensation_enabled,
+            area_fraction=self.cover_condensation_area_fraction,
+            air_temperature_weight=self.cover_condensation_air_temperature_weight,
+            time_constant_s=self.cover_condensation_time_constant_s,
+            heat_exchange_base_w_m2_k=self.cover_condensation_heat_exchange_base_w_m2_k,
+            wind_heat_exchange_gain_w_m2_k_per_m_s=self.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
+            max_vapour_removed_kg_m2_s=self.cover_condensation_max_vapour_removed_kg_m2_s,
+        )
+
+    def to_screen_condensation_surface(self) -> CondensationSurface:
+        return CondensationSurface(
+            enabled=self.screen_condensation_enabled,
+            area_fraction=self.screen_condensation_area_fraction,
+            air_temperature_weight=self.screen_condensation_air_temperature_weight,
+            time_constant_s=self.screen_condensation_time_constant_s,
+            heat_exchange_base_w_m2_k=self.screen_condensation_heat_exchange_base_w_m2_k,
+            wind_heat_exchange_gain_w_m2_k_per_m_s=self.screen_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
+            max_vapour_removed_kg_m2_s=self.screen_condensation_max_vapour_removed_kg_m2_s,
+        )
+
+    def to_floor_condensation_surface(self) -> CondensationSurface:
+        return CondensationSurface(
+            enabled=self.floor_condensation_enabled,
+            area_fraction=self.floor_condensation_area_fraction,
+            air_temperature_weight=self.floor_condensation_air_temperature_weight,
+            time_constant_s=self.floor_condensation_time_constant_s,
+            heat_exchange_base_w_m2_k=self.floor_condensation_heat_exchange_base_w_m2_k,
+            wind_heat_exchange_gain_w_m2_k_per_m_s=self.floor_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
+            max_vapour_removed_kg_m2_s=self.floor_condensation_max_vapour_removed_kg_m2_s,
+        )
 
 
 @dataclass(frozen=True)
@@ -366,10 +428,10 @@ class VentilationDefinition:
 @dataclass(frozen=True)
 class HumidityControlDefinition:
     dehumidifier_capacity_kg_m2_s: float = 0.0
-    dehumidifier_electric_power_w_per_kg_s: float = 1.2e6
-    dehumidifier_sensible_heat_fraction: float = 0.65
+    dehumidifier_electric_power_w_per_kg_s: float = DEFAULT_DEHUMIDIFIER_ELECTRIC_POWER_W_PER_KG_S
+    dehumidifier_sensible_heat_fraction: float = DEFAULT_DEHUMIDIFIER_SENSIBLE_HEAT_FRACTION
     fogging_capacity_kg_m2_s: float = 0.0
-    fogging_pump_power_w_per_kg_s: float = 5.0e4
+    fogging_pump_power_w_per_kg_s: float = DEFAULT_FOGGING_PUMP_POWER_W_PER_KG_S
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "HumidityControlDefinition":
@@ -452,6 +514,29 @@ class CO2SourceDefinition:
 
 
 @dataclass(frozen=True)
+class CO2MixingDefinition:
+    local_volume_fraction: float = 1.0
+    exchange_rate_s: float = 0.0
+    injection_capture_fraction: float = 0.0
+    sensor_global_weight: float = 1.0
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "CO2MixingDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        self.to_local_mixing()
+
+    def to_local_mixing(self) -> CO2LocalMixing:
+        return CO2LocalMixing(
+            local_volume_fraction=self.local_volume_fraction,
+            exchange_rate_s=self.exchange_rate_s,
+            injection_capture_fraction=self.injection_capture_fraction,
+            sensor_global_weight=self.sensor_global_weight,
+        )
+
+
+@dataclass(frozen=True)
 class IrrigationDefinition:
     emitter_flow_l_h: float = 2.0
     emitters_per_m2: float = 2.5
@@ -503,6 +588,7 @@ class EquipmentInventory:
     dehumidifier: Dehumidifier | None
     fogging_system: FoggingSystem | None
     co2_source: CO2Tank | FlueGasCO2Source
+    co2_local_mixing: CO2LocalMixing
     dripper_line: DripperLine
     fertigation_solution: FertigationSolution
 
@@ -514,6 +600,7 @@ class EquipmentDefinition:
     ventilation: VentilationDefinition = field(default_factory=VentilationDefinition)
     humidity: HumidityControlDefinition = field(default_factory=HumidityControlDefinition)
     co2: CO2SourceDefinition = field(default_factory=CO2SourceDefinition)
+    co2_mixing: CO2MixingDefinition = field(default_factory=CO2MixingDefinition)
     irrigation: IrrigationDefinition = field(default_factory=IrrigationDefinition)
     low_pipe_heat_share: float = 0.68
     upper_pipe_heat_share: float = 0.32
@@ -526,6 +613,7 @@ class EquipmentDefinition:
         ventilation = VentilationDefinition.from_mapping(dict(values.pop("ventilation", {})))
         humidity = HumidityControlDefinition.from_mapping(dict(values.pop("humidity", {})))
         co2 = CO2SourceDefinition.from_mapping(dict(values.pop("co2", {})))
+        co2_mixing = CO2MixingDefinition.from_mapping(dict(values.pop("co2_mixing", {})))
         irrigation = IrrigationDefinition.from_mapping(dict(values.pop("irrigation", {})))
         return cls(
             lighting=lighting,
@@ -533,6 +621,7 @@ class EquipmentDefinition:
             ventilation=ventilation,
             humidity=humidity,
             co2=co2,
+            co2_mixing=co2_mixing,
             irrigation=irrigation,
             **_reject_unknown(cls, values),
         )
@@ -544,6 +633,7 @@ class EquipmentDefinition:
         self.ventilation.validate()
         self.humidity.validate()
         self.co2.validate()
+        self.co2_mixing.validate()
         self.irrigation.validate()
         if self.low_pipe_heat_share < 0.0 or self.upper_pipe_heat_share < 0.0:
             raise ValueError("pipe heat shares must be non-negative")
@@ -571,6 +661,7 @@ class EquipmentDefinition:
             dehumidifier=self.humidity.to_dehumidifier(),
             fogging_system=self.humidity.to_fogging_system(),
             co2_source=self.co2.to_source(),
+            co2_local_mixing=self.co2_mixing.to_local_mixing(),
             dripper_line=self.irrigation.to_dripper_line(),
             fertigation_solution=self.irrigation.to_solution(),
         )
@@ -651,6 +742,16 @@ class GreenhouseCalibrationProfile:
     co2_injection_timing_blend: float = 0.0
     co2_pulse_gain: float = 0.0
     co2_pulse_time_constant_s: float = 300.0
+    co2_local_volume_fraction: float = 1.0
+    co2_local_exchange_rate_s: float = 0.0
+    co2_local_injection_capture_fraction: float = 0.0
+    co2_sensor_global_weight: float = 1.0
+    dynamic_condensation_enabled: bool = False
+    cover_condensation_area_fraction: float = 1.0
+    cover_condensation_air_temperature_weight: float = 0.35
+    cover_condensation_time_constant_s: float = 1800.0
+    cover_condensation_heat_exchange_base_w_m2_k: float = 2.8
+    cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 1.2
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "GreenhouseCalibrationProfile":
@@ -691,6 +792,20 @@ class GreenhouseCalibrationProfile:
             raise ValueError("co2_pulse_gain must be non-negative")
         if self.co2_pulse_time_constant_s <= 0.0:
             raise ValueError("co2_pulse_time_constant_s must be positive")
+        CO2MixingDefinition(
+            local_volume_fraction=self.co2_local_volume_fraction,
+            exchange_rate_s=self.co2_local_exchange_rate_s,
+            injection_capture_fraction=self.co2_local_injection_capture_fraction,
+            sensor_global_weight=self.co2_sensor_global_weight,
+        ).validate()
+        CondensationSurface(
+            enabled=self.dynamic_condensation_enabled,
+            area_fraction=self.cover_condensation_area_fraction,
+            air_temperature_weight=self.cover_condensation_air_temperature_weight,
+            time_constant_s=self.cover_condensation_time_constant_s,
+            heat_exchange_base_w_m2_k=self.cover_condensation_heat_exchange_base_w_m2_k,
+            wind_heat_exchange_gain_w_m2_k_per_m_s=self.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
+        )
 
 
 @dataclass(frozen=True)
@@ -780,6 +895,12 @@ class GreenhouseProject:
             lighting_heat_fraction=self.equipment.lighting.heat_fraction,
             lighting_par_umol_j=self.equipment.lighting.par_efficiency_umol_j,
             co2_ventilation_exchange_multiplier=self.equipment.co2.ventilation_loss_multiplier,
+            co2_local_mixing=self.equipment.co2_mixing.to_local_mixing(),
+            cover_condensation=self.envelope.to_cover_condensation_surface(),
+            screen_condensation=self.envelope.to_screen_condensation_surface(),
+            floor_condensation=self.envelope.to_floor_condensation_surface(),
+            dehumidifier=self.equipment.humidity.to_dehumidifier(),
+            fogging_system=self.equipment.humidity.to_fogging_system(),
         )
 
     def to_greenhouse_1_parameters(self) -> Greenhouse1Parameters:
@@ -841,6 +962,7 @@ def _to_mapping(value):
 
 __all__ = [
     "CO2SourceDefinition",
+    "CO2MixingDefinition",
     "CropDefinition",
     "EnvelopeBoundaryDefinition",
     "EnvelopeDefinition",

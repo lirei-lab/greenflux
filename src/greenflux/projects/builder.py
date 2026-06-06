@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from statistics import mean
 from pathlib import Path
 
+from greenflux.constants import co2_ppm_to_mg_m3, celsius_to_kelvin
 from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.io.calibration_data import CalibrationClimateRecord, load_agc_climate_records, load_greenlight_raw_records
-from greenflux.projects.schema import GreenhouseProject, SimulationCaseDefinition
+from greenflux.projects.schema import GreenhouseCalibrationProfile, GreenhouseProject, SimulationCaseDefinition
 from greenflux.simulators.core import SimulationResult, simulate_fixed_step
 from greenflux.systems.greenhouse_1 import Greenhouse1Parameters
 from greenflux.systems.greenhouse_unit import GreenhouseUnit, GreenhouseUnitInputs, GreenhouseUnitParameters, GreenhouseUnitState, GreenhouseUnitStep
@@ -32,6 +34,46 @@ class GreenhouseUnitWeatherControls:
     screen_closure: float = 0.0
     heating_power_w_m2: float = 0.0
     lighting_power_w_m2: float = 0.0
+    co2_injection_mg_m2_s: float = 0.0
+    crop_water_stress: float = 1.0
+    dehumidifier_control: float = 0.0
+    fogging_control: float = 0.0
+    irrigation_control: float = 0.0
+    drain_target_fraction: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.co2_injection_mg_m2_s < 0.0:
+            raise ValueError("co2_injection_mg_m2_s must be non-negative")
+        if not 0.0 <= self.crop_water_stress <= 1.0:
+            raise ValueError("crop_water_stress must be in [0, 1]")
+        if not 0.0 <= self.dehumidifier_control <= 1.0:
+            raise ValueError("dehumidifier_control must be in [0, 1]")
+        if not 0.0 <= self.fogging_control <= 1.0:
+            raise ValueError("fogging_control must be in [0, 1]")
+        if not 0.0 <= self.irrigation_control <= 1.0:
+            raise ValueError("irrigation_control must be in [0, 1]")
+        if not 0.0 <= self.drain_target_fraction <= 1.0:
+            raise ValueError("drain_target_fraction must be in [0, 1]")
+
+
+@dataclass(frozen=True)
+class CalibrationControlDataset:
+    """Measured actuator/control records aligned with a project forcing source."""
+
+    records: tuple[CalibrationClimateRecord, ...]
+    source_path: str
+
+    def __post_init__(self) -> None:
+        if not self.records:
+            raise ValueError("control dataset must contain at least one record")
+
+    def record_at(self, time_s: float) -> CalibrationClimateRecord:
+        selected = self.records[0]
+        for record in self.records:
+            if record.time_s > time_s:
+                break
+            selected = record
+        return selected
 
 
 def build_greenhouse_unit(project: GreenhouseProject) -> GreenhouseUnit:
@@ -50,9 +92,9 @@ def initial_greenhouse_unit_state(
     project.validate()
     crop_model = StagedTomatoCropModel(parameters=project.crop.parameters, fruit_parameters=project.crop.fruit_development)
     return GreenhouseUnitState(
-        air_temperature_k=air_temperature_c + 273.15,
+        air_temperature_k=celsius_to_kelvin(air_temperature_c),
         vapour_pressure_pa=water_vapour_pressure(air_temperature_c, relative_humidity_percent),
-        co2_mg_m3=co2_ppm * 1.94,
+        co2_mg_m3=co2_ppm_to_mg_m3(co2_ppm),
         crop=crop_model.initial_state(),
     )
 
@@ -87,19 +129,36 @@ def greenhouse_unit_weather_input_schedule(
     weather: WeatherDataset,
     *,
     controls: GreenhouseUnitWeatherControls | None = None,
+    project: GreenhouseProject | None = None,
+    measured_controls: CalibrationControlDataset | None = None,
+    calibration_profile: GreenhouseCalibrationProfile | None = None,
 ):
     """Build a hold-previous input schedule from measured weather records."""
 
     weather_controls = controls or GreenhouseUnitWeatherControls()
 
-    def schedule(time_s: float, _state: GreenhouseUnitState) -> GreenhouseUnitInputs:
+    def schedule(time_s: float, state: GreenhouseUnitState) -> GreenhouseUnitInputs:
         record = weather.record_at(time_s)
-        return record.to_greenhouse_unit_inputs(
+        base = record.to_greenhouse_unit_inputs(
             outside_co2_mg_m3=weather_controls.outside_co2_mg_m3,
             roof_opening=weather_controls.roof_opening,
             screen_closure=weather_controls.screen_closure,
             heating_power_w_m2=weather_controls.heating_power_w_m2,
             lighting_power_w_m2=weather_controls.lighting_power_w_m2,
+            co2_injection_mg_m2_s=weather_controls.co2_injection_mg_m2_s,
+            crop_water_stress=weather_controls.crop_water_stress,
+            dehumidifier_control=weather_controls.dehumidifier_control,
+            fogging_control=weather_controls.fogging_control,
+        )
+        if project is None or measured_controls is None:
+            return base
+        return _apply_measured_controls(
+            project,
+            base,
+            measured_controls.record_at(time_s),
+            state,
+            controls=weather_controls,
+            calibration_profile=calibration_profile,
         )
 
     return schedule
@@ -111,6 +170,7 @@ def simulate_project_greenhouse_unit(
     case_name: str,
     weather: WeatherDataset | None = None,
     controls: GreenhouseUnitWeatherControls | None = None,
+    use_measured_controls: bool = True,
     data_root: str | Path = "data/raw",
     project_root: str | Path = ".",
     initial_state: GreenhouseUnitState | None = None,
@@ -124,12 +184,23 @@ def simulate_project_greenhouse_unit(
         data_root=data_root,
         project_root=project_root,
     )
+    control_dataset = None if weather is not None or not use_measured_controls else resolve_project_control_dataset(
+        project,
+        case_name=case_name,
+        data_root=data_root,
+    )
     state = initial_state or initial_greenhouse_unit_state(project)
     unit = build_greenhouse_unit(project)
     return simulate_fixed_step(
         unit,
         initial_state=state,
-        input_schedule=greenhouse_unit_weather_input_schedule(dataset, controls=controls),
+        input_schedule=greenhouse_unit_weather_input_schedule(
+            dataset,
+            controls=controls,
+            project=project,
+            measured_controls=control_dataset,
+            calibration_profile=_default_calibration_profile(project),
+        ),
         start_s=case.start_s,
         stop_s=case.stop_s,
         dt_s=case.dt_s,
@@ -170,6 +241,33 @@ def _resolve_forcing_source(source: str, *, data_root: Path) -> WeatherDataset |
     return None
 
 
+def resolve_project_control_dataset(
+    project: GreenhouseProject,
+    *,
+    case_name: str | None = None,
+    data_root: str | Path = "data/raw",
+) -> CalibrationControlDataset | None:
+    """Resolve measured actuator/control records for supported forcing sources."""
+
+    case = project.simulation_case(case_name) if case_name is not None else None
+    source = case.forcing_source if case is not None else None
+    if not source:
+        return None
+    parts = source.split(":", 1)
+    family = parts[0].strip().lower()
+    detail = parts[1].strip() if len(parts) == 2 else ""
+    root = Path(data_root)
+    if family == "greenlight":
+        installation = detail or "HPS"
+        records = load_greenlight_raw_records(root / "greenlight_led_hps", installation=installation)
+        return _subset_control_dataset(CalibrationControlDataset(records=records, source_path=f"greenlight:{installation}"), case)
+    if family in {"agc", "agc_2019"}:
+        team = detail or "Reference"
+        records = load_agc_climate_records(root / "agc_2019", team=team)
+        return _subset_control_dataset(CalibrationControlDataset(records=records, source_path=f"agc_2019:{team}"), case)
+    return None
+
+
 def _weather_from_calibration_records(
     records: tuple[CalibrationClimateRecord, ...],
     *,
@@ -192,19 +290,152 @@ def _weather_from_calibration_records(
     return WeatherDataset(records=weather_records, source_path=source_format)
 
 
+def _subset_control_dataset(
+    dataset: CalibrationControlDataset,
+    case: SimulationCaseDefinition | None,
+) -> CalibrationControlDataset:
+    if case is None:
+        return dataset
+    records = tuple(record for record in dataset.records if case.start_s <= record.time_s <= case.stop_s)
+    return CalibrationControlDataset(records=records, source_path=dataset.source_path) if records else dataset
+
+
 def _subset_for_case(dataset: WeatherDataset, case: SimulationCaseDefinition | None) -> WeatherDataset:
     if case is None:
         return dataset
     return dataset.subset(start_s=case.start_s, stop_s=case.stop_s)
 
 
+def _apply_measured_controls(
+    project: GreenhouseProject,
+    base: GreenhouseUnitInputs,
+    record: CalibrationClimateRecord,
+    state: GreenhouseUnitState,
+    *,
+    controls: GreenhouseUnitWeatherControls,
+    calibration_profile: GreenhouseCalibrationProfile | None,
+) -> GreenhouseUnitInputs:
+    profile = calibration_profile or GreenhouseCalibrationProfile()
+    roof_opening = controls.roof_opening
+    measured_roof = _mean_defined(record.vent_lee_percent, record.vent_wind_percent)
+    if measured_roof is not None:
+        roof_opening = _fraction(profile.ventilation_opening_scale * measured_roof / 100.0)
+    screen_closure = controls.screen_closure
+    measured_screen = _max_defined(record.energy_screen_percent, record.blackout_screen_percent)
+    if measured_screen is not None:
+        screen_closure = _fraction(measured_screen / 100.0)
+    lighting_power = controls.lighting_power_w_m2
+    if record.lighting_percent is not None:
+        lighting_power = project.equipment.lighting.installed_power_w_m2 * _fraction(record.lighting_percent / 100.0)
+    heating_power = controls.heating_power_w_m2
+    pipe_heat = _pipe_heating_proxy_w_m2(
+        record,
+        state,
+        floor_area_m2=project.geometry.floor_area_m2,
+        multiplier=profile.pipe_heat_transfer_multiplier,
+    )
+    if pipe_heat is not None:
+        heating_power = pipe_heat
+    co2_injection = controls.co2_injection_mg_m2_s
+    co2_signal = _co2_signal(record.co2_injection)
+    if co2_signal is not None:
+        co2_injection = (
+            profile.co2_injection_duty_factor
+            * project.equipment.effective_co2_injection_capacity_mg_m2_s
+            * co2_signal
+        )
+    return GreenhouseUnitInputs(
+        outside_temperature_k=base.outside_temperature_k,
+        outside_relative_humidity_percent=base.outside_relative_humidity_percent,
+        outside_co2_mg_m3=base.outside_co2_mg_m3,
+        wind_speed_m_s=base.wind_speed_m_s,
+        global_radiation_w_m2=base.global_radiation_w_m2,
+        sky_temperature_k=base.sky_temperature_k,
+        roof_opening=roof_opening,
+        screen_closure=screen_closure,
+        heating_power_w_m2=heating_power,
+        lighting_power_w_m2=lighting_power,
+        co2_injection_mg_m2_s=co2_injection,
+        crop_water_stress=base.crop_water_stress,
+        vapour_source_kg_m2_s=base.vapour_source_kg_m2_s,
+        vapour_sink_kg_m2_s=base.vapour_sink_kg_m2_s,
+        cover_condensation_exposure_fraction=1.0 - screen_closure * project.envelope.screen_heat_loss_reduction,
+        screen_condensation_exposure_fraction=base.screen_condensation_exposure_fraction,
+        floor_condensation_exposure_fraction=base.floor_condensation_exposure_fraction,
+        dehumidifier_control=base.dehumidifier_control,
+        fogging_control=base.fogging_control,
+    )
+
+
+def _default_calibration_profile(project: GreenhouseProject) -> GreenhouseCalibrationProfile | None:
+    try:
+        return project.calibration_profile()
+    except KeyError:
+        return None
+
+
+def _pipe_heating_proxy_w_m2(
+    record: CalibrationClimateRecord,
+    state: GreenhouseUnitState,
+    *,
+    floor_area_m2: float,
+    multiplier: float,
+) -> float | None:
+    if record.pipe_grow_temperature_c is None and record.pipe_low_temperature_c is None:
+        return None
+    from greenflux.equipment.heating import PipeHeatingNetwork
+
+    heat_flux = 0.0
+    if record.pipe_low_temperature_c is not None:
+        heat_flux += PipeHeatingNetwork.greenlight_pipe_rail(
+            floor_area_m2=floor_area_m2,
+            heat_transfer_multiplier=multiplier,
+        ).heat_output(
+            pipe_temperature_k=celsius_to_kelvin(record.pipe_low_temperature_c),
+            air_temperature_k=state.air_temperature_k,
+        ).heat_flux_w_m2
+    if record.pipe_grow_temperature_c is not None:
+        heat_flux += PipeHeatingNetwork.greenlight_grow_pipe(
+            floor_area_m2=floor_area_m2,
+            heat_transfer_multiplier=multiplier,
+        ).heat_output(
+            pipe_temperature_k=celsius_to_kelvin(record.pipe_grow_temperature_c),
+            air_temperature_k=state.air_temperature_k,
+        ).heat_flux_w_m2
+    return max(0.0, heat_flux)
+
+
+def _co2_signal(value: float | None) -> float | None:
+    if value is None:
+        return None
+    if value == 2.0:
+        return 0.0
+    return _fraction(value)
+
+
+def _mean_defined(*values: float | None) -> float | None:
+    defined = tuple(value for value in values if value is not None)
+    return mean(defined) if defined else None
+
+
+def _max_defined(*values: float | None) -> float | None:
+    defined = tuple(value for value in values if value is not None)
+    return max(defined) if defined else None
+
+
+def _fraction(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
 __all__ = [
     "GreenhouseUnitWeatherControls",
     "ProjectModelBundle",
+    "CalibrationControlDataset",
     "build_greenhouse_unit",
     "build_project_model_bundle",
     "greenhouse_unit_weather_input_schedule",
     "initial_greenhouse_unit_state",
+    "resolve_project_control_dataset",
     "resolve_project_weather",
     "simulate_project_greenhouse_unit",
 ]

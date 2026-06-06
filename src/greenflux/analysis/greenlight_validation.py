@@ -13,6 +13,14 @@ from statistics import mean
 from greenflux.analysis.metrics import DynamicRegressionMetrics, RegressionMetrics
 from greenflux.analysis.optimization import BoundedOptimizationOptions, BoundedParameter, minimize_bounded_parameters
 from greenflux.components.air import GreenhouseAirParameters
+from greenflux.constants import (
+    DEFAULT_LATENT_HUMIDITY_CAPACITY_KG_M2_S,
+    STANDARD_OUTDOOR_CO2_PPM,
+    co2_mg_m3_to_ppm,
+    co2_ppm_to_mg_m3,
+    celsius_to_kelvin,
+    kelvin_to_celsius,
+)
 from greenflux.equations.psychrometrics import (
     relative_humidity_from_vapour_pressure,
     saturated_vapour_pressure,
@@ -20,10 +28,12 @@ from greenflux.equations.psychrometrics import (
 )
 from greenflux.equipment.co2 import CO2DosingMemory
 from greenflux.equipment.heating import PipeHeatingNetwork
+from greenflux.equipment.sizing import capacity_per_floor_area
 from greenflux.flows.mass_transfer import vapour_condensation_flow
 from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects.builder import build_greenhouse_unit, initial_greenhouse_unit_state
 from greenflux.projects.schema import (
+    CO2MixingDefinition,
     CO2SourceDefinition,
     CropDefinition,
     EquipmentDefinition,
@@ -39,7 +49,11 @@ from greenflux.systems.greenhouse_unit import GreenhouseUnitFluxes, GreenhouseUn
 
 
 GREENLIGHT_FLOOR_AREA_M2 = 144.0
-GREENLIGHT_CO2_CAPACITY_MG_M2_S = 720.0 / GREENLIGHT_FLOOR_AREA_M2
+GREENLIGHT_CO2_TANK_CAPACITY_MG_S = 720.0
+GREENLIGHT_CO2_CAPACITY_MG_M2_S = capacity_per_floor_area(
+    GREENLIGHT_CO2_TANK_CAPACITY_MG_S,
+    GREENLIGHT_FLOOR_AREA_M2,
+)
 
 
 @dataclass(frozen=True)
@@ -60,6 +74,7 @@ class GreenLightSimulationSample:
     measured_co2_injection_signal: float
     co2_injection_mg_m2_s: float
     vapour_condensation_kg_m2_s: float
+    simulated_global_co2_ppm: float = 0.0
     crop_lai: float = 0.0
     crop_buffer_g_m2: float = 0.0
     crop_leaf_g_m2: float = 0.0
@@ -68,6 +83,14 @@ class GreenLightSimulationSample:
     crop_harvested_g_m2: float = 0.0
     crop_transpiration_kg_m2_s: float = 0.0
     crop_co2_exchange_mg_m2_s: float = 0.0
+    dehumidifier_control: float = 0.0
+    fogging_control: float = 0.0
+    dehumidifier_vapour_removed_kg_m2_s: float = 0.0
+    fogging_vapour_added_kg_m2_s: float = 0.0
+
+    @property
+    def balance_co2_ppm(self) -> float:
+        return self.simulated_global_co2_ppm or self.simulated_co2_ppm
 
 
 @dataclass(frozen=True)
@@ -90,6 +113,42 @@ class GreenLightResidualAttributionSample:
     heating_power_w_m2: float
     crop_transpiration_kg_m2_s: float
     crop_co2_exchange_mg_m2_s: float
+
+
+@dataclass(frozen=True)
+class GreenLightHumidityControlInferenceSample:
+    """Equivalent humidity-control action inferred from vapour residuals."""
+
+    time_s: float
+    dt_s: float
+    inferred_dehumidification_kg_m2_s: float
+    inferred_fogging_kg_m2_s: float
+    dehumidifier_control: float
+    fogging_control: float
+    unexplained_vapour_source_kg_m2_s: float
+    unexplained_vapour_sink_kg_m2_s: float
+    roof_opening: float
+    screen_closure: float
+    lighting_power_w_m2: float
+    heating_power_w_m2: float
+    crop_transpiration_kg_m2_s: float
+
+
+@dataclass(frozen=True)
+class GreenLightHumidityControlCommand:
+    """External humidity-control command applied during a replay step."""
+
+    time_s: float
+    dehumidifier_control: float = 0.0
+    fogging_control: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.time_s < 0.0:
+            raise ValueError("time_s must be non-negative")
+        if not 0.0 <= self.dehumidifier_control <= 1.0:
+            raise ValueError("dehumidifier_control must be in [0, 1]")
+        if not 0.0 <= self.fogging_control <= 1.0:
+            raise ValueError("fogging_control must be in [0, 1]")
 
 
 @dataclass(frozen=True)
@@ -146,6 +205,16 @@ class GreenLightValidationResult:
     co2_injection_timing_blend: float
     co2_pulse_gain: float
     co2_pulse_time_constant_s: float
+    co2_local_volume_fraction: float
+    co2_local_exchange_rate_s: float
+    co2_local_injection_capture_fraction: float
+    co2_sensor_global_weight: float
+    dynamic_condensation_enabled: bool
+    cover_condensation_area_fraction: float
+    cover_condensation_air_temperature_weight: float
+    cover_condensation_time_constant_s: float
+    cover_condensation_heat_exchange_base_w_m2_k: float
+    cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float
     co2_injection_duty_factor: float
     condensation_multiplier: float
     samples: tuple[GreenLightSimulationSample, ...]
@@ -182,6 +251,22 @@ class GreenLightValidationResult:
 
         return greenlight_residual_summary(self.residual_attribution())
 
+    def humidity_control_inference(
+        self,
+        *,
+        dehumidifier_capacity_kg_m2_s: float = DEFAULT_LATENT_HUMIDITY_CAPACITY_KG_M2_S,
+        fogging_capacity_kg_m2_s: float = DEFAULT_LATENT_HUMIDITY_CAPACITY_KG_M2_S,
+        deadband_kg_m2_s: float = 2.5e-7,
+    ) -> tuple[GreenLightHumidityControlInferenceSample, ...]:
+        """Return equivalent hidden dehumidifier/fogging action from vapour residuals."""
+
+        return infer_greenlight_humidity_control_schedule(
+            self.residual_attribution(),
+            dehumidifier_capacity_kg_m2_s=dehumidifier_capacity_kg_m2_s,
+            fogging_capacity_kg_m2_s=fogging_capacity_kg_m2_s,
+            deadband_kg_m2_s=deadband_kg_m2_s,
+        )
+
 
 @dataclass(frozen=True)
 class GreenLightFidelityTargets:
@@ -216,6 +301,16 @@ class GreenLightCalibrationParameters:
     co2_injection_timing_blend: float = 0.0
     co2_pulse_gain: float = 0.0
     co2_pulse_time_constant_s: float = 300.0
+    co2_local_volume_fraction: float = 1.0
+    co2_local_exchange_rate_s: float = 0.0
+    co2_local_injection_capture_fraction: float = 0.0
+    co2_sensor_global_weight: float = 1.0
+    dynamic_condensation_enabled: bool = False
+    cover_condensation_area_fraction: float = 1.0
+    cover_condensation_air_temperature_weight: float = 0.35
+    cover_condensation_time_constant_s: float = 1800.0
+    cover_condensation_heat_exchange_base_w_m2_k: float = 2.8
+    cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 1.2
 
 
 @dataclass(frozen=True)
@@ -365,8 +460,21 @@ def simulate_greenlight_open_loop(
     co2_injection_timing_blend: float = 0.0,
     co2_pulse_gain: float = 0.0,
     co2_pulse_time_constant_s: float = 300.0,
+    co2_local_volume_fraction: float = 1.0,
+    co2_local_exchange_rate_s: float = 0.0,
+    co2_local_injection_capture_fraction: float = 0.0,
+    co2_sensor_global_weight: float = 1.0,
+    dynamic_condensation_enabled: bool = False,
+    cover_condensation_area_fraction: float = 1.0,
+    cover_condensation_air_temperature_weight: float = 0.35,
+    cover_condensation_time_constant_s: float = 1800.0,
+    cover_condensation_heat_exchange_base_w_m2_k: float = 2.8,
+    cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 1.2,
     co2_injection_duty_factor: float = 1.0,
     condensation_multiplier: float = 1.0,
+    humidity_control_schedule: tuple[GreenLightHumidityControlCommand, ...] = (),
+    dehumidifier_capacity_kg_m2_s: float = 0.0,
+    fogging_capacity_kg_m2_s: float = 0.0,
 ) -> GreenLightValidationResult:
     if len(records) < 2:
         raise ValueError("at least two records are required")
@@ -379,6 +487,18 @@ def simulate_greenlight_open_loop(
         vent_flow_resistance_coefficient=vent_flow_resistance_coefficient,
         co2_capacity_multiplier=co2_capacity_multiplier,
         co2_ventilation_loss_multiplier=co2_ventilation_loss_multiplier,
+        co2_local_volume_fraction=co2_local_volume_fraction,
+        co2_local_exchange_rate_s=co2_local_exchange_rate_s,
+        co2_local_injection_capture_fraction=co2_local_injection_capture_fraction,
+        co2_sensor_global_weight=co2_sensor_global_weight,
+        dynamic_condensation_enabled=dynamic_condensation_enabled,
+        cover_condensation_area_fraction=cover_condensation_area_fraction,
+        cover_condensation_air_temperature_weight=cover_condensation_air_temperature_weight,
+        cover_condensation_time_constant_s=cover_condensation_time_constant_s,
+        cover_condensation_heat_exchange_base_w_m2_k=cover_condensation_heat_exchange_base_w_m2_k,
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
+        dehumidifier_capacity_kg_m2_s=dehumidifier_capacity_kg_m2_s,
+        fogging_capacity_kg_m2_s=fogging_capacity_kg_m2_s,
     )
     unit = build_greenhouse_unit(project)
     state = initial_greenhouse_unit_state(
@@ -391,6 +511,7 @@ def simulate_greenlight_open_loop(
     samples: list[GreenLightSimulationSample] = []
     co2_memory = CO2DosingMemory(pulse_gain=co2_pulse_gain, time_constant_s=co2_pulse_time_constant_s)
     co2_memory_control = 0.0
+    humidity_controls_by_time = _humidity_controls_by_time(humidity_control_schedule)
     for index, record in enumerate(records[:-1]):
         next_record = records[index + 1]
         dt_s = next_record.time_s - record.time_s
@@ -416,6 +537,7 @@ def simulate_greenlight_open_loop(
             co2_injection_duty_factor=co2_injection_duty_factor,
             co2_effective_signal=co2_memory_output.effective_control,
             condensation_multiplier=condensation_multiplier,
+            humidity_control=humidity_controls_by_time.get(next_record.time_s),
         )
         step = unit.step(state, inputs, dt_s=dt_s, time_s=record.time_s)
         state = step.state
@@ -444,6 +566,16 @@ def simulate_greenlight_open_loop(
         co2_injection_timing_blend=co2_injection_timing_blend,
         co2_pulse_gain=co2_pulse_gain,
         co2_pulse_time_constant_s=co2_pulse_time_constant_s,
+        co2_local_volume_fraction=project.equipment.co2_mixing.local_volume_fraction,
+        co2_local_exchange_rate_s=project.equipment.co2_mixing.exchange_rate_s,
+        co2_local_injection_capture_fraction=project.equipment.co2_mixing.injection_capture_fraction,
+        co2_sensor_global_weight=project.equipment.co2_mixing.sensor_global_weight,
+        dynamic_condensation_enabled=project.envelope.cover_condensation_enabled,
+        cover_condensation_area_fraction=project.envelope.cover_condensation_area_fraction,
+        cover_condensation_air_temperature_weight=project.envelope.cover_condensation_air_temperature_weight,
+        cover_condensation_time_constant_s=project.envelope.cover_condensation_time_constant_s,
+        cover_condensation_heat_exchange_base_w_m2_k=project.envelope.cover_condensation_heat_exchange_base_w_m2_k,
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=project.envelope.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
         co2_injection_duty_factor=co2_injection_duty_factor,
         condensation_multiplier=condensation_multiplier,
         samples=tuple(samples),
@@ -460,6 +592,18 @@ def _project_with_greenlight_calibration(
     vent_flow_resistance_coefficient: float,
     co2_capacity_multiplier: float,
     co2_ventilation_loss_multiplier: float,
+    co2_local_volume_fraction: float,
+    co2_local_exchange_rate_s: float,
+    co2_local_injection_capture_fraction: float,
+    co2_sensor_global_weight: float,
+    dynamic_condensation_enabled: bool,
+    cover_condensation_area_fraction: float,
+    cover_condensation_air_temperature_weight: float,
+    cover_condensation_time_constant_s: float,
+    cover_condensation_heat_exchange_base_w_m2_k: float,
+    cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float,
+    dehumidifier_capacity_kg_m2_s: float,
+    fogging_capacity_kg_m2_s: float,
 ) -> GreenhouseProject:
     if vent_area_multiplier <= 0.0:
         raise ValueError("vent_area_multiplier must be positive")
@@ -469,12 +613,34 @@ def _project_with_greenlight_calibration(
         raise ValueError("co2_capacity_multiplier must be non-negative")
     if co2_ventilation_loss_multiplier < 0.0:
         raise ValueError("co2_ventilation_loss_multiplier must be non-negative")
+    if dehumidifier_capacity_kg_m2_s < 0.0:
+        raise ValueError("dehumidifier_capacity_kg_m2_s must be non-negative")
+    if fogging_capacity_kg_m2_s < 0.0:
+        raise ValueError("fogging_capacity_kg_m2_s must be non-negative")
+    co2_mixing = CO2MixingDefinition(
+        local_volume_fraction=co2_local_volume_fraction,
+        exchange_rate_s=co2_local_exchange_rate_s,
+        injection_capture_fraction=co2_local_injection_capture_fraction,
+        sensor_global_weight=co2_sensor_global_weight,
+    )
+    co2_mixing.validate()
+    calibrated_envelope = replace(
+        project.envelope,
+        cover_condensation_enabled=dynamic_condensation_enabled,
+        cover_condensation_area_fraction=cover_condensation_area_fraction,
+        cover_condensation_air_temperature_weight=cover_condensation_air_temperature_weight,
+        cover_condensation_time_constant_s=cover_condensation_time_constant_s,
+        cover_condensation_heat_exchange_base_w_m2_k=cover_condensation_heat_exchange_base_w_m2_k,
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
+    )
+    calibrated_envelope.validate()
     ventilation = project.equipment.ventilation
     calibrated_roof_ratio = ventilation.effective_roof_to_floor_area_ratio(
         floor_area_m2=project.geometry.floor_area_m2,
     ) * vent_area_multiplier
     calibrated_project = replace(
         project,
+        envelope=calibrated_envelope,
         equipment=replace(
             project.equipment,
             ventilation=replace(
@@ -493,6 +659,12 @@ def _project_with_greenlight_calibration(
                 capacity_multiplier=co2_capacity_multiplier,
                 ventilation_loss_multiplier=co2_ventilation_loss_multiplier,
             ),
+            co2_mixing=co2_mixing,
+            humidity=replace(
+                project.equipment.humidity,
+                dehumidifier_capacity_kg_m2_s=dehumidifier_capacity_kg_m2_s,
+                fogging_capacity_kg_m2_s=fogging_capacity_kg_m2_s,
+            ),
         ),
     )
     if effective_envelope_u_w_m2_k is None:
@@ -500,7 +672,7 @@ def _project_with_greenlight_calibration(
     return replace(
         calibrated_project,
         envelope=replace(
-            calibrated_project.envelope,
+            calibrated_envelope,
             cover_u_w_m2_k=effective_envelope_u_w_m2_k,
             boundaries=(),
         ),
@@ -707,6 +879,19 @@ def calibrate_greenlight_environment(
     candidate_ventilation_scales: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5),
     candidate_co2_duty_factors: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0),
     candidate_condensation_multipliers: tuple[float, ...] = (0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0),
+    candidate_co2_mixing_parameters: tuple[tuple[float, float, float, float], ...] = (
+        (1.0, 0.0, 0.0, 1.0),
+        (0.25, 0.001, 0.3, 0.0),
+        (0.5, 0.001, 0.3, 0.0),
+        (0.25, 0.003, 0.3, 0.25),
+        (0.25, 0.01, 0.1, 0.75),
+    ),
+    candidate_cover_condensation_parameters: tuple[tuple[bool, float, float, float, float, float], ...] = (
+        (False, 1.0, 0.35, 1800.0, 2.8, 1.2),
+        (True, 0.6, 0.25, 900.0, 2.8, 1.2),
+        (True, 1.0, 0.35, 1800.0, 2.8, 1.2),
+        (True, 1.0, 0.2, 3600.0, 3.5, 1.6),
+    ),
     use_scipy: bool = True,
     scipy_max_evaluations: int = 240,
 ) -> GreenLightReplayCalibrationResult:
@@ -719,6 +904,8 @@ def calibrate_greenlight_environment(
     _require_candidates("candidate ventilation scales", candidate_ventilation_scales)
     _require_candidates("candidate CO2 duty factors", candidate_co2_duty_factors)
     _require_candidates("candidate condensation multipliers", candidate_condensation_multipliers)
+    _require_co2_mixing_candidates(candidate_co2_mixing_parameters)
+    _require_cover_condensation_candidates(candidate_cover_condensation_parameters)
 
     valid_records, dropped_count = filter_greenlight_replay_records(records)
     if len(valid_records) < 3:
@@ -764,6 +951,46 @@ def calibrate_greenlight_environment(
                 validation = selected_validation
                 best_score = selected_score
                 history.append((f"round_{round_index + 1}.{field_name}", best_score, parameters))
+        selected_parameters = parameters
+        selected_validation = validation
+        selected_score = best_score
+        for candidate in candidate_co2_mixing_parameters:
+            trial_parameters = replace(parameters, **_co2_mixing_candidate_fields(candidate))
+            trial_validation = validate_greenlight_with_parameters(
+                valid_records,
+                trial_parameters,
+                installation=installation,
+            )
+            trial_score = objective.score(trial_validation)
+            if trial_score < selected_score:
+                selected_parameters = trial_parameters
+                selected_validation = trial_validation
+                selected_score = trial_score
+        if selected_score < best_score:
+            parameters = selected_parameters
+            validation = selected_validation
+            best_score = selected_score
+            history.append((f"round_{round_index + 1}.co2_local_mixing", best_score, parameters))
+        selected_parameters = parameters
+        selected_validation = validation
+        selected_score = best_score
+        for candidate in candidate_cover_condensation_parameters:
+            trial_parameters = replace(parameters, **_cover_condensation_candidate_fields(candidate))
+            trial_validation = validate_greenlight_with_parameters(
+                valid_records,
+                trial_parameters,
+                installation=installation,
+            )
+            trial_score = objective.score(trial_validation)
+            if trial_score < selected_score:
+                selected_parameters = trial_parameters
+                selected_validation = trial_validation
+                selected_score = trial_score
+        if selected_score < best_score:
+            parameters = selected_parameters
+            validation = selected_validation
+            best_score = selected_score
+            history.append((f"round_{round_index + 1}.cover_condensation", best_score, parameters))
 
     optimizer_backend = None
     optimizer_message = None
@@ -834,6 +1061,16 @@ def validate_greenlight_with_parameters(
         co2_injection_timing_blend=parameters.co2_injection_timing_blend,
         co2_pulse_gain=parameters.co2_pulse_gain,
         co2_pulse_time_constant_s=parameters.co2_pulse_time_constant_s,
+        co2_local_volume_fraction=parameters.co2_local_volume_fraction,
+        co2_local_exchange_rate_s=parameters.co2_local_exchange_rate_s,
+        co2_local_injection_capture_fraction=parameters.co2_local_injection_capture_fraction,
+        co2_sensor_global_weight=parameters.co2_sensor_global_weight,
+        dynamic_condensation_enabled=parameters.dynamic_condensation_enabled,
+        cover_condensation_area_fraction=parameters.cover_condensation_area_fraction,
+        cover_condensation_air_temperature_weight=parameters.cover_condensation_air_temperature_weight,
+        cover_condensation_time_constant_s=parameters.cover_condensation_time_constant_s,
+        cover_condensation_heat_exchange_base_w_m2_k=parameters.cover_condensation_heat_exchange_base_w_m2_k,
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=parameters.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
         co2_injection_duty_factor=parameters.co2_injection_duty_factor,
         condensation_multiplier=parameters.condensation_multiplier,
     )
@@ -921,10 +1158,70 @@ def _refine_environment_parameters_with_scipy(
             upper_bound=1800.0,
         ),
         BoundedParameter(
+            "co2_local_volume_fraction",
+            parameters.co2_local_volume_fraction,
+            lower_bound=0.05,
+            upper_bound=1.0,
+        ),
+        BoundedParameter(
+            "co2_local_exchange_rate_s",
+            parameters.co2_local_exchange_rate_s,
+            lower_bound=0.0,
+            upper_bound=0.03,
+        ),
+        BoundedParameter(
+            "co2_local_injection_capture_fraction",
+            parameters.co2_local_injection_capture_fraction,
+            lower_bound=0.0,
+            upper_bound=1.0,
+        ),
+        BoundedParameter(
+            "co2_sensor_global_weight",
+            parameters.co2_sensor_global_weight,
+            lower_bound=0.0,
+            upper_bound=1.0,
+        ),
+        BoundedParameter(
             "condensation_multiplier",
             parameters.condensation_multiplier,
             lower_bound=0.0,
             upper_bound=4.0,
+        ),
+        BoundedParameter(
+            "dynamic_condensation_enabled",
+            1.0 if parameters.dynamic_condensation_enabled else 0.0,
+            lower_bound=0.0,
+            upper_bound=1.0,
+        ),
+        BoundedParameter(
+            "cover_condensation_area_fraction",
+            parameters.cover_condensation_area_fraction,
+            lower_bound=0.05,
+            upper_bound=1.0,
+        ),
+        BoundedParameter(
+            "cover_condensation_air_temperature_weight",
+            parameters.cover_condensation_air_temperature_weight,
+            lower_bound=0.0,
+            upper_bound=0.8,
+        ),
+        BoundedParameter(
+            "cover_condensation_time_constant_s",
+            parameters.cover_condensation_time_constant_s,
+            lower_bound=300.0,
+            upper_bound=7200.0,
+        ),
+        BoundedParameter(
+            "cover_condensation_heat_exchange_base_w_m2_k",
+            parameters.cover_condensation_heat_exchange_base_w_m2_k,
+            lower_bound=0.5,
+            upper_bound=8.0,
+        ),
+        BoundedParameter(
+            "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s",
+            parameters.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
+            lower_bound=0.0,
+            upper_bound=3.5,
         ),
     )
 
@@ -955,6 +1252,19 @@ def _greenlight_parameters_from_dict(values: dict[str, float]) -> GreenLightCali
         co2_injection_timing_blend=values.get("co2_injection_timing_blend", 0.0),
         co2_pulse_gain=values.get("co2_pulse_gain", 0.0),
         co2_pulse_time_constant_s=values.get("co2_pulse_time_constant_s", 300.0),
+        co2_local_volume_fraction=values.get("co2_local_volume_fraction", 1.0),
+        co2_local_exchange_rate_s=values.get("co2_local_exchange_rate_s", 0.0),
+        co2_local_injection_capture_fraction=values.get("co2_local_injection_capture_fraction", 0.0),
+        co2_sensor_global_weight=values.get("co2_sensor_global_weight", 1.0),
+        dynamic_condensation_enabled=values.get("dynamic_condensation_enabled", 0.0) >= 0.5,
+        cover_condensation_area_fraction=values.get("cover_condensation_area_fraction", 1.0),
+        cover_condensation_air_temperature_weight=values.get("cover_condensation_air_temperature_weight", 0.35),
+        cover_condensation_time_constant_s=values.get("cover_condensation_time_constant_s", 1800.0),
+        cover_condensation_heat_exchange_base_w_m2_k=values.get("cover_condensation_heat_exchange_base_w_m2_k", 2.8),
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=values.get(
+            "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s",
+            1.2,
+        ),
     )
 
 
@@ -994,40 +1304,12 @@ def write_greenlight_replay_calibration_outputs(
             "co2_residual_scale_mg_m2_s": result.objective.co2_residual_scale_mg_m2_s,
             "regime_weight": result.objective.regime_weight,
         },
-        "parameters": {
-            "pipe_heat_transfer_multiplier": result.parameters.pipe_heat_transfer_multiplier,
-            "effective_envelope_u_w_m2_k": result.parameters.effective_envelope_u_w_m2_k,
-            "ventilation_opening_scale": result.parameters.ventilation_opening_scale,
-            "vent_area_multiplier": result.parameters.vent_area_multiplier,
-            "vent_discharge_coefficient": result.parameters.vent_discharge_coefficient,
-            "vent_flow_resistance_coefficient": result.parameters.vent_flow_resistance_coefficient,
-            "co2_capacity_multiplier": result.parameters.co2_capacity_multiplier,
-            "co2_ventilation_loss_multiplier": result.parameters.co2_ventilation_loss_multiplier,
-            "co2_injection_timing_blend": result.parameters.co2_injection_timing_blend,
-            "co2_pulse_gain": result.parameters.co2_pulse_gain,
-            "co2_pulse_time_constant_s": result.parameters.co2_pulse_time_constant_s,
-            "co2_injection_duty_factor": result.parameters.co2_injection_duty_factor,
-            "condensation_multiplier": result.parameters.condensation_multiplier,
-        },
+        "parameters": _greenlight_parameters_payload(result.parameters),
         "score_history": [
             {
                 "step": step,
                 "score": score,
-                "parameters": {
-                    "pipe_heat_transfer_multiplier": parameters.pipe_heat_transfer_multiplier,
-                    "effective_envelope_u_w_m2_k": parameters.effective_envelope_u_w_m2_k,
-                    "ventilation_opening_scale": parameters.ventilation_opening_scale,
-                    "vent_area_multiplier": parameters.vent_area_multiplier,
-                    "vent_discharge_coefficient": parameters.vent_discharge_coefficient,
-                    "vent_flow_resistance_coefficient": parameters.vent_flow_resistance_coefficient,
-                    "co2_capacity_multiplier": parameters.co2_capacity_multiplier,
-                    "co2_ventilation_loss_multiplier": parameters.co2_ventilation_loss_multiplier,
-                    "co2_injection_timing_blend": parameters.co2_injection_timing_blend,
-                    "co2_pulse_gain": parameters.co2_pulse_gain,
-                    "co2_pulse_time_constant_s": parameters.co2_pulse_time_constant_s,
-                    "co2_injection_duty_factor": parameters.co2_injection_duty_factor,
-                    "condensation_multiplier": parameters.condensation_multiplier,
-                },
+                "parameters": _greenlight_parameters_payload(parameters),
             }
             for step, score, parameters in result.score_history
         ],
@@ -1037,6 +1319,36 @@ def write_greenlight_replay_calibration_outputs(
     parameters_path.write_text(json.dumps(parameters_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _write_replay_calibration_report(result, report_path, validation_csv=csv_path)
     return parameters_path, report_path, csv_path
+
+
+def _greenlight_parameters_payload(parameters: GreenLightCalibrationParameters) -> dict[str, float | bool | None]:
+    return {
+        "pipe_heat_transfer_multiplier": parameters.pipe_heat_transfer_multiplier,
+        "effective_envelope_u_w_m2_k": parameters.effective_envelope_u_w_m2_k,
+        "ventilation_opening_scale": parameters.ventilation_opening_scale,
+        "vent_area_multiplier": parameters.vent_area_multiplier,
+        "vent_discharge_coefficient": parameters.vent_discharge_coefficient,
+        "vent_flow_resistance_coefficient": parameters.vent_flow_resistance_coefficient,
+        "co2_capacity_multiplier": parameters.co2_capacity_multiplier,
+        "co2_ventilation_loss_multiplier": parameters.co2_ventilation_loss_multiplier,
+        "co2_injection_timing_blend": parameters.co2_injection_timing_blend,
+        "co2_pulse_gain": parameters.co2_pulse_gain,
+        "co2_pulse_time_constant_s": parameters.co2_pulse_time_constant_s,
+        "co2_local_volume_fraction": parameters.co2_local_volume_fraction,
+        "co2_local_exchange_rate_s": parameters.co2_local_exchange_rate_s,
+        "co2_local_injection_capture_fraction": parameters.co2_local_injection_capture_fraction,
+        "co2_sensor_global_weight": parameters.co2_sensor_global_weight,
+        "dynamic_condensation_enabled": parameters.dynamic_condensation_enabled,
+        "cover_condensation_area_fraction": parameters.cover_condensation_area_fraction,
+        "cover_condensation_air_temperature_weight": parameters.cover_condensation_air_temperature_weight,
+        "cover_condensation_time_constant_s": parameters.cover_condensation_time_constant_s,
+        "cover_condensation_heat_exchange_base_w_m2_k": parameters.cover_condensation_heat_exchange_base_w_m2_k,
+        "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": (
+            parameters.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s
+        ),
+        "co2_injection_duty_factor": parameters.co2_injection_duty_factor,
+        "condensation_multiplier": parameters.condensation_multiplier,
+    }
 
 
 def calibrate_and_validate_greenlight(
@@ -1088,10 +1400,12 @@ def write_greenlight_validation_outputs(result: GreenLightValidationResult, outp
     output_path.mkdir(parents=True, exist_ok=True)
     csv_path = output_path / "timeseries.csv"
     residuals_path = output_path / "residuals.csv"
+    humidity_controls_path = output_path / "humidity_control_inference.csv"
     report_path = output_path / "report.md"
     plot_path = output_path / "comparison.png"
     _write_samples_csv(result.samples, csv_path)
     _write_residuals_csv(result.residual_attribution(), residuals_path)
+    _write_humidity_control_inference_csv(result.humidity_control_inference(), humidity_controls_path)
     plot_written = _write_comparison_plot(result.samples, plot_path)
     _write_report(result, report_path, plot_written=plot_written)
     return csv_path, report_path
@@ -1107,6 +1421,7 @@ def _inputs_from_record(
     co2_injection_duty_factor: float,
     co2_effective_signal: float,
     condensation_multiplier: float,
+    humidity_control: GreenLightHumidityControlCommand | None = None,
 ) -> GreenhouseUnitInputs:
     if co2_effective_signal < 0.0:
         raise ValueError("co2_effective_signal must be non-negative")
@@ -1114,7 +1429,7 @@ def _inputs_from_record(
     roof_opening = _fraction(ventilation_opening_scale * mean(_defined(record.vent_lee_percent, record.vent_wind_percent)) / 100.0)
     screen_closure = _fraction(max(_defined(record.energy_screen_percent, record.blackout_screen_percent), default=0.0) / 100.0)
     lighting_fraction = _fraction((_required(record.lighting_percent, "lighting percent")) / 100.0)
-    air_temperature_c = state.air_temperature_k - 273.15
+    air_temperature_c = kelvin_to_celsius(state.air_temperature_k)
     heating_power = _greenlight_pipe_heating_w_m2(
         record,
         floor_area_m2=project.geometry.floor_area_m2,
@@ -1129,9 +1444,9 @@ def _inputs_from_record(
         multiplier=condensation_multiplier,
     )
     return GreenhouseUnitInputs(
-        outside_temperature_k=_required(record.outside_temperature_c, "outside temperature") + 273.15,
+        outside_temperature_k=celsius_to_kelvin(_required(record.outside_temperature_c, "outside temperature")),
         outside_relative_humidity_percent=_required(record.outside_relative_humidity_percent, "outside RH"),
-        outside_co2_mg_m3=400.0 * 1.94,
+        outside_co2_mg_m3=co2_ppm_to_mg_m3(STANDARD_OUTDOOR_CO2_PPM),
         wind_speed_m_s=max(0.0, record.wind_speed_m_s or 0.0),
         global_radiation_w_m2=max(0.0, record.global_radiation_w_m2 or 0.0),
         roof_opening=roof_opening,
@@ -1140,6 +1455,9 @@ def _inputs_from_record(
         lighting_power_w_m2=project.equipment.lighting.installed_power_w_m2 * lighting_fraction,
         co2_injection_mg_m2_s=co2_injection,
         vapour_sink_kg_m2_s=vapour_condensation,
+        cover_condensation_exposure_fraction=1.0 - screen_closure * project.envelope.screen_heat_loss_reduction,
+        dehumidifier_control=humidity_control.dehumidifier_control if humidity_control is not None else 0.0,
+        fogging_control=humidity_control.fogging_control if humidity_control is not None else 0.0,
     )
 
 
@@ -1166,7 +1484,7 @@ def _cover_condensation_kg_m2_s(
     if multiplier <= 0.0:
         return 0.0
     outside_temperature_c = _required(record.outside_temperature_c, "outside temperature")
-    air_temperature_c = state.air_temperature_k - 273.15
+    air_temperature_c = kelvin_to_celsius(state.air_temperature_k)
     cover_temperature_c = 0.65 * outside_temperature_c + 0.35 * air_temperature_c
     surface_vapour_pressure_pa = saturated_vapour_pressure(cover_temperature_c)
     heat_exchange_coefficient_w_m2_k = 2.8 + 1.2 * max(0.0, record.wind_speed_m_s or 0.0)
@@ -1193,7 +1511,7 @@ def _greenlight_pipe_heating_w_m2(
             heat_transfer_multiplier=pipe_heat_transfer_multiplier,
         )
         heat_flux += rail.heat_output(
-            pipe_temperature_k=record.pipe_low_temperature_c + 273.15,
+            pipe_temperature_k=celsius_to_kelvin(record.pipe_low_temperature_c),
             air_temperature_k=air_temperature_k,
         ).heat_flux_w_m2
     if record.pipe_grow_temperature_c is not None:
@@ -1202,7 +1520,7 @@ def _greenlight_pipe_heating_w_m2(
             heat_transfer_multiplier=pipe_heat_transfer_multiplier,
         )
         heat_flux += grow.heat_output(
-            pipe_temperature_k=record.pipe_grow_temperature_c + 273.15,
+            pipe_temperature_k=celsius_to_kelvin(record.pipe_grow_temperature_c),
             air_temperature_k=air_temperature_k,
         ).heat_flux_w_m2
     return max(0.0, heat_flux)
@@ -1216,7 +1534,7 @@ def _sample_from_state(
     *,
     crop_lai: float,
 ) -> GreenLightSimulationSample:
-    simulated_temperature_c = state.air_temperature_k - 273.15
+    simulated_temperature_c = kelvin_to_celsius(state.air_temperature_k)
     simulated_rh_percent = 100.0 * relative_humidity_from_vapour_pressure(simulated_temperature_c, state.vapour_pressure_pa)
     measured_temperature_c = _required(record.indoor_temperature_c, "indoor temperature")
     measured_rh_percent = _required(record.indoor_relative_humidity_percent, "indoor RH")
@@ -1230,14 +1548,21 @@ def _sample_from_state(
         measured_vapour_pressure_pa=measured_vapour_pressure_pa,
         simulated_vapour_pressure_pa=state.vapour_pressure_pa,
         measured_co2_ppm=_required(record.indoor_co2_ppm, "indoor CO2"),
-        simulated_co2_ppm=state.co2_mg_m3 / 1.94,
+        simulated_co2_ppm=co2_mg_m3_to_ppm(fluxes.sensor_co2_mg_m3),
         roof_opening=inputs.roof_opening,
         screen_closure=inputs.screen_closure,
         lighting_power_w_m2=inputs.lighting_power_w_m2,
         heating_power_w_m2=inputs.heating_power_w_m2,
         measured_co2_injection_signal=1.0 if record.co2_injection == 1.0 else 0.0,
         co2_injection_mg_m2_s=inputs.co2_injection_mg_m2_s,
-        vapour_condensation_kg_m2_s=inputs.vapour_sink_kg_m2_s,
+        vapour_condensation_kg_m2_s=(
+            inputs.vapour_sink_kg_m2_s
+            + fluxes.dehumidifier_vapour_removed_kg_m2_s
+            + fluxes.cover_condensation_kg_m2_s
+            + fluxes.screen_condensation_kg_m2_s
+            + fluxes.floor_condensation_kg_m2_s
+        ),
+        simulated_global_co2_ppm=co2_mg_m3_to_ppm(state.co2_mg_m3),
         crop_lai=crop_lai,
         crop_buffer_g_m2=state.crop.buffer_mg_m2 / 1000.0,
         crop_leaf_g_m2=state.crop.leaf_mg_m2 / 1000.0,
@@ -1246,6 +1571,10 @@ def _sample_from_state(
         crop_harvested_g_m2=state.crop.harvested_mg_m2 / 1000.0,
         crop_transpiration_kg_m2_s=fluxes.crop_transpiration_kg_m2_s,
         crop_co2_exchange_mg_m2_s=fluxes.crop_co2_exchange_mg_m2_s,
+        dehumidifier_control=inputs.dehumidifier_control,
+        fogging_control=inputs.fogging_control,
+        dehumidifier_vapour_removed_kg_m2_s=fluxes.dehumidifier_vapour_removed_kg_m2_s,
+        fogging_vapour_added_kg_m2_s=fluxes.fogging_vapour_added_kg_m2_s,
     )
 
 
@@ -1330,10 +1659,10 @@ def greenlight_residual_attribution(result: GreenLightValidationResult) -> tuple
         simulated_vapour_increment = current.simulated_vapour_pressure_pa - previous.simulated_vapour_pressure_pa
         vapour_increment_error = measured_vapour_increment - simulated_vapour_increment
         measured_co2_increment = current.measured_co2_ppm - previous.measured_co2_ppm
-        simulated_co2_increment = current.simulated_co2_ppm - previous.simulated_co2_ppm
+        simulated_co2_increment = current.balance_co2_ppm - previous.balance_co2_ppm
         co2_increment_error = measured_co2_increment - simulated_co2_increment
         vapour_source_kg_m2_s = vapour_increment_error / dt_s / parameters.vapour_capacity_pa_s_kg
-        co2_source_mg_m2_s = co2_increment_error * 1.94 * parameters.co2_capacity_m / dt_s
+        co2_source_mg_m2_s = co2_ppm_to_mg_m3(co2_increment_error) * parameters.co2_capacity_m / dt_s
         residuals.append(
             GreenLightResidualAttributionSample(
                 time_s=current.time_s,
@@ -1376,6 +1705,76 @@ def greenlight_residual_summary(
     )
 
 
+def infer_greenlight_humidity_control_schedule(
+    residuals: tuple[GreenLightResidualAttributionSample, ...] | list[GreenLightResidualAttributionSample],
+    *,
+    dehumidifier_capacity_kg_m2_s: float = 5.0e-6,
+    fogging_capacity_kg_m2_s: float = 5.0e-6,
+    deadband_kg_m2_s: float = 2.5e-7,
+) -> tuple[GreenLightHumidityControlInferenceSample, ...]:
+    """Convert vapour residuals into equivalent dehumidifier/fogging controls.
+
+    Negative vapour residuals mean the model needed an extra sink, so they are
+    mapped to dehumidification. Positive residuals mean the model needed an
+    extra source, so they are mapped to fogging/misting.
+    """
+
+    if dehumidifier_capacity_kg_m2_s <= 0.0:
+        raise ValueError("dehumidifier_capacity_kg_m2_s must be positive")
+    if fogging_capacity_kg_m2_s <= 0.0:
+        raise ValueError("fogging_capacity_kg_m2_s must be positive")
+    if deadband_kg_m2_s < 0.0:
+        raise ValueError("deadband_kg_m2_s must be non-negative")
+
+    schedule: list[GreenLightHumidityControlInferenceSample] = []
+    for residual in residuals:
+        vapour_source = residual.inferred_vapour_source_kg_m2_s
+        missing_sink = max(0.0, -vapour_source - deadband_kg_m2_s)
+        missing_source = max(0.0, vapour_source - deadband_kg_m2_s)
+        dehumidification = min(missing_sink, dehumidifier_capacity_kg_m2_s)
+        fogging = min(missing_source, fogging_capacity_kg_m2_s)
+        schedule.append(
+            GreenLightHumidityControlInferenceSample(
+                time_s=residual.time_s,
+                dt_s=residual.dt_s,
+                inferred_dehumidification_kg_m2_s=dehumidification,
+                inferred_fogging_kg_m2_s=fogging,
+                dehumidifier_control=dehumidification / dehumidifier_capacity_kg_m2_s,
+                fogging_control=fogging / fogging_capacity_kg_m2_s,
+                unexplained_vapour_source_kg_m2_s=max(0.0, missing_source - fogging),
+                unexplained_vapour_sink_kg_m2_s=max(0.0, missing_sink - dehumidification),
+                roof_opening=residual.roof_opening,
+                screen_closure=residual.screen_closure,
+                lighting_power_w_m2=residual.lighting_power_w_m2,
+                heating_power_w_m2=residual.heating_power_w_m2,
+                crop_transpiration_kg_m2_s=residual.crop_transpiration_kg_m2_s,
+            )
+        )
+    return tuple(schedule)
+
+
+def load_greenlight_humidity_control_schedule(path: str | Path) -> tuple[GreenLightHumidityControlCommand, ...]:
+    """Load dehumidifier/fogging controls from a validation inference CSV."""
+
+    commands: list[GreenLightHumidityControlCommand] = []
+    with Path(path).open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        required = {"time_s", "dehumidifier_control", "fogging_control"}
+        missing = required.difference(reader.fieldnames or ())
+        if missing:
+            raise ValueError(f"humidity control schedule is missing columns: {', '.join(sorted(missing))}")
+        for row in reader:
+            commands.append(
+                GreenLightHumidityControlCommand(
+                    time_s=float(row["time_s"]),
+                    dehumidifier_control=float(row["dehumidifier_control"]),
+                    fogging_control=float(row["fogging_control"]),
+                )
+            )
+    _humidity_controls_by_time(tuple(commands))
+    return tuple(commands)
+
+
 def _write_samples_csv(samples: tuple[GreenLightSimulationSample, ...], path: Path) -> None:
     fieldnames = tuple(GreenLightSimulationSample.__dataclass_fields__)
     with path.open("w", encoding="utf-8", newline="") as handle:
@@ -1387,6 +1786,15 @@ def _write_samples_csv(samples: tuple[GreenLightSimulationSample, ...], path: Pa
 
 def _write_residuals_csv(samples: tuple[GreenLightResidualAttributionSample, ...], path: Path) -> None:
     fieldnames = tuple(GreenLightResidualAttributionSample.__dataclass_fields__)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        for sample in samples:
+            writer.writerow({name: getattr(sample, name) for name in fieldnames})
+
+
+def _write_humidity_control_inference_csv(samples: tuple[GreenLightHumidityControlInferenceSample, ...], path: Path) -> None:
+    fieldnames = tuple(GreenLightHumidityControlInferenceSample.__dataclass_fields__)
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
@@ -1412,6 +1820,16 @@ def _write_report(result: GreenLightValidationResult, path: Path, *, plot_writte
         f"- CO2 injection timing blend: {result.co2_injection_timing_blend:.3g}",
         f"- CO2 pulse gain: {result.co2_pulse_gain:.3g}",
         f"- CO2 pulse time constant: {result.co2_pulse_time_constant_s:.3g} s",
+        f"- CO2 local volume fraction: {result.co2_local_volume_fraction:.3g}",
+        f"- CO2 local exchange rate: {result.co2_local_exchange_rate_s:.3g} s-1",
+        f"- CO2 local injection capture fraction: {result.co2_local_injection_capture_fraction:.3g}",
+        f"- CO2 sensor global weight: {result.co2_sensor_global_weight:.3g}",
+        f"- Dynamic cover condensation enabled: {result.dynamic_condensation_enabled}",
+        f"- Cover condensation area fraction: {result.cover_condensation_area_fraction:.3g}",
+        f"- Cover condensation air temperature weight: {result.cover_condensation_air_temperature_weight:.3g}",
+        f"- Cover condensation time constant: {result.cover_condensation_time_constant_s:.3g} s",
+        f"- Cover condensation base heat exchange: {result.cover_condensation_heat_exchange_base_w_m2_k:.3g} W m-2 K-1",
+        f"- Cover condensation wind heat exchange gain: {result.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s:.3g} W m-2 K-1 per m s-1",
         f"- CO2 injection duty factor: {result.co2_injection_duty_factor:.3g}",
         f"- Condensation multiplier: {result.condensation_multiplier:.3g}",
         f"- Assessment: **{result.assessment()}**",
@@ -1426,6 +1844,7 @@ def _write_report(result: GreenLightValidationResult, path: Path, *, plot_writte
         )
     _append_dynamic_metrics_table(lines, result.dynamic_metrics())
     _append_residual_attribution_table(lines, result.residual_summary())
+    _append_humidity_control_inference_table(lines, result.humidity_control_inference())
     _append_regime_metrics_table(lines, result.regime_metrics())
     if plot_written:
         lines.extend(["", "## Plot", "", "![Measured versus simulated comparison](comparison.png)"])
@@ -1464,6 +1883,16 @@ def write_greenlight_calibration_split_report(result: GreenLightCalibrationSplit
         f"- CO2 injection timing blend: {result.parameters.co2_injection_timing_blend:.3g}",
         f"- CO2 pulse gain: {result.parameters.co2_pulse_gain:.3g}",
         f"- CO2 pulse time constant: {result.parameters.co2_pulse_time_constant_s:.3g} s",
+        f"- CO2 local volume fraction: {result.parameters.co2_local_volume_fraction:.3g}",
+        f"- CO2 local exchange rate: {result.parameters.co2_local_exchange_rate_s:.3g} s-1",
+        f"- CO2 local injection capture fraction: {result.parameters.co2_local_injection_capture_fraction:.3g}",
+        f"- CO2 sensor global weight: {result.parameters.co2_sensor_global_weight:.3g}",
+        f"- Dynamic cover condensation enabled: {result.parameters.dynamic_condensation_enabled}",
+        f"- Cover condensation area fraction: {result.parameters.cover_condensation_area_fraction:.3g}",
+        f"- Cover condensation air temperature weight: {result.parameters.cover_condensation_air_temperature_weight:.3g}",
+        f"- Cover condensation time constant: {result.parameters.cover_condensation_time_constant_s:.3g} s",
+        f"- Cover condensation base heat exchange: {result.parameters.cover_condensation_heat_exchange_base_w_m2_k:.3g} W m-2 K-1",
+        f"- Cover condensation wind heat exchange gain: {result.parameters.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s:.3g} W m-2 K-1 per m s-1",
         f"- CO2 injection duty factor: {result.parameters.co2_injection_duty_factor:.3g}",
         f"- Condensation multiplier: {result.parameters.condensation_multiplier:.3g}",
         "",
@@ -1546,6 +1975,68 @@ def _require_candidates(name: str, candidates: tuple[float, ...]) -> None:
         raise ValueError(f"{name} must not be empty")
 
 
+def _require_co2_mixing_candidates(candidates: tuple[tuple[float, float, float, float], ...]) -> None:
+    if not candidates:
+        raise ValueError("candidate CO2 mixing parameters must not be empty")
+    for candidate in candidates:
+        CO2MixingDefinition(
+            local_volume_fraction=candidate[0],
+            exchange_rate_s=candidate[1],
+            injection_capture_fraction=candidate[2],
+            sensor_global_weight=candidate[3],
+        ).validate()
+
+
+def _require_cover_condensation_candidates(candidates: tuple[tuple[bool, float, float, float, float, float], ...]) -> None:
+    if not candidates:
+        raise ValueError("candidate cover condensation parameters must not be empty")
+    for candidate in candidates:
+        envelope = build_greenlight_project("HPS").envelope
+        replace(envelope, **_cover_condensation_envelope_candidate_fields(candidate)).validate()
+
+
+def _humidity_controls_by_time(
+    schedule: tuple[GreenLightHumidityControlCommand, ...],
+) -> dict[float, GreenLightHumidityControlCommand]:
+    by_time: dict[float, GreenLightHumidityControlCommand] = {}
+    for command in schedule:
+        if command.time_s in by_time:
+            raise ValueError(f"duplicate humidity control command at time_s={command.time_s:g}")
+        by_time[command.time_s] = command
+    return by_time
+
+
+def _co2_mixing_candidate_fields(candidate: tuple[float, float, float, float]) -> dict[str, float]:
+    return {
+        "co2_local_volume_fraction": candidate[0],
+        "co2_local_exchange_rate_s": candidate[1],
+        "co2_local_injection_capture_fraction": candidate[2],
+        "co2_sensor_global_weight": candidate[3],
+    }
+
+
+def _cover_condensation_candidate_fields(candidate: tuple[bool, float, float, float, float, float]) -> dict[str, float | bool]:
+    return {
+        "dynamic_condensation_enabled": candidate[0],
+        "cover_condensation_area_fraction": candidate[1],
+        "cover_condensation_air_temperature_weight": candidate[2],
+        "cover_condensation_time_constant_s": candidate[3],
+        "cover_condensation_heat_exchange_base_w_m2_k": candidate[4],
+        "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": candidate[5],
+    }
+
+
+def _cover_condensation_envelope_candidate_fields(candidate: tuple[bool, float, float, float, float, float]) -> dict[str, float | bool]:
+    return {
+        "cover_condensation_enabled": candidate[0],
+        "cover_condensation_area_fraction": candidate[1],
+        "cover_condensation_air_temperature_weight": candidate[2],
+        "cover_condensation_time_constant_s": candidate[3],
+        "cover_condensation_heat_exchange_base_w_m2_k": candidate[4],
+        "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": candidate[5],
+    }
+
+
 def _record_has_replay_fields(record: CalibrationClimateRecord) -> bool:
     return (
         record.outside_temperature_c is not None
@@ -1613,6 +2104,16 @@ def _write_replay_calibration_report(
             f"- CO2 injection timing blend: {result.parameters.co2_injection_timing_blend:.3g}",
             f"- CO2 pulse gain: {result.parameters.co2_pulse_gain:.3g}",
             f"- CO2 pulse time constant: {result.parameters.co2_pulse_time_constant_s:.3g} s",
+            f"- CO2 local volume fraction: {result.parameters.co2_local_volume_fraction:.3g}",
+            f"- CO2 local exchange rate: {result.parameters.co2_local_exchange_rate_s:.3g} s-1",
+            f"- CO2 local injection capture fraction: {result.parameters.co2_local_injection_capture_fraction:.3g}",
+            f"- CO2 sensor global weight: {result.parameters.co2_sensor_global_weight:.3g}",
+            f"- Dynamic cover condensation enabled: {result.parameters.dynamic_condensation_enabled}",
+            f"- Cover condensation area fraction: {result.parameters.cover_condensation_area_fraction:.3g}",
+            f"- Cover condensation air temperature weight: {result.parameters.cover_condensation_air_temperature_weight:.3g}",
+            f"- Cover condensation time constant: {result.parameters.cover_condensation_time_constant_s:.3g} s",
+            f"- Cover condensation base heat exchange: {result.parameters.cover_condensation_heat_exchange_base_w_m2_k:.3g} W m-2 K-1",
+            f"- Cover condensation wind heat exchange gain: {result.parameters.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s:.3g} W m-2 K-1 per m s-1",
             f"- CO2 injection duty factor: {result.parameters.co2_injection_duty_factor:.3g}",
             f"- Condensation multiplier: {result.parameters.condensation_multiplier:.3g}",
             "",
@@ -1634,8 +2135,8 @@ def _write_replay_calibration_report(
                 "",
                 "## Score History",
                 "",
-                "| Step | Score | Pipe multiplier | Effective U | Opening gain | Area multiplier | Cd | Flow resistance | CO2 capacity | CO2 vent loss | CO2 timing | CO2 pulse gain | CO2 pulse tau | CO2 duty | Condensation |",
-                "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+                "| Step | Score | Pipe multiplier | Effective U | Opening gain | Area multiplier | Cd | Flow resistance | CO2 capacity | CO2 vent loss | CO2 timing | CO2 pulse gain | CO2 pulse tau | CO2 local volume | CO2 local exchange | CO2 local capture | CO2 sensor global | Dynamic condensation | Cover area | Cover air weight | Cover tau | Cover h base | Cover h wind | CO2 duty | Condensation |",
+                "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
             ]
         )
         for step, score, parameters in result.score_history:
@@ -1647,6 +2148,13 @@ def _write_replay_calibration_report(
                 f"{parameters.co2_capacity_multiplier:.3g} | {parameters.co2_ventilation_loss_multiplier:.3g} | "
                 f"{parameters.co2_injection_timing_blend:.3g} | "
                 f"{parameters.co2_pulse_gain:.3g} | {parameters.co2_pulse_time_constant_s:.3g} | "
+                f"{parameters.co2_local_volume_fraction:.3g} | {parameters.co2_local_exchange_rate_s:.3g} | "
+                f"{parameters.co2_local_injection_capture_fraction:.3g} | {parameters.co2_sensor_global_weight:.3g} | "
+                f"{parameters.dynamic_condensation_enabled} | {parameters.cover_condensation_area_fraction:.3g} | "
+                f"{parameters.cover_condensation_air_temperature_weight:.3g} | "
+                f"{parameters.cover_condensation_time_constant_s:.3g} | "
+                f"{parameters.cover_condensation_heat_exchange_base_w_m2_k:.3g} | "
+                f"{parameters.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s:.3g} | "
                 f"{parameters.co2_injection_duty_factor:.3g} | {parameters.condensation_multiplier:.3g} |"
             )
     lines.extend(
@@ -1682,6 +2190,14 @@ def greenlight_regime_metrics(
             continue
         result[regime_name] = _metrics(tuple(regime_samples))
     return result
+
+
+def greenlight_regime_sample_counts(
+    samples: tuple[GreenLightSimulationSample, ...],
+) -> dict[str, int]:
+    """Return sample counts for each operating regime."""
+
+    return {regime: len(regime_samples) for regime, regime_samples in _regime_samples(samples).items()}
 
 
 def _regime_samples(
@@ -1829,6 +2345,40 @@ def _append_residual_attribution_table(lines: list[str], summary: GreenLightResi
         )
 
 
+def _append_humidity_control_inference_table(
+    lines: list[str],
+    schedule: tuple[GreenLightHumidityControlInferenceSample, ...],
+) -> None:
+    if not schedule:
+        return
+    dehumidification = tuple(sample.inferred_dehumidification_kg_m2_s for sample in schedule)
+    fogging = tuple(sample.inferred_fogging_kg_m2_s for sample in schedule)
+    unexplained_sink = tuple(sample.unexplained_vapour_sink_kg_m2_s for sample in schedule)
+    unexplained_source = tuple(sample.unexplained_vapour_source_kg_m2_s for sample in schedule)
+    dehumidifier_steps = sum(1 for value in dehumidification if value > 0.0)
+    fogging_steps = sum(1 for value in fogging if value > 0.0)
+    lines.extend(
+        [
+            "",
+            "## Hidden Humidity-Control Inference",
+            "",
+            "Equivalent controls inferred from vapour residuals using bounded nominal equipment capacity.",
+            "This is a diagnostic schedule, not an input used by the open-loop replay.",
+            "",
+            "| Signal | Active steps | Mean kg m-2 s-1 | Max kg m-2 s-1 | Unexplained mean kg m-2 s-1 |",
+            "| --- | ---: | ---: | ---: | ---: |",
+            (
+                f"| Dehumidification | {dehumidifier_steps} | {mean(dehumidification):.3g} | "
+                f"{max(dehumidification):.3g} | {mean(unexplained_sink):.3g} |"
+            ),
+            (
+                f"| Fogging/misting | {fogging_steps} | {mean(fogging):.3g} | "
+                f"{max(fogging):.3g} | {mean(unexplained_source):.3g} |"
+            ),
+        ]
+    )
+
+
 def _metrics_payload(regime_metrics: dict[str, dict[str, RegressionMetrics]]) -> dict[str, dict[str, dict[str, float]]]:
     return {
         regime: {
@@ -1854,6 +2404,8 @@ __all__ = [
     "GreenLightCalibrationSplitResult",
     "GreenLightCalibrationObjective",
     "GreenLightReplayCalibrationResult",
+    "GreenLightHumidityControlCommand",
+    "GreenLightHumidityControlInferenceSample",
     "GreenLightResidualAttributionSample",
     "GreenLightResidualStats",
     "GreenLightResidualSummary",
@@ -1873,6 +2425,9 @@ __all__ = [
     "filter_greenlight_replay_records",
     "greenlight_dynamic_metrics",
     "greenlight_regime_metrics",
+    "greenlight_regime_sample_counts",
+    "infer_greenlight_humidity_control_schedule",
+    "load_greenlight_humidity_control_schedule",
     "greenlight_residual_attribution",
     "greenlight_residual_summary",
     "simulate_greenlight_open_loop",

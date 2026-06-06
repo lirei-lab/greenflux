@@ -81,6 +81,19 @@ class AGCTomQualityRecord:
     total_soluble_solids_brix: float | None = None
 
 
+@dataclass(frozen=True)
+class AGCResourceRecord:
+    time_s: float
+    timestamp: datetime
+    source: str
+    heat_kwh_m2: float | None = None
+    electricity_high_kwh_m2: float | None = None
+    electricity_low_kwh_m2: float | None = None
+    co2_kg_m2: float | None = None
+    irrigation_l_m2: float | None = None
+    drain_l_m2: float | None = None
+
+
 def summarize_csv(path: str | Path, *, has_header: bool = True, encoding: str = "utf-8-sig") -> DatasetTableSummary:
     csv_path = Path(path)
     with csv_path.open("r", encoding=encoding, newline="") as handle:
@@ -246,6 +259,39 @@ def load_agc_tom_quality_records(
     return tuple(records)
 
 
+def load_agc_resource_records(
+    root: str | Path = "data/raw/agc_2019",
+    *,
+    team: str = "Reference",
+    reference_time: datetime | None = None,
+) -> tuple[AGCResourceRecord, ...]:
+    """Load AGC daily resource records for heat, electricity, CO2 and water."""
+
+    if team not in AGC_TEAMS:
+        raise ValueError(f"team must be one of {', '.join(AGC_TEAMS)}")
+    rows = _read_dict_rows(Path(root) / team / "Resources.csv")
+    if not rows:
+        return ()
+    first_timestamp = reference_time or _excel_day_to_datetime(_parse_float(rows[0]["Time"]))
+    records: list[AGCResourceRecord] = []
+    for row in rows:
+        timestamp = _excel_day_to_datetime(_parse_float(row["Time"]))
+        records.append(
+            AGCResourceRecord(
+                time_s=(timestamp - first_timestamp).total_seconds(),
+                timestamp=timestamp,
+                source=f"agc_2019:{team}",
+                heat_kwh_m2=_parse_optional_float(row.get("Heat_cons")),
+                electricity_high_kwh_m2=_parse_optional_float(row.get("ElecHigh")),
+                electricity_low_kwh_m2=_parse_optional_float(row.get("ElecLow")),
+                co2_kg_m2=_parse_optional_float(row.get("CO2_cons")),
+                irrigation_l_m2=_parse_optional_float(row.get("Irr")),
+                drain_l_m2=_parse_optional_float(row.get("Drain")),
+            )
+        )
+    return tuple(records)
+
+
 def load_greenlight_raw_records(
     root: str | Path = "data/raw/greenlight_led_hps",
     *,
@@ -369,6 +415,7 @@ def _take(iterable: Iterable, limit: int):
 __all__ = [
     "AGC_TEAMS",
     "AGCProductionRecord",
+    "AGCResourceRecord",
     "AGCCropObservationRecord",
     "AGCTomQualityRecord",
     "GREENLIGHT_INSTALLATIONS",
@@ -377,6 +424,7 @@ __all__ = [
     "load_agc_climate_records",
     "load_agc_crop_observation_records",
     "load_agc_production_records",
+    "load_agc_resource_records",
     "load_agc_tom_quality_records",
     "load_greenlight_raw_records",
     "summarize_csv",

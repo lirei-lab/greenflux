@@ -48,6 +48,18 @@ def main() -> None:
         co2_injection_timing_blend=parameters.co2_injection_timing_blend,
         co2_pulse_gain=parameters.co2_pulse_gain,
         co2_pulse_time_constant_s=parameters.co2_pulse_time_constant_s,
+        co2_local_volume_fraction=parameters.co2_local_volume_fraction,
+        co2_local_exchange_rate_s=parameters.co2_local_exchange_rate_s,
+        co2_local_injection_capture_fraction=parameters.co2_local_injection_capture_fraction,
+        co2_sensor_global_weight=parameters.co2_sensor_global_weight,
+        dynamic_condensation_enabled=parameters.dynamic_condensation_enabled,
+        cover_condensation_area_fraction=parameters.cover_condensation_area_fraction,
+        cover_condensation_air_temperature_weight=parameters.cover_condensation_air_temperature_weight,
+        cover_condensation_time_constant_s=parameters.cover_condensation_time_constant_s,
+        cover_condensation_heat_exchange_base_w_m2_k=parameters.cover_condensation_heat_exchange_base_w_m2_k,
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=(
+            parameters.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s
+        ),
         co2_injection_duty_factor=parameters.co2_injection_duty_factor,
         condensation_multiplier=parameters.condensation_multiplier,
     )
@@ -91,6 +103,18 @@ def _parameters_from_profile(profile) -> GreenLightCalibrationParameters:
         co2_injection_timing_blend=profile.co2_injection_timing_blend,
         co2_pulse_gain=profile.co2_pulse_gain,
         co2_pulse_time_constant_s=profile.co2_pulse_time_constant_s,
+        co2_local_volume_fraction=profile.co2_local_volume_fraction,
+        co2_local_exchange_rate_s=profile.co2_local_exchange_rate_s,
+        co2_local_injection_capture_fraction=profile.co2_local_injection_capture_fraction,
+        co2_sensor_global_weight=profile.co2_sensor_global_weight,
+        dynamic_condensation_enabled=profile.dynamic_condensation_enabled,
+        cover_condensation_area_fraction=profile.cover_condensation_area_fraction,
+        cover_condensation_air_temperature_weight=profile.cover_condensation_air_temperature_weight,
+        cover_condensation_time_constant_s=profile.cover_condensation_time_constant_s,
+        cover_condensation_heat_exchange_base_w_m2_k=profile.cover_condensation_heat_exchange_base_w_m2_k,
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=(
+            profile.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s
+        ),
     )
 
 

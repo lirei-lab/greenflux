@@ -96,6 +96,10 @@ The core package should stay small and importable for simulation workloads:
 - Energy assets: `energydatamodel` via the `edm` extra
 - Units: `pint` via the `units` extra
 - Psychrometric cross-checks: `psychrolib` via the `psychrometrics` extra
+- Thermodynamic humid-air properties: `CoolProp` via the `psychrometrics` or
+  `equipment-modeling` extra
+- Detailed equipment-network backends such as TESPy: document first, then add
+  only behind import-lazy interfaces when a tested equipment model needs them
 - Performance experiments: `numba` via the `performance` extra
 
 Optional dependencies must have graceful fallbacks or be imported only inside

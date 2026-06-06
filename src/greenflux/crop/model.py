@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from greenflux.constants import SECONDS_PER_DAY
 from greenflux.crop._math import clamp
 from greenflux.crop.fruit_development import (
     FruitDevelopmentParameters,
@@ -47,7 +48,10 @@ class TomatoCropModel:
         par_umol_m2_s: float,
         co2_umol_mol: float,
         temperature_c: float,
+        water_stress: float = 1.0,
     ) -> TomatoCropRates:
+        if not 0.0 <= water_stress <= 1.0:
+            raise ValueError("water_stress must be in [0, 1]")
         p = self.parameters
         net_photo = canopy_net_photosynthesis(
             lai=self.lai(state),
@@ -56,7 +60,7 @@ class TomatoCropModel:
             co2_umol_mol=co2_umol_mol,
             temperature_c=temperature_c,
             parameters=p,
-        )
+        ) * water_stress
         growth = organ_growth_rates(state, temperature_c=temperature_c, parameters=p)
         growth_resp = growth_respiration(growth, p)
         maintenance = maintenance_rates(state, p)
@@ -88,12 +92,14 @@ class TomatoCropModel:
         par_umol_m2_s: float,
         co2_umol_mol: float,
         temperature_c: float,
+        water_stress: float = 1.0,
     ) -> tuple[TomatoCropState, TomatoCropRates]:
         rates = self.rates(
             state,
             par_umol_m2_s=par_umol_m2_s,
             co2_umol_mol=co2_umol_mol,
             temperature_c=temperature_c,
+            water_stress=water_stress,
         )
         buffer_next = state.buffer_mg_m2 + dt_s * (
             rates.net_photosynthesis_mg_m2_s
@@ -120,8 +126,8 @@ class TomatoCropModel:
             - rates.fruit_maintenance_mg_m2_s
         )
         harvested_next = state.harvested_mg_m2 + dt_s * rates.harvest_mg_m2_s
-        temp_sum_next = state.temperature_sum_c_d + dt_s / 86400.0 * max(0.0, temperature_c)
-        temp_24_next = state.temperature_24h_c + dt_s / 86400.0 * (temperature_c - state.temperature_24h_c)
+        temp_sum_next = state.temperature_sum_c_d + dt_s / SECONDS_PER_DAY * max(0.0, temperature_c)
+        temp_24_next = state.temperature_24h_c + dt_s / SECONDS_PER_DAY * (temperature_c - state.temperature_24h_c)
 
         return (
             TomatoCropState(
@@ -167,7 +173,10 @@ class StagedTomatoCropModel:
         temperature_c: float,
         time_s: float = 0.0,
         plant_density_m2: float | None = None,
+        water_stress: float = 1.0,
     ) -> tuple[TomatoCropRates, FruitDevelopmentRates]:
+        if not 0.0 <= water_stress <= 1.0:
+            raise ValueError("water_stress must be in [0, 1]")
         p = self.parameters
         net_photo = canopy_net_photosynthesis(
             lai=self.lai(state),
@@ -176,7 +185,7 @@ class StagedTomatoCropModel:
             co2_umol_mol=co2_umol_mol,
             temperature_c=temperature_c,
             parameters=p,
-        )
+        ) * water_stress
         compact_state = TomatoCropState(
             buffer_mg_m2=state.buffer_mg_m2,
             leaf_mg_m2=state.leaf_mg_m2,
@@ -237,6 +246,7 @@ class StagedTomatoCropModel:
         temperature_c: float,
         time_s: float = 0.0,
         plant_density_m2: float | None = None,
+        water_stress: float = 1.0,
     ) -> tuple[TomatoStagedCropState, TomatoCropRates, FruitDevelopmentRates]:
         rates, fruit_rates = self.rates(
             state,
@@ -245,6 +255,7 @@ class StagedTomatoCropModel:
             temperature_c=temperature_c,
             time_s=time_s,
             plant_density_m2=plant_density_m2,
+            water_stress=water_stress,
         )
         buffer_next = state.buffer_mg_m2 + dt_s * (
             rates.net_photosynthesis_mg_m2_s
@@ -267,8 +278,8 @@ class StagedTomatoCropModel:
         )
         fruit_next = step_fruit_development(state.fruit, fruit_rates, dt_s=dt_s)
         harvested_next = state.harvested_mg_m2 + dt_s * rates.harvest_mg_m2_s
-        temp_sum_next = state.temperature_sum_c_d + dt_s / 86400.0 * max(0.0, temperature_c)
-        temp_24_next = state.temperature_24h_c + dt_s / 86400.0 * (temperature_c - state.temperature_24h_c)
+        temp_sum_next = state.temperature_sum_c_d + dt_s / SECONDS_PER_DAY * max(0.0, temperature_c)
+        temp_24_next = state.temperature_24h_c + dt_s / SECONDS_PER_DAY * (temperature_c - state.temperature_24h_c)
 
         return (
             TomatoStagedCropState(
