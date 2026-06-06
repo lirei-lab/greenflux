@@ -723,6 +723,8 @@ def _write_greenhouse_unit_timeseries(
                 "co2_ventilation_mg_m2_s",
                 "ventilation_exchange_m3_m2_s",
                 "envelope_loss_w_m2",
+                "vapour_pressure_clipping_pa",
+                "co2_clipping_mg_m3",
             )
         )
         for record in result.records:
@@ -753,6 +755,8 @@ def _write_greenhouse_unit_timeseries(
                     fluxes.co2_ventilation_mg_m2_s if fluxes is not None else "",
                     fluxes.ventilation_exchange_m3_m2_s if fluxes is not None else "",
                     fluxes.envelope_loss_w_m2 if fluxes is not None else "",
+                    fluxes.vapour_pressure_clipping_pa if fluxes is not None else "",
+                    fluxes.co2_clipping_mg_m3 if fluxes is not None else "",
                 )
             )
 
@@ -769,6 +773,7 @@ def _greenhouse_unit_summary(
 ) -> dict[str, object]:
     final = result.final_state
     resources = resource_paths or {}
+    numerical_diagnostics = _greenhouse_unit_numerical_diagnostics(result)
     return {
         "project_id": project.project_id,
         "project_name": project.name,
@@ -785,8 +790,33 @@ def _greenhouse_unit_summary(
         "final_crop_leaf_mg_m2": final.crop.leaf_mg_m2,
         "final_crop_stem_mg_m2": final.crop.stem_mg_m2,
         "final_crop_harvested_mg_m2": final.crop.harvested_mg_m2,
+        "numerical_diagnostics": numerical_diagnostics,
         "figures": [path.name for path in figures],
         "resources": {name: str(path.relative_to(path.parent.parent)) for name, path in resources.items()},
+    }
+
+
+def _greenhouse_unit_numerical_diagnostics(
+    result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
+) -> dict[str, float | int]:
+    vapour = [
+        record.step.fluxes.vapour_pressure_clipping_pa
+        for record in result.records
+        if record.step is not None
+    ]
+    co2 = [
+        record.step.fluxes.co2_clipping_mg_m3
+        for record in result.records
+        if record.step is not None
+    ]
+    return {
+        "step_count": len(vapour),
+        "vapour_pressure_clipping_event_count": sum(1 for value in vapour if value > 0.0),
+        "vapour_pressure_clipping_total_pa": sum(vapour),
+        "vapour_pressure_clipping_max_pa": max(vapour, default=0.0),
+        "co2_clipping_event_count": sum(1 for value in co2 if value > 0.0),
+        "co2_clipping_total_mg_m3": sum(co2),
+        "co2_clipping_max_mg_m3": max(co2, default=0.0),
     }
 
 

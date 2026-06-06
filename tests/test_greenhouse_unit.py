@@ -569,6 +569,32 @@ class GreenhouseUnitTest(unittest.TestCase):
         self.assertGreater(dried.fluxes.dehumidifier_sensible_heat_w_m2, 0.0)
         self.assertLess(dried.state.vapour_pressure_pa, state.vapour_pressure_pa)
 
+    def test_fogging_latent_power_cools_air(self):
+        unit = GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.0, leakage_coefficient=0.0),
+                envelope_u_w_m2_k=0.0,
+                fogging_system=FoggingSystem(capacity_kg_m2_s=5.0e-6),
+            )
+        )
+        state = replace(
+            self.initial_state(),
+            crop=replace(self.initial_state().crop, leaf_mg_m2=0.0),
+        )
+        inputs = dict(
+            outside_temperature_k=state.air_temperature_k,
+            outside_relative_humidity_percent=60.0,
+        )
+
+        dry = unit.step(state, GreenhouseUnitInputs(**inputs, fogging_control=0.0), dt_s=60.0)
+        fogged = unit.step(state, GreenhouseUnitInputs(**inputs, fogging_control=1.0), dt_s=60.0)
+
+        self.assertLess(fogged.state.air_temperature_k, dry.state.air_temperature_k)
+        self.assertGreater(fogged.state.vapour_pressure_pa, dry.state.vapour_pressure_pa)
+        self.assertLess(fogged.fluxes.fogging_latent_power_w_m2, 0.0)
+
     def test_vapour_pressure_state_matches_reported_flow_balance(self):
         unit = GreenhouseUnit(
             GreenhouseUnitParameters(

@@ -189,6 +189,13 @@ Validation:
 - `GreenhouseUnitFluxes` now exposes air-temperature, vapour-pressure and CO2
   state tendencies plus vapour/CO2 clipping diagnostics, so fixed-step runs can
   be checked for silent numerical balance corrections.
+- Project greenhouse-unit outputs now persist vapour-pressure and CO2 clipping
+  diagnostics in both the timeseries CSV and the summary JSON, so each project
+  run carries its own numerical state-guard audit.
+- Fogging/misting now subtracts latent evaporative cooling from the air
+  sensible-energy balance in both the fixed-step greenhouse unit and the
+  adaptive IVP derivative path; this closes the previous one-way humidity-only
+  fogging coupling.
 - `greenflux.systems.greenhouse_unit_ode` now provides a climate-state vector
   contract and `simulate_greenhouse_unit_climate_ivp` for SciPy adaptive
   integration of air temperature, vapour pressure, CO2, local CO2 and surface

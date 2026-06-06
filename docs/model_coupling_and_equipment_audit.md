@@ -142,9 +142,10 @@ evidence supports them.
 
 Known risks to keep visible:
 
-- fogging currently contributes vapour and reports latent cooling power, but
-  the air sensible-energy balance does not yet subtract that evaporative cooling
-  term directly;
+- fogging contributes vapour and now subtracts its latent evaporative cooling
+  from the air sensible-energy balance in both fixed-step and IVP greenhouse
+  unit paths. The remaining simplification is that the commanded fogging mass
+  is assumed to evaporate into the zone immediately;
 - dehumidifier energy treatment is simplified: removed vapour, electric power
   and sensible heat are reported, but full latent heat release/rejection depends
   on equipment topology and needs a richer model before being calibrated;
@@ -160,8 +161,9 @@ Known risks to keep visible:
 
 ## Next Technical Priorities
 
-1. Add an explicit humidity-equipment energy policy so dehumidifier and fogging
-   latent/sensible effects are physically selectable and testable.
+1. Add an explicit humidity-equipment energy policy so dehumidifier heat
+   rejection, fogging evaporation efficiency and non-instantaneous mist losses
+   are physically selectable and testable.
 2. Move outside CO2 from a replay adapter default into project/site/weather
    configuration when datasets provide it.
 3. Diagnose staged-Optuna residuals by regime and input correlation to decide

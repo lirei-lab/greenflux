@@ -133,18 +133,25 @@ increment errors materially. CO2 level error improves slightly while CO2
 increment error worsens slightly, which suggests the dominant CO2 gap is still
 model structure or actuator timing rather than solver truncation error.
 
-## Main Gap
+## Remaining Gap
 
 The remaining gap is deeper solver diagnostics and stiff/event-aware validation.
 The adaptive full-state route is available through project runners, but project
-outputs do not yet report solver evaluation counts, event times, clipping
-diagnostics or method-by-method comparisons.
+outputs do not yet report solver evaluation counts, event times or
+method-by-method comparisons.
+
+Project greenhouse-unit outputs now report non-negative state-guard corrections
+as first-class numerical diagnostics. The timeseries CSV includes
+`vapour_pressure_clipping_pa` and `co2_clipping_mg_m3`, and the summary JSON
+aggregates event counts, total correction and maximum correction for each
+state guard. These fields are diagnostic for both fixed-step output and IVP
+project output where fluxes are reconstructed over the reported trajectory.
 
 The required refactor is:
 
 1. Compare fixed-step, RK and stiff methods on high-humidity and CO2-dosing
    windows.
-2. Promote clipping and solver diagnostics into project output reports.
+2. Promote IVP solver diagnostics into project output reports.
 3. Add events for condensation onset, saturation approach and actuator
    switching when useful.
 4. Keep `simulate_fixed_step` as the deterministic dataset-generation mode.
@@ -162,6 +169,9 @@ claims. `GreenhouseUnitFluxes` reports:
 
 These fields let validation code reconstruct the explicit update and flag cases
 where non-negative guards introduce a physically meaningful correction.
+Project outputs carry the same clipping fields in the timeseries CSV and a
+`numerical_diagnostics` block in the summary JSON so reliability reports can
+fail or warn on non-zero corrections instead of discovering them post hoc.
 
 ## Acceptance Rule
 
