@@ -135,10 +135,11 @@ model structure or actuator timing rather than solver truncation error.
 
 ## Remaining Gap
 
-The remaining gap is deeper solver diagnostics and stiff/event-aware validation.
-The adaptive full-state route is available through project runners, but project
-outputs do not yet report solver evaluation counts, event times or
-method-by-method comparisons.
+The remaining gap is stiff/event-aware validation and method-by-method
+comparison. The adaptive full-state route is available through project runners,
+and IVP project summaries now report solver evaluation counts, Jacobian
+evaluations, LU decompositions, status, message and event times when events are
+registered.
 
 Project greenhouse-unit outputs now report non-negative state-guard corrections
 as first-class numerical diagnostics. The timeseries CSV includes
@@ -151,10 +152,9 @@ The required refactor is:
 
 1. Compare fixed-step, RK and stiff methods on high-humidity and CO2-dosing
    windows.
-2. Promote IVP solver diagnostics into project output reports.
-3. Add events for condensation onset, saturation approach and actuator
+2. Add events for condensation onset, saturation approach and actuator
    switching when useful.
-4. Keep `simulate_fixed_step` as the deterministic dataset-generation mode.
+3. Keep `simulate_fixed_step` as the deterministic dataset-generation mode.
 
 ## Conservation Policy
 
@@ -172,6 +172,9 @@ where non-negative guards introduce a physically meaningful correction.
 Project outputs carry the same clipping fields in the timeseries CSV and a
 `numerical_diagnostics` block in the summary JSON so reliability reports can
 fail or warn on non-zero corrections instead of discovering them post hoc.
+Adaptive project outputs also carry `solver_diagnostics` in the summary JSON,
+including `evaluation_count`, `jacobian_evaluation_count`,
+`lu_decomposition_count`, `status`, `message` and `event_times_s`.
 
 ## Acceptance Rule
 

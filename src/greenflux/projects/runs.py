@@ -774,6 +774,7 @@ def _greenhouse_unit_summary(
     final = result.final_state
     resources = resource_paths or {}
     numerical_diagnostics = _greenhouse_unit_numerical_diagnostics(result)
+    solver_diagnostics = dict(result.diagnostics.get("solver_diagnostics", {}))
     return {
         "project_id": project.project_id,
         "project_name": project.name,
@@ -791,6 +792,7 @@ def _greenhouse_unit_summary(
         "final_crop_stem_mg_m2": final.crop.stem_mg_m2,
         "final_crop_harvested_mg_m2": final.crop.harvested_mg_m2,
         "numerical_diagnostics": numerical_diagnostics,
+        "solver_diagnostics": solver_diagnostics,
         "figures": [path.name for path in figures],
         "resources": {name: str(path.relative_to(path.parent.parent)) for name, path in resources.items()},
     }

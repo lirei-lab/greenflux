@@ -192,6 +192,9 @@ Validation:
 - Project greenhouse-unit outputs now persist vapour-pressure and CO2 clipping
   diagnostics in both the timeseries CSV and the summary JSON, so each project
   run carries its own numerical state-guard audit.
+- IVP project runs now persist SciPy solver diagnostics in the summary JSON,
+  including method, tolerances, function evaluations, Jacobian evaluations,
+  decompositions, status, message and event times.
 - Fogging/misting now subtracts latent evaporative cooling from the air
   sensible-energy balance in both the fixed-step greenhouse unit and the
   adaptive IVP derivative path; this closes the previous one-way humidity-only

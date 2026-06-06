@@ -16,7 +16,7 @@ from greenflux.simulators.core import SimulationRecord, SimulationResult, simula
 from greenflux.simulators.scipy import ScipyIVPOptions
 from greenflux.systems.greenhouse_1 import Greenhouse1Parameters
 from greenflux.systems.greenhouse_unit import GreenhouseUnit, GreenhouseUnitInputs, GreenhouseUnitParameters, GreenhouseUnitState, GreenhouseUnitStep
-from greenflux.systems.greenhouse_unit_ode import simulate_greenhouse_unit_ivp
+from greenflux.systems.greenhouse_unit_ode import GreenhouseUnitIVPResult, simulate_greenhouse_unit_ivp
 from greenflux.weather.pvlib_io import load_weather_file
 from greenflux.weather.schema import WeatherDataset, WeatherRecord
 
@@ -219,6 +219,12 @@ def simulate_project_greenhouse_unit(
             stop_s=case.stop_s,
             dt_s=case.dt_s,
         )
+    options = ScipyIVPOptions(
+        method=ivp_method,
+        relative_tolerance=ivp_relative_tolerance,
+        absolute_tolerance=ivp_absolute_tolerance,
+        max_step_s=case.dt_s,
+    )
     ivp = simulate_greenhouse_unit_ivp(
         unit,
         initial_state=state,
@@ -226,18 +232,14 @@ def simulate_project_greenhouse_unit(
         start_s=case.start_s,
         stop_s=case.stop_s,
         t_eval_s=_case_time_grid(case),
-        options=ScipyIVPOptions(
-            method=ivp_method,
-            relative_tolerance=ivp_relative_tolerance,
-            absolute_tolerance=ivp_absolute_tolerance,
-            max_step_s=case.dt_s,
-        ),
+        options=options,
     )
     return _greenhouse_unit_ivp_to_simulation_result(
         unit,
         ivp.states,
         input_schedule=input_schedule,
         times_s=ivp.time_s,
+        diagnostics={"solver_diagnostics": _greenhouse_unit_ivp_solver_diagnostics(ivp, options=options)},
     )
 
 
@@ -258,6 +260,7 @@ def _greenhouse_unit_ivp_to_simulation_result(
     *,
     input_schedule,
     times_s: tuple[float, ...],
+    diagnostics: dict[str, object] | None = None,
 ) -> SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep]:
     if len(states) != len(times_s):
         raise ValueError("states and times_s must have the same length")
@@ -279,7 +282,30 @@ def _greenhouse_unit_ivp_to_simulation_result(
             air=AirState(temperature_k=state.air_temperature_k, vapour_pressure_pa=state.vapour_pressure_pa),
         )
         records.append(SimulationRecord(time_s=time_s, state=state, inputs=inputs, step=step))
-    return SimulationResult(records=tuple(records))
+    return SimulationResult(records=tuple(records), diagnostics=diagnostics or {})
+
+
+def _greenhouse_unit_ivp_solver_diagnostics(
+    ivp: GreenhouseUnitIVPResult,
+    *,
+    options: ScipyIVPOptions,
+) -> dict[str, object]:
+    event_times = tuple(tuple(float(value) for value in event) for event in ivp.ivp_result.event_times)
+    return {
+        "type": "scipy_solve_ivp",
+        "method": options.method,
+        "relative_tolerance": options.relative_tolerance,
+        "absolute_tolerance": options.absolute_tolerance,
+        "max_step_s": options.max_step_s,
+        "success": ivp.ivp_result.success,
+        "status": ivp.ivp_result.status,
+        "message": ivp.ivp_result.message,
+        "evaluation_count": ivp.ivp_result.evaluation_count,
+        "jacobian_evaluation_count": ivp.ivp_result.jacobian_evaluation_count,
+        "lu_decomposition_count": ivp.ivp_result.lu_decomposition_count,
+        "event_count": sum(len(event) for event in event_times),
+        "event_times_s": [list(event) for event in event_times],
+    }
 
 
 def build_project_model_bundle(

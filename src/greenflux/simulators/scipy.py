@@ -69,7 +69,10 @@ class ScipyIVPResult:
 
     @property
     def event_times(self) -> tuple[tuple[float, ...], ...]:
-        return tuple(tuple(float(value) for value in event) for event in getattr(self.solver_result, "t_events", ()))
+        events = getattr(self.solver_result, "t_events", None)
+        if events is None:
+            return ()
+        return tuple(tuple(float(value) for value in event) for event in events)
 
 
 @dataclass(frozen=True)

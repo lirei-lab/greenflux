@@ -513,6 +513,8 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertEqual(len(ivp.steps()), 2)
         self.assertAlmostEqual(ivp.final_state.air_temperature_k, fixed.final_state.air_temperature_k, delta=0.2)
         self.assertGreater(ivp.steps()[0].fluxes.ventilation_exchange_m3_m2_s, -1.0e-12)
+        self.assertEqual(ivp.diagnostics["solver_diagnostics"]["method"], "RK45")
+        self.assertGreater(ivp.diagnostics["solver_diagnostics"]["evaluation_count"], 0)
 
         with self.assertRaises(ValueError):
             simulate_project_greenhouse_unit(project, case_name="weather_case", weather=dataset, solver="bad")
@@ -577,6 +579,9 @@ class GreenhouseProjectTest(unittest.TestCase):
 
             summary = json.loads(run.paths.summary_json.read_text(encoding="utf-8"))
             self.assertEqual(summary["solver"], "ivp")
+            self.assertEqual(summary["solver_diagnostics"]["type"], "scipy_solve_ivp")
+            self.assertEqual(summary["solver_diagnostics"]["method"], "RK45")
+            self.assertGreater(summary["solver_diagnostics"]["evaluation_count"], 0)
             self.assertEqual(len(run.result.records), 3)
 
     def test_project_run_compares_agc_resources_when_available(self):

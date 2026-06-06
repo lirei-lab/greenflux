@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Generic, Protocol, TypeVar
 
 
@@ -35,6 +35,7 @@ class SimulationRecord(Generic[StateT, InputsT, StepT]):
 @dataclass(frozen=True)
 class SimulationResult(Generic[StateT, InputsT, StepT]):
     records: tuple[SimulationRecord[StateT, InputsT, StepT], ...]
+    diagnostics: dict[str, object] = field(default_factory=dict)
 
     @property
     def initial_state(self) -> StateT:
