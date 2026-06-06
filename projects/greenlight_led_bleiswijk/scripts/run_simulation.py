@@ -22,6 +22,10 @@ def main() -> int:
     parser.add_argument("--run-id", default=None, help="results folder name; defaults to a UTC timestamp")
     parser.add_argument("--data-root", type=Path, default=None, help="external dataset root; defaults to <repo>/data/raw")
     parser.add_argument("--constant-controls", action="store_true", help="ignore measured actuator/control traces when available")
+    parser.add_argument("--solver", choices=("fixed", "ivp"), default="fixed", help="integration solver")
+    parser.add_argument("--ivp-method", default="RK45", help="SciPy solve_ivp method used when --solver=ivp")
+    parser.add_argument("--ivp-rtol", type=float, default=1e-6, help="relative tolerance used when --solver=ivp")
+    parser.add_argument("--ivp-atol", type=float, default=1e-9, help="absolute tolerance used when --solver=ivp")
     parser.add_argument("--plots", action="store_true", help="write standard PNG figures into the project results folder")
     parser.add_argument("--heating-power-w-m2", type=float, default=0.0)
     parser.add_argument("--lighting-power-w-m2", type=float, default=0.0)
@@ -45,6 +49,10 @@ def main() -> int:
         run_id=args.run_id,
         plots=args.plots,
         use_measured_controls=not args.constant_controls,
+        solver=args.solver,
+        ivp_method=args.ivp_method,
+        ivp_relative_tolerance=args.ivp_rtol,
+        ivp_absolute_tolerance=args.ivp_atol,
         controls=GreenhouseUnitWeatherControls(
             outside_co2_mg_m3=args.outside_co2_mg_m3,
             roof_opening=args.roof_opening,
@@ -62,6 +70,7 @@ def main() -> int:
     print(f"project_id={run.project.project_id}")
     print(f"case={run.case_name}")
     print(f"run_id={run.run_id}")
+    print(f"solver={args.solver}")
     print(f"records={len(run.result.records)}")
     print(f"output_dir={run.paths.output_dir}")
     print(f"timeseries_csv={run.paths.timeseries_csv}")

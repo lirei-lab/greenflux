@@ -29,6 +29,10 @@ def build_parser() -> argparse.ArgumentParser:
     project_run.add_argument("--output-dir", type=Path, help="override the default project-local results directory")
     project_run.add_argument("--data-root", type=Path, default=Path("data/raw"), help="root for external measured datasets")
     project_run.add_argument("--constant-controls", action="store_true", help="ignore measured actuator/control signals when available")
+    project_run.add_argument("--solver", choices=("fixed", "ivp"), default="fixed", help="integration solver for greenhouse unit runs")
+    project_run.add_argument("--ivp-method", default="RK45", help="SciPy solve_ivp method used when --solver=ivp")
+    project_run.add_argument("--ivp-rtol", type=float, default=1e-6, help="relative tolerance used when --solver=ivp")
+    project_run.add_argument("--ivp-atol", type=float, default=1e-9, help="absolute tolerance used when --solver=ivp")
     project_run.add_argument("--plots", action="store_true", help="write standard PNG figures into the project results folder")
     project_run.add_argument("--initial-air-temperature-c", type=float, default=20.0)
     project_run.add_argument("--initial-rh-percent", type=float, default=70.0)
@@ -78,6 +82,10 @@ def _project_run(args: argparse.Namespace) -> int:
         output_dir=args.output_dir,
         data_root=args.data_root,
         use_measured_controls=not args.constant_controls,
+        solver=args.solver,
+        ivp_method=args.ivp_method,
+        ivp_relative_tolerance=args.ivp_rtol,
+        ivp_absolute_tolerance=args.ivp_atol,
         initial_air_temperature_c=args.initial_air_temperature_c,
         initial_relative_humidity_percent=args.initial_rh_percent,
         initial_co2_ppm=args.initial_co2_ppm,
@@ -100,6 +108,7 @@ def _project_run(args: argparse.Namespace) -> int:
     print(f"project_id={run.project.project_id}")
     print(f"case={run.case_name}")
     print(f"run_id={run.run_id}")
+    print(f"solver={args.solver}")
     print(f"records={len(run.result.records)}")
     print(f"final_air_temperature_c={final.air_temperature_k - 273.15:.2f}")
     print(f"final_co2_mg_m3={final.co2_mg_m3:.1f}")

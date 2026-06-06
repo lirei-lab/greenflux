@@ -548,6 +548,37 @@ climate level shifts by regime. The next implementation should prioritize:
 3. slow boundary-state initialization for night/envelope regimes
 4. CO2 memory/local mixing across independent replay windows.
 
+## Solver Comparison
+
+The project runner now supports fixed-step Euler and adaptive SciPy IVP
+integration:
+
+```bash
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --solver fixed
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --solver ivp
+uv run python examples/compare_project_solvers.py projects/greenlight_hps_bleiswijk/project.json
+```
+
+Measured GreenLight 24 h project-run comparisons show that adaptive integration
+improves the numerical part of the problem, especially humidity increments, but
+does not remove the remaining structural model gaps.
+
+| Installation | Variable | Fixed RMSE | IVP RMSE | Fixed increment RMSE | IVP increment RMSE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| HPS | air temperature | 2.186 C | 2.162 C | 0.1899 C | 0.1854 C |
+| HPS | RH | 31.48 pp | 31.46 pp | 1.521 pp | 1.298 pp |
+| HPS | vapour pressure | 776.1 Pa | 772.8 Pa | 50.39 Pa | 44.43 Pa |
+| HPS | CO2 | 107.6 ppm | 107.0 ppm | 26.29 ppm | 26.46 ppm |
+| LED | air temperature | 1.509 C | 1.491 C | 0.1702 C | 0.1682 C |
+| LED | RH | 28.07 pp | 28.05 pp | 1.478 pp | 1.268 pp |
+| LED | vapour pressure | 850.8 Pa | 846.5 Pa | 49.82 Pa | 44.32 Pa |
+| LED | CO2 | 189.3 ppm | 189.0 ppm | 26.04 ppm | 26.29 ppm |
+
+Interpretation: the IVP route is now valuable to users because it is reachable
+from project scripts and CLI, and it gives a cleaner dynamic humidity signal.
+The large humidity level bias remains a physics/calibration issue rather than a
+solver issue.
+
 ## Longer Crop-Coupled Replay
 
 The same calibrated profiles were replayed for 2, 3 and 7 days with the tomato

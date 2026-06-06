@@ -10,13 +10,25 @@ GreenFlux currently has two solver layers:
 - `simulate_greenhouse_unit_ivp`: adaptive SciPy integration for climate plus
   staged tomato crop states.
 
-## Current Production Path
+## Project Runner Path
 
-Project runs, greenhouse problems and GreenLight project replay currently use
-`simulate_fixed_step`. For `GreenhouseUnit`, this means the state update is
-explicit Euler inside `GreenhouseUnit.step`.
+Project runs, greenhouse problems and GreenLight project replay default to
+`simulate_fixed_step`. For `GreenhouseUnit`, this means the default state update
+is explicit Euler inside `GreenhouseUnit.step`.
 
-This path is useful for:
+Project users can now select adaptive full-state integration with:
+
+```bash
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --solver ivp
+```
+
+Project scripts expose the same option:
+
+```bash
+uv run python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --solver ivp
+```
+
+The fixed-step path remains useful for:
 
 - deterministic dataset generation
 - reproducible project runs
@@ -92,21 +104,50 @@ Both routes reconstruct the same physical tendencies used by
 `GreenhouseUnit.step` for smooth, non-clipped windows. The full-state route is
 now suitable for controlled solver experiments that include crop dynamics.
 
+## Measured Fixed-Step Vs IVP Check
+
+Command:
+
+```bash
+uv run python examples/compare_project_solvers.py projects/greenlight_hps_bleiswijk/project.json --run-id-prefix solver_compare
+uv run python examples/compare_project_solvers.py projects/greenlight_led_bleiswijk/project.json --run-id-prefix solver_compare
+```
+
+Both comparisons used the `measured_open_loop` case with measured GreenLight
+weather and actuator traces.
+
+| Installation | Variable | Fixed RMSE | IVP RMSE | IVP - fixed RMSE | Fixed increment RMSE | IVP increment RMSE |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| HPS | air temperature | 2.186 C | 2.162 C | -0.0246 C | 0.1899 C | 0.1854 C |
+| HPS | RH | 31.48 pp | 31.46 pp | -0.0213 pp | 1.521 pp | 1.298 pp |
+| HPS | vapour pressure | 776.1 Pa | 772.8 Pa | -3.21 Pa | 50.39 Pa | 44.43 Pa |
+| HPS | CO2 | 107.6 ppm | 107.0 ppm | -0.596 ppm | 26.29 ppm | 26.46 ppm |
+| LED | air temperature | 1.509 C | 1.491 C | -0.0182 C | 0.1702 C | 0.1682 C |
+| LED | RH | 28.07 pp | 28.05 pp | -0.0146 pp | 1.478 pp | 1.268 pp |
+| LED | vapour pressure | 850.8 Pa | 846.5 Pa | -4.38 Pa | 49.82 Pa | 44.32 Pa |
+| LED | CO2 | 189.3 ppm | 189.0 ppm | -0.338 ppm | 26.04 ppm | 26.29 ppm |
+
+Interpretation: adaptive integration does not solve the remaining physics gaps,
+but it consistently reduces level RMSE slightly and improves humidity/vapour
+increment errors materially. CO2 level error improves slightly while CO2
+increment error worsens slightly, which suggests the dominant CO2 gap is still
+model structure or actuator timing rather than solver truncation error.
+
 ## Main Gap
 
-The remaining gap is production integration and measured-replay validation.
-Project runs still default to `simulate_fixed_step`, and the adaptive full-state
-route has not yet been promoted into project runners or calibrated GreenLight
-replay workflows.
+The remaining gap is deeper solver diagnostics and stiff/event-aware validation.
+The adaptive full-state route is available through project runners, but project
+outputs do not yet report solver evaluation counts, event times, clipping
+diagnostics or method-by-method comparisons.
 
 The required refactor is:
 
-1. Add a project-run option for fixed-step vs adaptive full-state execution.
-2. Route at least one measured replay benchmark through the adaptive path.
-3. Compare fixed-step, RK and stiff methods on high-humidity and CO2-dosing
+1. Compare fixed-step, RK and stiff methods on high-humidity and CO2-dosing
    windows.
-4. Promote clipping and solver diagnostics into project output reports.
-5. Keep `simulate_fixed_step` as the deterministic dataset-generation mode.
+2. Promote clipping and solver diagnostics into project output reports.
+3. Add events for condensation onset, saturation approach and actuator
+   switching when useful.
+4. Keep `simulate_fixed_step` as the deterministic dataset-generation mode.
 
 ## Conservation Policy
 
@@ -132,6 +173,9 @@ For now:
   experiments where crop-state drift is intentionally held external;
 - adaptive full-state results are acceptable for controlled solver experiments
   that include crop dynamics;
+- project-run IVP results are acceptable for measured replay comparisons, with
+  the caveat that interval fluxes in CSV/resource reports are diagnostic
+  reconstructions over the IVP state trajectory;
 - reliability claims must include increment, drift and residual diagnostics;
-- full stiff/adaptive project claims should wait until the route is exercised
-  against measured replay data.
+- full stiff/adaptive project claims should wait until BDF/Radau/event
+  comparisons are exercised against measured replay data.

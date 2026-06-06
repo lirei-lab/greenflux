@@ -32,7 +32,7 @@ sensor observability research.
 - [Flow Coupling Validation](flow_coupling_validation.md): crop
   transpiration, CO2 exchange, ventilation and state-balance checks.
 - [Numerical Solvers](numerical_solvers.md): fixed-step vs SciPy adaptive
-  solver policy, current production path and derivative-refactor gap.
+  solver policy, project-run IVP path and GreenLight solver comparison.
 - [Crop Macro Statistics](crop_macro_statistics.md): crop production,
   biomass, driver-variation attribution and data-generator acceptance metrics.
 - [Equipment, Environment And Crop Fidelity Review](equipment_environment_crop_fidelity_review.md):

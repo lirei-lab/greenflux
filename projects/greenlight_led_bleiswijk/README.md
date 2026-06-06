@@ -77,12 +77,15 @@ night initialization before widening CO2 parameters again.
 
 ```bash
 uv run --extra plots greenflux project-run projects/greenlight_led_bleiswijk/project.json --run-id baseline --plots
+uv run greenflux project-run projects/greenlight_led_bleiswijk/project.json --run-id baseline_ivp --solver ivp
+uv run python examples/compare_project_solvers.py projects/greenlight_led_bleiswijk/project.json
 ```
 
 ## Run With Project Script
 
 ```bash
 uv run --extra plots python projects/greenlight_led_bleiswijk/scripts/run_simulation.py --run-id baseline --plots
+uv run python projects/greenlight_led_bleiswijk/scripts/run_simulation.py --run-id baseline_ivp --solver ivp
 ```
 
 ## Calibrate And Validate

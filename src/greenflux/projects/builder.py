@@ -6,16 +6,22 @@ from dataclasses import dataclass
 from statistics import mean
 from pathlib import Path
 
+from greenflux.components.air import AirState
 from greenflux.constants import co2_ppm_to_mg_m3, celsius_to_kelvin
 from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.io.calibration_data import CalibrationClimateRecord, load_agc_climate_records, load_greenlight_raw_records
 from greenflux.projects.schema import GreenhouseCalibrationProfile, GreenhouseProject, SimulationCaseDefinition
-from greenflux.simulators.core import SimulationResult, simulate_fixed_step
+from greenflux.simulators.core import SimulationRecord, SimulationResult, simulate_fixed_step
+from greenflux.simulators.scipy import ScipyIVPOptions
 from greenflux.systems.greenhouse_1 import Greenhouse1Parameters
 from greenflux.systems.greenhouse_unit import GreenhouseUnit, GreenhouseUnitInputs, GreenhouseUnitParameters, GreenhouseUnitState, GreenhouseUnitStep
+from greenflux.systems.greenhouse_unit_ode import simulate_greenhouse_unit_ivp
 from greenflux.weather.pvlib_io import load_weather_file
 from greenflux.weather.schema import WeatherDataset, WeatherRecord
+
+
+PROJECT_GREENHOUSE_SOLVERS = ("fixed", "ivp")
 
 
 @dataclass(frozen=True)
@@ -171,12 +177,18 @@ def simulate_project_greenhouse_unit(
     weather: WeatherDataset | None = None,
     controls: GreenhouseUnitWeatherControls | None = None,
     use_measured_controls: bool = True,
+    solver: str = "fixed",
+    ivp_method: str = "RK45",
+    ivp_relative_tolerance: float = 1e-6,
+    ivp_absolute_tolerance: float = 1e-9,
     data_root: str | Path = "data/raw",
     project_root: str | Path = ".",
     initial_state: GreenhouseUnitState | None = None,
 ) -> SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep]:
     """Run a project case against real resolved weather forcing."""
 
+    if solver not in PROJECT_GREENHOUSE_SOLVERS:
+        raise ValueError(f"solver must be one of {', '.join(PROJECT_GREENHOUSE_SOLVERS)}")
     case = project.simulation_case(case_name)
     dataset = weather or resolve_project_weather(
         project,
@@ -191,20 +203,83 @@ def simulate_project_greenhouse_unit(
     )
     state = initial_state or initial_greenhouse_unit_state(project)
     unit = build_greenhouse_unit(project)
-    return simulate_fixed_step(
+    input_schedule = greenhouse_unit_weather_input_schedule(
+        dataset,
+        controls=controls,
+        project=project,
+        measured_controls=control_dataset,
+        calibration_profile=_default_calibration_profile(project),
+    )
+    if solver == "fixed":
+        return simulate_fixed_step(
+            unit,
+            initial_state=state,
+            input_schedule=input_schedule,
+            start_s=case.start_s,
+            stop_s=case.stop_s,
+            dt_s=case.dt_s,
+        )
+    ivp = simulate_greenhouse_unit_ivp(
         unit,
         initial_state=state,
-        input_schedule=greenhouse_unit_weather_input_schedule(
-            dataset,
-            controls=controls,
-            project=project,
-            measured_controls=control_dataset,
-            calibration_profile=_default_calibration_profile(project),
-        ),
+        input_schedule=input_schedule,
         start_s=case.start_s,
         stop_s=case.stop_s,
-        dt_s=case.dt_s,
+        t_eval_s=_case_time_grid(case),
+        options=ScipyIVPOptions(
+            method=ivp_method,
+            relative_tolerance=ivp_relative_tolerance,
+            absolute_tolerance=ivp_absolute_tolerance,
+            max_step_s=case.dt_s,
+        ),
     )
+    return _greenhouse_unit_ivp_to_simulation_result(
+        unit,
+        ivp.states,
+        input_schedule=input_schedule,
+        times_s=ivp.time_s,
+    )
+
+
+def _case_time_grid(case: SimulationCaseDefinition) -> tuple[float, ...]:
+    if case.dt_s <= 0.0:
+        raise ValueError("case dt_s must be positive")
+    times = [case.start_s]
+    time_s = case.start_s
+    while time_s < case.stop_s:
+        time_s = min(case.stop_s, time_s + case.dt_s)
+        times.append(time_s)
+    return tuple(times)
+
+
+def _greenhouse_unit_ivp_to_simulation_result(
+    unit: GreenhouseUnit,
+    states: tuple[GreenhouseUnitState, ...],
+    *,
+    input_schedule,
+    times_s: tuple[float, ...],
+) -> SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep]:
+    if len(states) != len(times_s):
+        raise ValueError("states and times_s must have the same length")
+    if not states:
+        raise ValueError("IVP result must contain at least one state")
+    first_inputs = input_schedule(times_s[0], states[0])
+    records: list[SimulationRecord[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep]] = [
+        SimulationRecord(time_s=times_s[0], state=states[0], inputs=first_inputs, step=None)
+    ]
+    for previous_time_s, time_s, previous_state, state in zip(times_s, times_s[1:], states, states[1:], strict=False):
+        dt_s = time_s - previous_time_s
+        if dt_s <= 0.0:
+            raise ValueError("IVP result times must be strictly increasing")
+        inputs = input_schedule(previous_time_s, previous_state)
+        diagnostic_step = unit.step(previous_state, inputs, dt_s=dt_s, time_s=previous_time_s)
+        step = GreenhouseUnitStep(
+            state=state,
+            fluxes=diagnostic_step.fluxes,
+            air=AirState(temperature_k=state.air_temperature_k, vapour_pressure_pa=state.vapour_pressure_pa),
+        )
+        records.append(SimulationRecord(time_s=time_s, state=state, inputs=inputs, step=step))
+    return SimulationResult(records=tuple(records))
 
 
 def build_project_model_bundle(

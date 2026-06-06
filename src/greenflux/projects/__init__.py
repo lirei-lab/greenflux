@@ -2,6 +2,7 @@
 
 from greenflux.projects.builder import (
     GreenhouseUnitWeatherControls,
+    PROJECT_GREENHOUSE_SOLVERS,
     ProjectModelBundle,
     build_greenhouse_unit,
     build_project_model_bundle,
@@ -57,6 +58,7 @@ __all__ = [
     "IrrigationDefinition",
     "LightingDefinition",
     "ProjectModelBundle",
+    "PROJECT_GREENHOUSE_SOLVERS",
     "ProjectRunPaths",
     "ProjectRunResult",
     "ProjectStore",

@@ -8,8 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from greenflux.constants import co2_mg_m3_to_ppm, kelvin_to_celsius
-from greenflux.crop.fruit_development import FruitDevelopmentState
-from greenflux.crop.state import TomatoStagedCropState
+from greenflux.crop.fruit_development import FruitDevelopmentRates, FruitDevelopmentState
+from greenflux.crop.state import TomatoCropRates, TomatoStagedCropState
 from greenflux.equipment.co2 import CO2LocalMixing
 from greenflux.equipment.humidity import CondensationSurface
 from greenflux.flows.canopy_transpiration import canopy_transpiration
@@ -102,6 +102,13 @@ class GreenhouseUnitIVPResult:
     @property
     def final_state(self) -> GreenhouseUnitState:
         return self.states[-1]
+
+
+@dataclass(frozen=True)
+class _GreenhouseUnitDerivativeContext:
+    climate: GreenhouseUnitClimateDerivatives
+    crop_rates: TomatoCropRates
+    fruit_rates: FruitDevelopmentRates
 
 
 def _surface_equilibrium_temperature_k(
@@ -336,6 +343,16 @@ def greenhouse_unit_climate_derivatives(
     crop-cycle adaptive integration should add crop-state packing explicitly.
     """
 
+    return _greenhouse_unit_derivative_context(unit, state, inputs, time_s=time_s).climate
+
+
+def _greenhouse_unit_derivative_context(
+    unit: GreenhouseUnit,
+    state: GreenhouseUnitState,
+    inputs: GreenhouseUnitInputs,
+    *,
+    time_s: float = 0.0,
+) -> _GreenhouseUnitDerivativeContext:
     if not 0.0 <= inputs.crop_water_stress <= 1.0:
         raise ValueError("crop_water_stress must be in [0, 1]")
     p = unit.parameters
@@ -351,7 +368,7 @@ def greenhouse_unit_climate_derivatives(
         thermal_screen_closure=inputs.screen_closure,
     )
     par_umol_m2_s = solar.canopy_par_umol_m2_s + inputs.lighting_power_w_m2 * p.lighting_par_umol_j
-    crop_rates, _fruit_rates = unit.crop_model.rates(
+    crop_rates, fruit_rates = unit.crop_model.rates(
         state.crop,
         par_umol_m2_s=par_umol_m2_s,
         co2_umol_mol=co2_mg_m3_to_ppm(state.co2_mg_m3),
@@ -505,29 +522,33 @@ def greenhouse_unit_climate_derivatives(
         + local_mixing.exchange_rate_s * (state.co2_mg_m3 - local_co2_mg_m3)
     )
 
-    return GreenhouseUnitClimateDerivatives(
-        air_temperature_k_s=air_temperature_k_s,
-        vapour_pressure_pa_s=vapour_pressure_pa_s,
-        co2_mg_m3_s=co2_mg_m3_s,
-        local_co2_mg_m3_s=local_co2_mg_m3_s,
-        cover_temperature_k_s=_surface_temperature_derivative(
-            cover_temperature_k,
-            p.cover_condensation,
-            air_temperature_k=state.air_temperature_k,
-            outside_temperature_k=inputs.outside_temperature_k,
+    return _GreenhouseUnitDerivativeContext(
+        climate=GreenhouseUnitClimateDerivatives(
+            air_temperature_k_s=air_temperature_k_s,
+            vapour_pressure_pa_s=vapour_pressure_pa_s,
+            co2_mg_m3_s=co2_mg_m3_s,
+            local_co2_mg_m3_s=local_co2_mg_m3_s,
+            cover_temperature_k_s=_surface_temperature_derivative(
+                cover_temperature_k,
+                p.cover_condensation,
+                air_temperature_k=state.air_temperature_k,
+                outside_temperature_k=inputs.outside_temperature_k,
+            ),
+            screen_temperature_k_s=_surface_temperature_derivative(
+                screen_temperature_k,
+                p.screen_condensation,
+                air_temperature_k=state.air_temperature_k,
+                outside_temperature_k=inputs.outside_temperature_k,
+            ),
+            floor_temperature_k_s=_surface_temperature_derivative(
+                floor_temperature_k,
+                p.floor_condensation,
+                air_temperature_k=state.air_temperature_k,
+                outside_temperature_k=inputs.outside_temperature_k,
+            ),
         ),
-        screen_temperature_k_s=_surface_temperature_derivative(
-            screen_temperature_k,
-            p.screen_condensation,
-            air_temperature_k=state.air_temperature_k,
-            outside_temperature_k=inputs.outside_temperature_k,
-        ),
-        floor_temperature_k_s=_surface_temperature_derivative(
-            floor_temperature_k,
-            p.floor_condensation,
-            air_temperature_k=state.air_temperature_k,
-            outside_temperature_k=inputs.outside_temperature_k,
-        ),
+        crop_rates=crop_rates,
+        fruit_rates=fruit_rates,
     )
 
 
@@ -540,23 +561,10 @@ def greenhouse_unit_state_derivatives(
 ) -> GreenhouseUnitStateDerivatives:
     """Compute derivatives for climate plus staged tomato crop states."""
 
-    climate = greenhouse_unit_climate_derivatives(unit, state, inputs, time_s=time_s)
-    p = unit.parameters
-    lai = unit.crop_model.lai(state.crop)
-    solar = unit.solar_model.compute(
-        inputs.global_radiation_w_m2,
-        leaf_area_index=lai,
-        thermal_screen_closure=inputs.screen_closure,
-    )
-    par_umol_m2_s = solar.canopy_par_umol_m2_s + inputs.lighting_power_w_m2 * p.lighting_par_umol_j
-    crop_rates, fruit_rates = unit.crop_model.rates(
-        state.crop,
-        par_umol_m2_s=par_umol_m2_s,
-        co2_umol_mol=co2_mg_m3_to_ppm(state.co2_mg_m3),
-        temperature_c=kelvin_to_celsius(state.air_temperature_k),
-        time_s=time_s,
-        water_stress=inputs.crop_water_stress,
-    )
+    context = _greenhouse_unit_derivative_context(unit, state, inputs, time_s=time_s)
+    climate = context.climate
+    crop_rates = context.crop_rates
+    fruit_rates = context.fruit_rates
     buffer_mg_m2_s = (
         crop_rates.net_photosynthesis_mg_m2_s
         - crop_rates.fruit_growth_mg_m2_s

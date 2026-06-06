@@ -496,6 +496,27 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertAlmostEqual(result.records[1].inputs.outside_temperature_k, 278.15)
         self.assertAlmostEqual(result.records[2].inputs.outside_temperature_k, 279.15)
 
+    def test_simulate_project_greenhouse_unit_can_use_ivp_solver(self):
+        project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=120.0, dt_s=60.0),))
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=60.0, timestamp=None, source="measured", temperature_c=5.5, relative_humidity_percent=79.0),
+                WeatherRecord(time_s=120.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+            )
+        )
+
+        fixed = simulate_project_greenhouse_unit(project, case_name="weather_case", weather=dataset)
+        ivp = simulate_project_greenhouse_unit(project, case_name="weather_case", weather=dataset, solver="ivp")
+
+        self.assertEqual(ivp.times_s, fixed.times_s)
+        self.assertEqual(len(ivp.steps()), 2)
+        self.assertAlmostEqual(ivp.final_state.air_temperature_k, fixed.final_state.air_temperature_k, delta=0.2)
+        self.assertGreater(ivp.steps()[0].fluxes.ventilation_exchange_m3_m2_s, -1.0e-12)
+
+        with self.assertRaises(ValueError):
+            simulate_project_greenhouse_unit(project, case_name="weather_case", weather=dataset, solver="bad")
+
     def test_project_run_writes_results_inside_project_directory(self):
         project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),))
         dataset = WeatherDataset(
@@ -530,6 +551,30 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertIn("resources/resource_statistics.json", run.paths.summary_json.read_text(encoding="utf-8"))
             self.assertEqual(len(run.result.records), 3)
             self.assertEqual(run.paths.figures, ())
+
+    def test_project_run_summary_records_ivp_solver(self):
+        project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=600.0, dt_s=300.0),))
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=300.0, timestamp=None, source="measured", temperature_c=5.5, relative_humidity_percent=79.0),
+                WeatherRecord(time_s=600.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(project)
+            run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="ivp",
+                weather=dataset,
+                solver="ivp",
+            )
+
+            summary = json.loads(run.paths.summary_json.read_text(encoding="utf-8"))
+            self.assertEqual(summary["solver"], "ivp")
+            self.assertEqual(len(run.result.records), 3)
 
     def test_project_run_compares_agc_resources_when_available(self):
         project = replace(

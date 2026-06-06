@@ -118,6 +118,14 @@ keeps reusable examples separate from project-specific data products. With
 `--plots`, the same folder also receives `climate.png`, `actuation.png` and
 `crop.png`.
 
+Project runs default to deterministic fixed-step integration. To use the
+adaptive SciPy full-state IVP path:
+
+```bash
+uv run greenflux project-run projects/greenlight_hps_bleiswijk/project.json --solver ivp
+uv run python examples/compare_project_solvers.py projects/greenlight_hps_bleiswijk/project.json
+```
+
 Each project run also writes `resources/resource_statistics.*` with simulated
 heat, electricity, CO2, irrigation and drainage totals. When an AGC forcing case
 has a matching `Resources.csv` under `data/raw/agc_2019/<team>/`, GreenFlux also
