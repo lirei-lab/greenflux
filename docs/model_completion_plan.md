@@ -197,10 +197,12 @@ Validation:
   decompositions, status, message and event times.
 - `examples/diagnose_project_clipping_stress.py` selects measured high-humidity
   GreenLight windows and compares fixed-step and IVP runs with clipping,
-  quality and solver diagnostics. The first HPS/LED checks found zero vapour
-  or CO2 clipping events in the selected stress windows, so current large
-  humidity gaps point to model structure or calibration rather than numerical
-  state guards.
+  quality and solver diagnostics. The script now forces and records the initial
+  fast climate state from the first measured indoor temperature, RH and CO2
+  value in each selected window. The first HPS/LED checks found zero vapour or
+  CO2 clipping events in the selected stress windows, so current large humidity
+  gaps point to slow-state warm-start, model structure or calibration rather
+  than numerical state guards.
 - Fogging/misting now subtracts latent evaporative cooling from the air
   sensible-energy balance in both the fixed-step greenhouse unit and the
   adaptive IVP derivative path; this closes the previous one-way humidity-only

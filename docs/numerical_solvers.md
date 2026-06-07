@@ -166,13 +166,18 @@ Results:
 Interpretation: the non-negative vapour and CO2 state guards did not activate
 on the measured high-humidity stress windows. This lowers the priority of
 state reparameterization for current calibrated GreenLight replay windows. The
-large humidity and vapour-pressure RMSE in these periods should instead be
-treated as model-structure/calibration evidence: missing boundary storage,
-screen/floor condensation, sensor alignment, undocumented humidity equipment
-or latent weather/control offsets. The exported GreenLight projects currently
-have zero fogging capacity, so the new evaporative cooling coupling does not
-change these measured replay runs unless fogging is explicitly enabled in a
-project.
+diagnostic now forces and records the initial fast climate state from the first
+measured indoor temperature, RH and CO2 value in each selected window. The
+large humidity and vapour-pressure RMSE that remain after this alignment should
+not be used as an acceptance score for the project as a whole: crop biomass,
+root-zone, surface and other slow states are still initialized from project
+defaults unless separate measured/warm-start states are available. They are
+useful as stress-window evidence for model-structure/calibration work: boundary
+storage, screen/floor condensation, sensor alignment, undocumented humidity
+equipment or latent weather/control offsets. The exported GreenLight projects
+currently have zero fogging capacity, so the new evaporative cooling coupling
+does not change these measured replay runs unless fogging is explicitly enabled
+in a project.
 
 The stiff methods were stable on HPS but did not materially improve the
 metrics. BDF used 6.3k-8.3k function evaluations per 24 h window with non-zero

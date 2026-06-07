@@ -53,6 +53,7 @@ class ClippingStressTest(unittest.TestCase):
         self.assertEqual([window.label for window in windows], ["humidity_stress_01", "humidity_stress_02"])
         self.assertAlmostEqual(windows[0].start_s, 900.0)
         self.assertAlmostEqual(windows[0].mean_indoor_relative_humidity_percent, 88.75)
+        self.assertAlmostEqual(windows[0].initial_indoor_relative_humidity_percent, 73.0)
         self.assertAlmostEqual(windows[1].start_s, 3600.0)
         self.assertAlmostEqual(windows[1].max_indoor_relative_humidity_percent, 90.0)
 

@@ -74,6 +74,9 @@ def _run_window(
         output_dir=window_root / "fixed",
         solver="fixed",
         data_root=data_root,
+        initial_air_temperature_c=window.initial_indoor_temperature_c,
+        initial_relative_humidity_percent=window.initial_indoor_relative_humidity_percent,
+        initial_co2_ppm=window.initial_indoor_co2_ppm,
         plots=plots,
     )
     runs["fixed"] = _run_payload(fixed.paths.summary_json, fixed.paths.quality_json)
@@ -87,12 +90,21 @@ def _run_window(
             solver="ivp",
             ivp_method=method,
             data_root=data_root,
+            initial_air_temperature_c=window.initial_indoor_temperature_c,
+            initial_relative_humidity_percent=window.initial_indoor_relative_humidity_percent,
+            initial_co2_ppm=window.initial_indoor_co2_ppm,
             plots=plots,
         )
         runs[f"ivp_{method}"] = _run_payload(run.paths.summary_json, run.paths.quality_json)
 
     return {
         "window": window.as_dict(),
+        "initial_state_source": "first_measured_record",
+        "initial_state": {
+            "air_temperature_c": window.initial_indoor_temperature_c,
+            "relative_humidity_percent": window.initial_indoor_relative_humidity_percent,
+            "co2_ppm": window.initial_indoor_co2_ppm,
+        },
         "project_path": str(diagnostic_project_path),
         "output_dir": str(window_root),
         "runs": runs,
@@ -127,6 +139,7 @@ def _write_report(payload: dict[str, Any], path: Path) -> None:
         f"- Forcing source: `{payload['forcing_source']}`",
         f"- Period length: {payload['period_days']:g} d",
         f"- Selected windows: {len(payload['windows'])}",
+        "- Initial fast climate state: first measured indoor temperature, RH and CO2 of each window",
         "",
         "| Window | Run | Mean RH (%) | Max RH (%) | Vapour clips | CO2 clips | Temp RMSE | RH RMSE | VP RMSE | CO2 RMSE | nfev |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",

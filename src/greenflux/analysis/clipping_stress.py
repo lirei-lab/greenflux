@@ -21,6 +21,9 @@ class HumidityStressWindow:
     mean_outside_relative_humidity_percent: float
     mean_indoor_temperature_c: float
     mean_indoor_co2_ppm: float
+    initial_indoor_temperature_c: float
+    initial_indoor_relative_humidity_percent: float
+    initial_indoor_co2_ppm: float
 
     def as_dict(self) -> dict[str, float | int | str]:
         return {
@@ -33,6 +36,9 @@ class HumidityStressWindow:
             "mean_outside_relative_humidity_percent": self.mean_outside_relative_humidity_percent,
             "mean_indoor_temperature_c": self.mean_indoor_temperature_c,
             "mean_indoor_co2_ppm": self.mean_indoor_co2_ppm,
+            "initial_indoor_temperature_c": self.initial_indoor_temperature_c,
+            "initial_indoor_relative_humidity_percent": self.initial_indoor_relative_humidity_percent,
+            "initial_indoor_co2_ppm": self.initial_indoor_co2_ppm,
         }
 
 
@@ -97,6 +103,9 @@ def select_high_humidity_windows(
             mean_outside_relative_humidity_percent=window.mean_outside_relative_humidity_percent,
             mean_indoor_temperature_c=window.mean_indoor_temperature_c,
             mean_indoor_co2_ppm=window.mean_indoor_co2_ppm,
+            initial_indoor_temperature_c=window.initial_indoor_temperature_c,
+            initial_indoor_relative_humidity_percent=window.initial_indoor_relative_humidity_percent,
+            initial_indoor_co2_ppm=window.initial_indoor_co2_ppm,
         )
         for index, window in enumerate(sorted(selected, key=lambda item: item.start_s), start=1)
     )
@@ -135,6 +144,12 @@ def _humidity_stress_window(
         mean_outside_relative_humidity_percent=mean(outside_rh) if outside_rh else 0.0,
         mean_indoor_temperature_c=mean(indoor_temperature) if indoor_temperature else 0.0,
         mean_indoor_co2_ppm=mean(indoor_co2) if indoor_co2 else 0.0,
+        initial_indoor_temperature_c=_first_value(
+            indoor_temperature,
+            fallback=mean(indoor_temperature) if indoor_temperature else 20.0,
+        ),
+        initial_indoor_relative_humidity_percent=_first_value(indoor_rh, fallback=mean(indoor_rh)),
+        initial_indoor_co2_ppm=_first_value(indoor_co2, fallback=mean(indoor_co2) if indoor_co2 else 400.0),
     )
 
 
@@ -151,6 +166,10 @@ def _median_record_step_s(records: tuple[CalibrationClimateRecord, ...]) -> floa
 
 def _overlaps(left: HumidityStressWindow, right: HumidityStressWindow) -> bool:
     return left.start_s < right.stop_s and right.start_s < left.stop_s
+
+
+def _first_value(values: tuple[float, ...], *, fallback: float) -> float:
+    return values[0] if values else fallback
 
 
 __all__ = ["HumidityStressWindow", "select_high_humidity_windows"]

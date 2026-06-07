@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects.builder import (
+    CalibrationControlDataset,
     GreenhouseUnitWeatherControls,
     build_greenhouse_unit,
     build_project_model_bundle,
@@ -19,7 +20,11 @@ from greenflux.projects.builder import (
     simulate_project_greenhouse_unit,
 )
 from greenflux.projects.calibration import calibrate_greenlight_project
-from greenflux.projects.runs import ProjectWorkspace, run_project_greenhouse_unit_case
+from greenflux.projects.runs import (
+    ProjectWorkspace,
+    _project_run_initial_state,
+    run_project_greenhouse_unit_case,
+)
 from greenflux.projects.schema import (
     CO2MixingDefinition,
     CO2SourceDefinition,
@@ -556,6 +561,31 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertIn("resources/resource_statistics.json", run.paths.summary_json.read_text(encoding="utf-8"))
             self.assertEqual(len(run.result.records), 3)
             self.assertEqual(run.paths.figures, ())
+
+    def test_project_run_initial_state_uses_first_measured_record(self):
+        controls = CalibrationControlDataset(
+            records=(
+                CalibrationClimateRecord(
+                    time_s=600.0,
+                    timestamp=None,
+                    source="greenlight:HPS",
+                    indoor_temperature_c=24.5,
+                    indoor_relative_humidity_percent=86.0,
+                    indoor_co2_ppm=900.0,
+                ),
+            ),
+            source_path="greenlight:HPS",
+        )
+
+        state = _project_run_initial_state(
+            _project(),
+            air_temperature_c=20.0,
+            relative_humidity_percent=70.0,
+            co2_ppm=400.0,
+            measured_controls=controls,
+        )
+
+        self.assertAlmostEqual(state.air_temperature_k - 273.15, 24.5)
 
     def test_project_run_summary_records_ivp_solver(self):
         project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=600.0, dt_s=300.0),))
