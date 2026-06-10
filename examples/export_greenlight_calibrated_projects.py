@@ -67,12 +67,20 @@ def calibrated_project_from_replay_parameters(parameters_path: str | Path) -> Gr
         boundaries=(),
     )
     profile = _profile_from_payload(payload, values=values, source=str(path))
+    canopy_node_enabled = payload.get("canopy_node_enabled", values.get("canopy_node_enabled"))
+    canopy_air_heat_exchange = payload.get(
+        "canopy_air_heat_exchange_w_m2_k_per_lai",
+        values.get("canopy_air_heat_exchange_w_m2_k_per_lai"),
+    )
     calibrated_crop = replace(
         base_project.crop,
-        canopy_node_enabled=bool(values.get("canopy_node_enabled", base_project.crop.canopy_node_enabled)),
-        canopy_air_heat_exchange_w_m2_k_per_lai=values.get(
-            "canopy_air_heat_exchange_w_m2_k_per_lai",
-            base_project.crop.canopy_air_heat_exchange_w_m2_k_per_lai,
+        canopy_node_enabled=(
+            bool(canopy_node_enabled) if canopy_node_enabled is not None else base_project.crop.canopy_node_enabled
+        ),
+        canopy_air_heat_exchange_w_m2_k_per_lai=(
+            float(canopy_air_heat_exchange)
+            if canopy_air_heat_exchange is not None
+            else base_project.crop.canopy_air_heat_exchange_w_m2_k_per_lai
         ),
     )
     project = replace(

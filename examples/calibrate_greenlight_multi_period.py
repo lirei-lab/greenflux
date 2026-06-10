@@ -13,9 +13,10 @@ from greenflux.analysis.multiperiod_calibration import (
 )
 from greenflux.analysis.optimization import OptunaOptimizationOptions
 from greenflux.analysis.reliability import write_greenlight_reliability_outputs
-from greenflux.analysis.greenlight_validation import GreenLightCalibrationParameters
+from greenflux.analysis.greenlight_validation import GreenLightCalibrationParameters, build_greenlight_project
 from greenflux.io.calibration_data import load_greenlight_raw_records
 from greenflux.projects.store import load_project
+from dataclasses import replace as _dc_replace
 
 
 def main() -> None:
@@ -31,12 +32,30 @@ def main() -> None:
     parser.add_argument("--backend", choices=("coordinate", "optuna", "optuna-staged"), default="coordinate")
     parser.add_argument("--optuna-trials", type=int, default=80)
     parser.add_argument("--optuna-seed", type=int, default=7)
+    parser.add_argument("--canopy-node", action="store_true", help="enable the quasi-steady canopy energy node")
+    parser.add_argument(
+        "--canopy-air-heat-exchange",
+        type=float,
+        default=5.0,
+        help="canopy-air heat exchange coefficient per LAI (W/m2/K)",
+    )
     parser.add_argument("--output-dir", type=Path, default=None)
     args = parser.parse_args()
 
     installation = args.installation.upper()
     initial = _load_parameters(args.parameters, args.project, installation=installation)
     records = load_greenlight_raw_records(args.data_root, installation=installation, limit=None)
+    calibration_project = None
+    if args.canopy_node:
+        base = build_greenlight_project(installation)
+        calibration_project = _dc_replace(
+            base,
+            crop=_dc_replace(
+                base.crop,
+                canopy_node_enabled=True,
+                canopy_air_heat_exchange_w_m2_k_per_lai=args.canopy_air_heat_exchange,
+            ),
+        )
     result = calibrate_greenlight_multi_period(
         records,
         initial,
@@ -47,10 +66,16 @@ def main() -> None:
         rounds=args.rounds,
         backend=args.backend,
         optuna_options=OptunaOptimizationOptions(trials=args.optuna_trials, sampler_seed=args.optuna_seed),
+        project=calibration_project,
     )
 
     output_dir = args.output_dir or Path(f"outputs/calibration/greenlight_{installation.lower()}_multi_period")
     parameters_path, report_path = write_greenlight_multi_period_calibration_outputs(result, output_dir)
+    if args.canopy_node:
+        payload = json.loads(parameters_path.read_text(encoding="utf-8"))
+        payload["canopy_node_enabled"] = True
+        payload["canopy_air_heat_exchange_w_m2_k_per_lai"] = args.canopy_air_heat_exchange
+        parameters_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     period_json, period_report = write_greenlight_period_validation_outputs(result.period_summary, output_dir / "periods")
     reliability_json, reliability_report = write_greenlight_reliability_outputs(
         result.reliability_assessment,

@@ -18,6 +18,7 @@ from greenflux.analysis.reliability import (
     assess_greenlight_reliability,
 )
 from greenflux.io.calibration_data import CalibrationClimateRecord
+from greenflux.projects.schema import GreenhouseProject
 
 
 @dataclass(frozen=True)
@@ -137,8 +138,13 @@ def calibrate_greenlight_multi_period(
     objective: GreenLightMultiPeriodObjective | None = None,
     reliability_thresholds: GreenLightReliabilityThresholds = GREENLIGHT_SHORT_REPLAY_RELIABILITY_THRESHOLDS,
     required_regime_samples: dict[str, int] | None = None,
+    project: GreenhouseProject | None = None,
 ) -> GreenLightMultiPeriodCalibrationResult:
-    """Calibrate existing replay parameters against multiple independent periods."""
+    """Calibrate existing replay parameters against multiple independent periods.
+
+    ``project`` drives every trial simulation (e.g. with the canopy node enabled),
+    so the multi-period heat budget is re-fitted around that structural change.
+    """
 
     selected_backend = backend.lower()
     if selected_backend not in {"coordinate", "optuna", "optuna-staged"}:
@@ -155,6 +161,7 @@ def calibrate_greenlight_multi_period(
         stride_days=stride_days,
         max_periods=max_periods,
         required_regime_samples=required_regime_samples,
+        project=project,
     )
     current_score = objective.score(current_summary)
     history: list[tuple[str, float, GreenLightCalibrationParameters]] = [("initial", current_score, current)]
@@ -173,6 +180,7 @@ def calibrate_greenlight_multi_period(
                 stride_days=stride_days,
                 max_periods=max_periods,
                 required_regime_samples=required_regime_samples,
+                project=project,
             ),
             _optuna_parameters(current),
             options=optuna_options or OptunaOptimizationOptions(trials=80, sampler_seed=7),
@@ -232,6 +240,7 @@ def calibrate_greenlight_multi_period(
                     stride_days=stride_days,
                     max_periods=max_periods,
                     required_regime_samples=required_regime_samples,
+                    project=project,
                 )
                 current_score = optimizer_result.score
                 history.append((f"optuna_{stage_name}", current_score, current))
@@ -251,6 +260,7 @@ def calibrate_greenlight_multi_period(
                         stride_days=stride_days,
                         max_periods=max_periods,
                         required_regime_samples=required_regime_samples,
+                        project=project,
                     )
                     trial_score = objective.score(trial_summary)
                     if trial_score < selected_score:
@@ -302,6 +312,7 @@ def _evaluate_parameters(
     stride_days: float | None,
     max_periods: int | None,
     required_regime_samples: dict[str, int] | None,
+    project: GreenhouseProject | None = None,
 ) -> GreenLightPeriodValidationSummary:
     return validate_greenlight_periods(
         records,
@@ -311,6 +322,7 @@ def _evaluate_parameters(
         stride_days=stride_days,
         max_periods=max_periods,
         required_regime_samples=required_regime_samples,
+        project=project,
     )
 
 
@@ -342,6 +354,7 @@ def _optuna_objective(
     stride_days: float | None,
     max_periods: int | None,
     required_regime_samples: dict[str, int] | None,
+    project: GreenhouseProject | None = None,
 ):
     def score(values: dict[str, float]) -> float:
         parameters = _parameters_from_trial(base_parameters, values)
@@ -353,6 +366,7 @@ def _optuna_objective(
             stride_days=stride_days,
             max_periods=max_periods,
             required_regime_samples=required_regime_samples,
+            project=project,
         )
         return objective.score(summary)
 
