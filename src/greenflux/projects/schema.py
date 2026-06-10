@@ -680,6 +680,7 @@ class CropDefinition:
     cultivar: str | None = None
     parameters: TomatoCropParameters = field(default_factory=TomatoCropParameters)
     fruit_development: FruitDevelopmentParameters = field(default_factory=FruitDevelopmentParameters)
+    transpiration_sensible_fraction: float = 0.0
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "CropDefinition":
@@ -695,6 +696,8 @@ class CropDefinition:
             raise ValueError("crop.parameters.lai_max must be positive")
         if self.fruit_development.n_dev <= 0:
             raise ValueError("crop.fruit_development.n_dev must be positive")
+        if not 0.0 <= self.transpiration_sensible_fraction <= 1.0:
+            raise ValueError("crop.transpiration_sensible_fraction must be in [0, 1]")
 
 
 @dataclass(frozen=True)
@@ -893,6 +896,7 @@ class GreenhouseProject:
             envelope_u_w_m2_k=self.envelope.effective_cover_u_w_m2_k(floor_area_m2=self.geometry.floor_area_m2),
             envelope_assembly=envelope_assembly,
             lighting_heat_fraction=self.equipment.lighting.heat_fraction,
+            transpiration_sensible_fraction=self.crop.transpiration_sensible_fraction,
             lighting_par_umol_j=self.equipment.lighting.par_efficiency_umol_j,
             co2_ventilation_exchange_multiplier=self.equipment.co2.ventilation_loss_multiplier,
             co2_local_mixing=self.equipment.co2_mixing.to_local_mixing(),

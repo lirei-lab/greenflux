@@ -64,6 +64,46 @@ class GreenhouseUnitTest(unittest.TestCase):
         self.assertEqual(result.fluxes.lighting_electric_power_w_m2, 120.0)
         self.assertGreater(result.fluxes.lighting_heat_w_m2, 0.0)
 
+    def test_transpiration_sensible_fraction_cools_air_by_latent_power(self):
+        state = self.initial_state()
+        inputs = GreenhouseUnitInputs(
+            outside_temperature_k=293.15,
+            outside_relative_humidity_percent=70.0,
+            lighting_power_w_m2=150.0,
+            global_radiation_w_m2=200.0,
+        )
+        baseline_unit = GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.0, leakage_coefficient=0.0),
+                transpiration_sensible_fraction=0.0,
+            )
+        )
+        cooled_unit = GreenhouseUnit(
+            replace(baseline_unit.parameters, transpiration_sensible_fraction=1.0)
+        )
+        dt_s = 60.0
+        baseline = baseline_unit.step(state, inputs, dt_s=dt_s)
+        cooled = cooled_unit.step(state, inputs, dt_s=dt_s)
+
+        # Default fraction must leave behaviour unchanged; turning it on removes
+        # exactly the transpiration latent power from the air sensible balance.
+        self.assertGreater(baseline.fluxes.crop_transpiration_w_m2, 0.0)
+        self.assertLess(cooled.state.air_temperature_k, baseline.state.air_temperature_k)
+        heat_capacity_j_k = baseline_unit.air_parameters().heat_capacity_j_k
+        expected_delta_k = (
+            dt_s
+            * baseline.fluxes.crop_transpiration_w_m2
+            * baseline_unit.parameters.floor_area_m2
+            / heat_capacity_j_k
+        )
+        self.assertAlmostEqual(
+            baseline.state.air_temperature_k - cooled.state.air_temperature_k,
+            expected_delta_k,
+            places=6,
+        )
+
     def test_envelope_assembly_exposes_boundary_heat_losses(self):
         assembly = EnvelopeAssembly(
             floor_area_m2=100.0,

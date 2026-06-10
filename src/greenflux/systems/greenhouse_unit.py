@@ -35,6 +35,7 @@ class GreenhouseUnitParameters:
     envelope_u_w_m2_k: float = 5.5
     envelope_assembly: EnvelopeAssembly | None = None
     lighting_heat_fraction: float = 0.58
+    transpiration_sensible_fraction: float = 0.0
     lighting_par_umol_j: float = 2.3
     co2_capacity_m: float = 4.0
     co2_ventilation_exchange_multiplier: float = 1.0
@@ -255,6 +256,7 @@ class GreenhouseUnit:
             + (fogging.latent_power_w_m2 if fogging is not None else 0.0)
             + solar.air_global_w_m2
             - envelope_loss_w_m2
+            - p.transpiration_sensible_fraction * crop_transpiration.e_w_m2
         ) - ventilation.heat_flow_w
         air_temperature_tendency_k_s = air.temperature_derivative(
             sensible_heat_flow_w=sensible_w,

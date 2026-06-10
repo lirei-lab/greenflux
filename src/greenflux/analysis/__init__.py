@@ -1,5 +1,11 @@
 """Analysis helpers for greenhouse simulations."""
 
+from greenflux.analysis.balance_decomposition import (
+    AggregatedBalanceDecomposition,
+    GreenhouseUnitBalanceDecomposition,
+    aggregate_balance_decompositions,
+    decompose_greenhouse_unit_balance,
+)
 from greenflux.analysis.clipping_stress import HumidityStressWindow, select_high_humidity_windows
 from greenflux.analysis.greenlight_validation import (
     GREENLIGHT_CO2_CAPACITY_MG_M2_S,
@@ -246,6 +252,10 @@ __all__ = [
     "ResourceMacroThresholds",
     "SweepCase",
     "WindowedRegressionMetrics",
+    "AggregatedBalanceDecomposition",
+    "GreenhouseUnitBalanceDecomposition",
+    "aggregate_balance_decompositions",
+    "decompose_greenhouse_unit_balance",
     "attribute_greenhouse_unit_residual",
     "analyze_crop_driver_variation",
     "assess_crop_macro_statistics",

@@ -429,6 +429,7 @@ def _greenhouse_unit_derivative_context(
         + (fogging.latent_power_w_m2 if fogging is not None else 0.0)
         + solar.air_global_w_m2
         - envelope_loss_w_m2
+        - p.transpiration_sensible_fraction * crop_transpiration.e_w_m2
     ) - ventilation.heat_flow_w
     air_temperature_k_s = sensible_w / air.heat_capacity_j_k
 

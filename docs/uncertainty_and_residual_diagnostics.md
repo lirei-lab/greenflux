@@ -342,3 +342,96 @@ should therefore remain targeted:
    slow states before adding latent equipment.
 4. Vapour storage: prioritize screen/floor moisture state over calibrated
    dehumidifier/fogging unless metadata confirms those devices.
+
+## Per-Term Balance Decomposition
+
+`greenflux.analysis.balance_decomposition` is the modelled-term complement to
+residual attribution. Where attribution reports the equivalent hidden correction
+needed to close a step, `decompose_greenhouse_unit_balance` splits one step's
+fluxes into signed heat (W/m2), vapour (kg/m2/s) and CO2 (mg/m2/s) terms that sum
+to the same state derivatives the greenhouse unit uses. Pairing the
+window-averaged modelled terms with the inferred hidden correction localizes a
+level bias: a hidden correction small relative to a known term points to a
+mis-scaled term, while one larger than every modelled term points to missing
+physics.
+
+`examples/decompose_project_balance.py` applies this to measured high-humidity
+windows. It is **teacher-forced**: every step is re-evaluated from the measured
+indoor state instead of the free-running simulated state, so the terms and the
+residual reflect the local balance imbalance rather than accumulated drift. The
+distinction matters: on a 24 h HPS high-humidity window the free-running residual
+inflates the inferred hidden heat correction to about -222 W/m2, while the
+teacher-forced value is about -22.5 W/m2.
+
+The teacher-forced windows point at a structural heat term rather than a lighting
+mis-scaling. HPS and LED already use different lamp heat partitions
+(`heat_fraction` 0.7 and 0.45), yet both need to lose about two-thirds to
+three-quarters of their dominant `lighting_heat` term to match measured data. A
+lighting-fraction error cannot explain similar *relative* corrections at such
+different fractions, so the gap is a sink that scales with the heat load and is
+common to both installations.
+
+The decomposition surfaces that sink through `candidate_heat_terms_w_m2`: fluxes
+the model computes but does not route into the air sensible balance. The dominant
+one is **crop transpiration latent power**. Its magnitude alone explains 86% (HPS,
+-19.4 vs -22.5 W/m2) and 109% (LED, -18.7 vs -17.1 W/m2) of the inferred hidden
+heat correction. This is the same omission class as the fixed fogging
+evaporative-cooling term: in a lumped canopy-at-air-temperature model the latent
+heat to evaporate transpired water is drawn from the air sensible energy and
+should be subtracted from the air balance. Canopy-absorbed radiation
+(`solar_canopy`) is the second candidate, but adding it back worsens the LED match,
+so it is not the driver.
+
+The other balances confirm known gaps: vapour shows `transpiration` as the
+dominant source with every condensation sink at zero (missing screen/floor
+condensation at high humidity), and CO2 shows ventilation loss dominating with a
+positive inferred CO2 source (the known dosing-timing/ventilation-loss gap).
+
+## Transpiration Latent Cooling
+
+`GreenhouseUnitParameters.transpiration_sensible_fraction` (default `0.0`, so
+existing behaviour is unchanged) subtracts that fraction of crop transpiration
+latent power from the air sensible balance, in both the explicit-step and the
+adaptive-ODE paths.
+
+`examples/test_transpiration_cooling.py` runs a free-running A/B over the measured
+high-humidity windows, reusing the baseline run's exact forcing. Sweeping the
+fraction from 0 to 1 reduces indoor-temperature error monotonically in both
+installations, best at the physical value 1.0:
+
+| Installation | RMSE 0.0 → 1.0 (C) | Bias 0.0 → 1.0 (C) |
+| --- | --- | --- |
+| HPS | 14.6 → 9.0 | +8.9 → +5.1 |
+| LED | 18.5 → 9.2 | +12.1 → +2.9 |
+
+Caveat: this A/B uses the project-case forcing path, which is cruder than the
+GreenLight calibrated replay (hence the large absolute RMSE), so the numbers show
+the *relative* benefit and the optimal fraction, not calibrated accuracy.
+
+### Confirmation Gate (Calibrated Replay)
+
+The term is now schema-configurable via `crop.transpiration_sensible_fraction`
+(default `0.0`). `examples/validate_transpiration_cooling_replay.py` runs the same
+A/B on the *calibrated* GreenLight replay, holding every calibrated parameter
+fixed and only toggling the fraction:
+
+| Installation | Temp RMSE 0.0 → 1.0 (C) | Temp bias 0.0 → 1.0 (C) |
+| --- | --- | --- |
+| HPS | 3.17 → 5.45 | -0.80 → -3.77 |
+| LED | 4.26 → 6.82 | -2.79 → -5.55 |
+
+The gate **rejects** enabling the term as-is: the calibrated baseline is already
+slightly cold-biased, and adding explicit transpiration cooling regresses both
+temperature RMSE and bias in HPS and LED. The reason is exactly why the project
+recalibrates after structural changes: the existing calibration has already
+absorbed the missing transpiration cooling into the other heat parameters (pipe
+heat transfer, envelope U, ventilation), so adding the explicit term
+double-counts the sink. The free-running stress A/B looked favourable only
+because that path is uncalibrated and nothing compensated for the missing sink.
+
+Conclusion: `transpiration_sensible_fraction` stays `0.0` by default (no behaviour
+change). It is correct physics and is now available for a *joint* recalibration
+experiment — re-fitting pipe/envelope/ventilation with the term enabled so the
+heat budget is redistributed physically — which is the only path that can show
+whether the explicit model is better than the implicitly-compensated one. It must
+not be turned on for the existing calibrated projects without that recalibration.

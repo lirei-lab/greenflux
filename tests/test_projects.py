@@ -275,6 +275,19 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertAlmostEqual(unit_parameters.roof_vent.flow_resistance_coefficient, 12.0)
         self.assertAlmostEqual(unit_parameters.roof_vent.screen_flow_resistance_coefficient, 4.0)
 
+    def test_transpiration_sensible_fraction_threads_to_unit_and_defaults_off(self):
+        base = _project()
+        self.assertEqual(base.crop.transpiration_sensible_fraction, 0.0)
+        self.assertEqual(base.to_greenhouse_unit_parameters().transpiration_sensible_fraction, 0.0)
+
+        project = replace(base, crop=replace(base.crop, transpiration_sensible_fraction=1.0))
+        self.assertEqual(project.to_greenhouse_unit_parameters().transpiration_sensible_fraction, 1.0)
+        restored = GreenhouseProject.from_mapping(project.to_mapping())
+        self.assertEqual(restored.crop.transpiration_sensible_fraction, 1.0)
+
+        with self.assertRaises(ValueError):
+            replace(base, crop=replace(base.crop, transpiration_sensible_fraction=1.5)).validate()
+
     def test_project_store_saves_and_loads(self):
         project = _project()
         with tempfile.TemporaryDirectory() as directory:
