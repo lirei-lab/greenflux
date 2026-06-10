@@ -510,11 +510,33 @@ the official `condensation_multiplier` was fitted for the node-off model. So
 enabling the node on the existing artifacts is **not** a clean flag flip: it needs
 a recalibration to rebalance condensation.
 
-Adoption status: the node stays off by default. The export
-(`examples/export_greenlight_calibrated_projects.py`) honours a
-`canopy_node_enabled` flag in the parameters payload, so the proper regeneration —
-re-running the full multi-period Optuna staged calibration with the node enabled
-and regenerating `projects/*/project.json` — is a deliberate, reviewable run. It
-is not done here because it overwrites the validated baseline artifacts and should
-not replace the 12-period calibration with a cruder one. Unlike the naive term,
-though, the node is a validated improvement, not a rejected hypothesis.
+### Adoption Gate: Rejected Against the Production Calibration
+
+The whole calibration stack was made canopy-aware (environment and multi-period
+Optuna), the full 12-period staged Optuna calibration was re-run with the node
+enabled for HPS and LED, and the result was checked the right way: against the
+calibration the exported `projects/*/project.json` actually use — a single-window
+residual-aware *replay* calibration, not the multi-period artifact.
+
+That check is decisive and negative:
+
+| Installation | Replay-cal node off | Replay-cal node on |
+| --- | --- | --- |
+| HPS | T RMSE 2.19, RH 6.68 | T RMSE **3.93**, RH 8.71 |
+| LED | T RMSE 1.51, RH 6.39 | T RMSE **6.46**, RH 13.02 |
+
+Against the production calibration the node **regresses** temperature RMSE badly
+(LED 1.51 → 6.46). It lowers the temperature *bias* (HPS -0.90 → -0.32) but adds
+variance — the radiation-driven canopy swings increase per-step error. The earlier
+"wins" were all against worse, biased baselines (the crude project-case forcing at
+14-18 C, and the multi-period 12p calibration at 4.6-7.9 C), where the node's net
+cooling cancelled a standing bias. The replay calibration already has near-zero
+bias, so there is no bias to cancel and the node only adds noise.
+
+Conclusion: the canopy node is **not adopted**. `crop.canopy_node_enabled` stays
+`False`, and `projects/*/project.json` are left untouched (regenerating them from
+the node-on calibration would have regressed LED temperature from 1.51 to ~7 C).
+The node, the diagnostics and the now canopy-aware calibration pipeline remain as
+a documented, reversible, default-off capability and a complete evidence trail —
+a correctly rejected structural hypothesis, validated against the baseline that
+actually ships rather than a weaker one.
