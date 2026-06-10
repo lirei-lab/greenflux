@@ -116,6 +116,23 @@ class GreenLightValidationTest(unittest.TestCase):
         self.assertEqual(dynamic["air_temperature_c"].increments.count, 1)
         self.assertEqual(dynamic["air_temperature_c"].windows[0].metrics.count, 1)
 
+    def test_canopy_node_project_threads_into_replay(self):
+        from dataclasses import replace
+
+        records = tuple(_record(index) for index in range(6))
+        base = build_greenlight_project("HPS")
+        off = replace(base, crop=replace(base.crop, canopy_node_enabled=False))
+        on = replace(base, crop=replace(base.crop, canopy_node_enabled=True))
+        result_off = simulate_greenlight_open_loop(records, installation="HPS", project=off)
+        result_on = simulate_greenlight_open_loop(records, installation="HPS", project=on)
+        # The node-enabled project must reach the replay and change the climate
+        # trajectory (otherwise the calibration could never see the node).
+        self.assertNotAlmostEqual(
+            result_off.samples[-1].simulated_air_temperature_c,
+            result_on.samples[-1].simulated_air_temperature_c,
+            places=4,
+        )
+
     def test_local_co2_mixing_changes_sensor_metric_not_global_balance(self):
         result = simulate_greenlight_open_loop(
             tuple(_record(index) for index in range(3)),

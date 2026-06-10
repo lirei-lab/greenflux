@@ -489,6 +489,32 @@ of work to improve the calibrated baseline rather than regress it. (The crude
 six-hour grid re-run overfits its combined score and regresses RH/VP, so adoption
 should use the project's full staged calibration, not that grid.)
 
-It stays off by default pending that proper recalibration and regeneration of the
-exported project artifacts, but unlike the naive term it is a real improvement,
-not a rejected hypothesis.
+### Holdout Recalibration and Adoption
+
+The environment calibration is now canopy-aware: `choose_climate_parameters`,
+`calibrate_greenlight_parameters`, `validate_greenlight_with_parameters` and
+`calibrate_greenlight_environment` accept a `project`, so the heat budget can be
+re-fitted with the node active. `examples/recalibrate_canopy_node.py` runs that
+calibration on an early window and scores a disjoint holdout:
+
+| Installation | Holdout Temp RMSE off → on | Holdout Temp bias off → on | Holdout VP RMSE off → on |
+| --- | --- | --- | --- |
+| HPS | 6.05 → **2.62** | -3.81 → **-0.11** | 692 → **576** |
+| LED | 6.73 → **5.54** | -4.38 → **-3.09** | 849 → **643** |
+
+The node **generalizes better** on data it was not fitted to — the signature of a
+more physical model. Checked against the *official* 12-period Optuna calibration
+on a 24 h window, enabling the node lowers temperature RMSE (HPS 4.57 → 3.00, LED
+7.86 → 6.46) and vapour-pressure RMSE substantially, but raises RH RMSE, because
+the official `condensation_multiplier` was fitted for the node-off model. So
+enabling the node on the existing artifacts is **not** a clean flag flip: it needs
+a recalibration to rebalance condensation.
+
+Adoption status: the node stays off by default. The export
+(`examples/export_greenlight_calibrated_projects.py`) honours a
+`canopy_node_enabled` flag in the parameters payload, so the proper regeneration —
+re-running the full multi-period Optuna staged calibration with the node enabled
+and regenerating `projects/*/project.json` — is a deliberate, reviewable run. It
+is not done here because it overwrites the validated baseline artifacts and should
+not replace the 12-period calibration with a cruder one. Unlike the naive term,
+though, the node is a validated improvement, not a rejected hypothesis.

@@ -729,6 +729,7 @@ def choose_climate_parameters(
     records: tuple[CalibrationClimateRecord, ...],
     *,
     installation: str = "HPS",
+    project: GreenhouseProject | None = None,
     candidate_pipe_multipliers: tuple[float, ...] = (1.0, 1.5, 2.0, 2.5, 3.0),
     candidate_u_w_m2_k: tuple[float, ...] = (1.5, 2.0, 2.5, 3.0, 4.0, 5.5),
     candidate_ventilation_scales: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5),
@@ -746,6 +747,7 @@ def choose_climate_parameters(
                 result = simulate_greenlight_open_loop(
                     records,
                     installation=installation,
+                    project=project,
                     pipe_heat_transfer_multiplier=pipe_multiplier,
                     effective_envelope_u_w_m2_k=envelope_u,
                     ventilation_opening_scale=ventilation_scale,
@@ -766,6 +768,7 @@ def choose_co2_injection_duty_factor(
     records: tuple[CalibrationClimateRecord, ...],
     *,
     installation: str = "HPS",
+    project: GreenhouseProject | None = None,
     pipe_heat_transfer_multiplier: float = 1.0,
     effective_envelope_u_w_m2_k: float | None = None,
     ventilation_opening_scale: float = 1.0,
@@ -778,6 +781,7 @@ def choose_co2_injection_duty_factor(
         result = simulate_greenlight_open_loop(
             records,
             installation=installation,
+            project=project,
             pipe_heat_transfer_multiplier=pipe_heat_transfer_multiplier,
             effective_envelope_u_w_m2_k=effective_envelope_u_w_m2_k,
             ventilation_opening_scale=ventilation_opening_scale,
@@ -791,6 +795,7 @@ def choose_condensation_multiplier(
     records: tuple[CalibrationClimateRecord, ...],
     *,
     installation: str = "HPS",
+    project: GreenhouseProject | None = None,
     pipe_heat_transfer_multiplier: float = 1.0,
     effective_envelope_u_w_m2_k: float | None = None,
     ventilation_opening_scale: float = 1.0,
@@ -804,6 +809,7 @@ def choose_condensation_multiplier(
         result = simulate_greenlight_open_loop(
             records,
             installation=installation,
+            project=project,
             pipe_heat_transfer_multiplier=pipe_heat_transfer_multiplier,
             effective_envelope_u_w_m2_k=effective_envelope_u_w_m2_k,
             ventilation_opening_scale=ventilation_opening_scale,
@@ -818,11 +824,15 @@ def calibrate_greenlight_parameters(
     records: tuple[CalibrationClimateRecord, ...],
     *,
     installation: str = "HPS",
+    project: GreenhouseProject | None = None,
 ) -> GreenLightCalibrationParameters:
-    pipe_multiplier, envelope_u, ventilation_scale = choose_climate_parameters(records, installation=installation)
+    pipe_multiplier, envelope_u, ventilation_scale = choose_climate_parameters(
+        records, installation=installation, project=project
+    )
     co2_duty = choose_co2_injection_duty_factor(
         records,
         installation=installation,
+        project=project,
         pipe_heat_transfer_multiplier=pipe_multiplier,
         effective_envelope_u_w_m2_k=envelope_u,
         ventilation_opening_scale=ventilation_scale,
@@ -830,6 +840,7 @@ def calibrate_greenlight_parameters(
     condensation = choose_condensation_multiplier(
         records,
         installation=installation,
+        project=project,
         pipe_heat_transfer_multiplier=pipe_multiplier,
         effective_envelope_u_w_m2_k=envelope_u,
         ventilation_opening_scale=ventilation_scale,
@@ -894,8 +905,14 @@ def calibrate_greenlight_environment(
     ),
     use_scipy: bool = True,
     scipy_max_evaluations: int = 240,
+    project: GreenhouseProject | None = None,
 ) -> GreenLightReplayCalibrationResult:
-    """Fit environmental replay parameters with a joint physical objective."""
+    """Fit environmental replay parameters with a joint physical objective.
+
+    ``project`` lets the caller drive every trial simulation with a specific
+    project (e.g. one with the canopy energy node enabled), so the heat budget is
+    re-fitted around that structural change rather than the default model.
+    """
 
     if rounds < 1:
         raise ValueError("rounds must be at least one")
@@ -917,8 +934,12 @@ def calibrate_greenlight_environment(
         vapour_residual_weight=0.15,
         co2_residual_weight=0.15,
     )
-    parameters = initial_parameters or calibrate_greenlight_parameters(valid_records, installation=installation)
-    validation = validate_greenlight_with_parameters(valid_records, parameters, installation=installation)
+    parameters = initial_parameters or calibrate_greenlight_parameters(
+        valid_records, installation=installation, project=project
+    )
+    validation = validate_greenlight_with_parameters(
+        valid_records, parameters, installation=installation, project=project
+    )
     best_score = objective.score(validation)
     history: list[tuple[str, float, GreenLightCalibrationParameters]] = [("initial", best_score, parameters)]
 
@@ -940,6 +961,7 @@ def calibrate_greenlight_environment(
                     valid_records,
                     trial_parameters,
                     installation=installation,
+                    project=project,
                 )
                 trial_score = objective.score(trial_validation)
                 if trial_score < selected_score:
@@ -960,6 +982,7 @@ def calibrate_greenlight_environment(
                 valid_records,
                 trial_parameters,
                 installation=installation,
+                project=project,
             )
             trial_score = objective.score(trial_validation)
             if trial_score < selected_score:
@@ -980,6 +1003,7 @@ def calibrate_greenlight_environment(
                 valid_records,
                 trial_parameters,
                 installation=installation,
+                project=project,
             )
             trial_score = objective.score(trial_validation)
             if trial_score < selected_score:
@@ -1003,6 +1027,7 @@ def calibrate_greenlight_environment(
                 objective,
                 installation=installation,
                 max_evaluations=scipy_max_evaluations,
+                project=project,
             )
         except ModuleNotFoundError as exc:
             optimizer_backend = "coordinate_search"
@@ -1013,7 +1038,9 @@ def calibrate_greenlight_environment(
             optimizer_evaluations = optimizer_result.evaluations
             if optimizer_result.score < best_score:
                 parameters = _greenlight_parameters_from_dict(optimizer_result.parameters)
-                validation = validate_greenlight_with_parameters(valid_records, parameters, installation=installation)
+                validation = validate_greenlight_with_parameters(
+                    valid_records, parameters, installation=installation, project=project
+                )
                 best_score = optimizer_result.score
                 history.append(("scipy_refine", best_score, parameters))
 
@@ -1046,10 +1073,12 @@ def validate_greenlight_with_parameters(
     parameters: GreenLightCalibrationParameters,
     *,
     installation: str = "HPS",
+    project: GreenhouseProject | None = None,
 ) -> GreenLightValidationResult:
     return simulate_greenlight_open_loop(
         records,
         installation=installation,
+        project=project,
         pipe_heat_transfer_multiplier=parameters.pipe_heat_transfer_multiplier,
         effective_envelope_u_w_m2_k=parameters.effective_envelope_u_w_m2_k,
         ventilation_opening_scale=parameters.ventilation_opening_scale,
@@ -1083,6 +1112,7 @@ def _refine_environment_parameters_with_scipy(
     *,
     installation: str,
     max_evaluations: int,
+    project: GreenhouseProject | None = None,
 ):
     optimizer_parameters = (
         BoundedParameter(
@@ -1227,7 +1257,9 @@ def _refine_environment_parameters_with_scipy(
 
     def score(values: dict[str, float]) -> float:
         trial_parameters = _greenlight_parameters_from_dict(values)
-        trial_validation = validate_greenlight_with_parameters(records, trial_parameters, installation=installation)
+        trial_validation = validate_greenlight_with_parameters(
+            records, trial_parameters, installation=installation, project=project
+        )
         return objective.score(trial_validation)
 
     return minimize_bounded_parameters(

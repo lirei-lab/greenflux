@@ -67,11 +67,20 @@ def calibrated_project_from_replay_parameters(parameters_path: str | Path) -> Gr
         boundaries=(),
     )
     profile = _profile_from_payload(payload, values=values, source=str(path))
+    calibrated_crop = replace(
+        base_project.crop,
+        canopy_node_enabled=bool(values.get("canopy_node_enabled", base_project.crop.canopy_node_enabled)),
+        canopy_air_heat_exchange_w_m2_k_per_lai=values.get(
+            "canopy_air_heat_exchange_w_m2_k_per_lai",
+            base_project.crop.canopy_air_heat_exchange_w_m2_k_per_lai,
+        ),
+    )
     project = replace(
         base_project,
         name=f"GreenLight {installation} Bleiswijk calibrated",
         envelope=calibrated_envelope,
         equipment=calibrated_equipment,
+        crop=calibrated_crop,
         calibration_profiles=(profile,),
         metadata={
             **base_project.metadata,
