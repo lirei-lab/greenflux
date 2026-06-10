@@ -455,8 +455,40 @@ effect (`solar_canopy` − `transpiration_latent`) is only about -13 W/m2 (HPS) 
 
 Conclusion: both gates **reject** the simple term, so
 `transpiration_sensible_fraction` stays `0.0` by default (no behaviour change). The
-correct fix is structural — a two-node canopy energy balance (canopy absorbs
-radiation, exchanges sensible heat with the air, loses latent heat to transpired
-vapour) rather than an air-balance subtraction — which is a model-completion item,
-not a parameter toggle. The diagnostic and the guarded parameter remain useful as
-the evidence trail and as scaffolding for that future canopy node.
+correct fix is structural — a canopy energy balance (canopy absorbs radiation,
+exchanges sensible heat with the air, loses latent heat to transpired vapour)
+rather than an air-balance subtraction.
+
+## Canopy Energy Node
+
+`crop.canopy_node_enabled` (default `False`) turns on a quasi-steady canopy node:
+each step `greenflux.systems.greenhouse_unit.solve_canopy_equilibrium` finds the
+canopy temperature where absorbed solar radiation balances the sensible exchange
+with the air plus the latent heat of transpiration, then the air receives the net
+sensible term (`solar_canopy - transpiration_latent`) and transpiration is driven
+by the canopy temperature rather than the air temperature. The leaf time constant
+(~minutes) is short relative to the step, so the canopy is solved algebraically
+instead of integrated as a stiff state — identical in the explicit-step and the
+adaptive-ODE paths.
+
+This is the energy-consistent version of what the naive term got wrong: it adds
+the *net* canopy energy, not the full transpiration sink. `examples/validate_canopy_node.py`
+runs the calibrated-replay gate with three arms (node off; node on at the same
+calibration; node on with the grid re-run):
+
+| Installation | Arm | Temp RMSE | Temp bias | VP RMSE |
+| --- | --- | ---: | ---: | ---: |
+| HPS | baseline (node off) | 3.01 | -0.63 | 372 |
+| HPS | node, same calibration | **1.72** | -0.99 | **319** |
+| LED | baseline (node off) | 4.26 | -2.79 | 488 |
+| LED | node, same calibration | **3.37** | -3.02 | **415** |
+
+The node **passes** the gate: at the *same* calibration it lowers both temperature
+and vapour-pressure RMSE in HPS and LED — the first structural change in this line
+of work to improve the calibrated baseline rather than regress it. (The crude
+six-hour grid re-run overfits its combined score and regresses RH/VP, so adoption
+should use the project's full staged calibration, not that grid.)
+
+It stays off by default pending that proper recalibration and regeneration of the
+exported project artifacts, but unlike the naive term it is a real improvement,
+not a rejected hypothesis.

@@ -681,6 +681,8 @@ class CropDefinition:
     parameters: TomatoCropParameters = field(default_factory=TomatoCropParameters)
     fruit_development: FruitDevelopmentParameters = field(default_factory=FruitDevelopmentParameters)
     transpiration_sensible_fraction: float = 0.0
+    canopy_node_enabled: bool = False
+    canopy_air_heat_exchange_w_m2_k_per_lai: float = 5.0
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "CropDefinition":
@@ -698,6 +700,8 @@ class CropDefinition:
             raise ValueError("crop.fruit_development.n_dev must be positive")
         if not 0.0 <= self.transpiration_sensible_fraction <= 1.0:
             raise ValueError("crop.transpiration_sensible_fraction must be in [0, 1]")
+        if self.canopy_air_heat_exchange_w_m2_k_per_lai <= 0.0:
+            raise ValueError("crop.canopy_air_heat_exchange_w_m2_k_per_lai must be positive")
 
 
 @dataclass(frozen=True)
@@ -897,6 +901,8 @@ class GreenhouseProject:
             envelope_assembly=envelope_assembly,
             lighting_heat_fraction=self.equipment.lighting.heat_fraction,
             transpiration_sensible_fraction=self.crop.transpiration_sensible_fraction,
+            canopy_node_enabled=self.crop.canopy_node_enabled,
+            canopy_air_heat_exchange_w_m2_k_per_lai=self.crop.canopy_air_heat_exchange_w_m2_k_per_lai,
             lighting_par_umol_j=self.equipment.lighting.par_efficiency_umol_j,
             co2_ventilation_exchange_multiplier=self.equipment.co2.ventilation_loss_multiplier,
             co2_local_mixing=self.equipment.co2_mixing.to_local_mixing(),

@@ -25,6 +25,86 @@ from greenflux.equations.psychrometrics import saturated_vapour_pressure, water_
 from greenflux.components.solar import SolarModel, SolarModelParameters
 
 
+@dataclass(frozen=True)
+class CanopyEnergyBalance:
+    """Quasi-steady canopy node coupling the air sensible and vapour balances."""
+
+    canopy_temperature_k: float
+    transpiration: object
+    canopy_air_heat_w_m2: float
+
+
+def solve_canopy_equilibrium(
+    *,
+    floor_area_m2: float,
+    air_temperature_k: float,
+    vapour_pressure_air_pa: float,
+    leaf_area_index: float,
+    canopy_radiation_w_m2: float,
+    canopy_irradiance_w_m2: float,
+    co2_ppm: float,
+    water_stress: float,
+    heat_exchange_w_m2_k: float,
+) -> CanopyEnergyBalance:
+    """Solve the canopy temperature where absorbed radiation balances the
+    sensible exchange with the air plus the latent heat of transpiration.
+
+    The canopy leaf time constant (~minutes) is short relative to typical
+    simulation steps, so the canopy is treated as quasi-steady: a separate
+    canopy temperature is found algebraically each step rather than integrated as
+    a stiff state. The returned ``canopy_air_heat_w_m2`` is the sensible heat the
+    canopy delivers to the air (``+`` warms the air), equal at equilibrium to
+    ``canopy_radiation_w_m2 - transpiration_latent``.
+    """
+
+    def _transpiration(canopy_temperature_k: float):
+        return canopy_transpiration(
+            floor_area_m2=floor_area_m2,
+            vapour_pressure_canopy_pa=saturated_vapour_pressure(kelvin_to_celsius(canopy_temperature_k)),
+            vapour_pressure_air_pa=vapour_pressure_air_pa,
+            leaf_area_index=leaf_area_index,
+            canopy_irradiance_w_m2=canopy_irradiance_w_m2,
+            co2_ppm=co2_ppm,
+            canopy_temperature_k=canopy_temperature_k,
+            water_stress=water_stress,
+        )
+
+    if leaf_area_index <= 0.0 or heat_exchange_w_m2_k <= 0.0:
+        return CanopyEnergyBalance(
+            canopy_temperature_k=air_temperature_k,
+            transpiration=_transpiration(air_temperature_k),
+            canopy_air_heat_w_m2=0.0,
+        )
+
+    def _residual(canopy_temperature_k: float) -> float:
+        transpiration = _transpiration(canopy_temperature_k)
+        return (
+            canopy_radiation_w_m2
+            - heat_exchange_w_m2_k * (canopy_temperature_k - air_temperature_k)
+            - transpiration.e_w_m2
+        )
+
+    # The residual decreases monotonically in canopy temperature, so bisect a
+    # bracket wide enough to cover strong radiative heating or evaporative
+    # cooling relative to the air.
+    low = air_temperature_k - 20.0
+    high = air_temperature_k + 40.0
+    for _ in range(60):
+        if high - low < 1.0e-3:
+            break
+        mid = 0.5 * (low + high)
+        if _residual(mid) > 0.0:
+            low = mid
+        else:
+            high = mid
+    canopy_temperature_k = 0.5 * (low + high)
+    return CanopyEnergyBalance(
+        canopy_temperature_k=canopy_temperature_k,
+        transpiration=_transpiration(canopy_temperature_k),
+        canopy_air_heat_w_m2=heat_exchange_w_m2_k * (canopy_temperature_k - air_temperature_k),
+    )
+
+
 @dataclass(frozen=True, kw_only=True)
 class GreenhouseUnitParameters:
     floor_area_m2: float = 1.4e4
@@ -36,6 +116,8 @@ class GreenhouseUnitParameters:
     envelope_assembly: EnvelopeAssembly | None = None
     lighting_heat_fraction: float = 0.58
     transpiration_sensible_fraction: float = 0.0
+    canopy_node_enabled: bool = False
+    canopy_air_heat_exchange_w_m2_k_per_lai: float = 5.0
     lighting_par_umol_j: float = 2.3
     co2_capacity_m: float = 4.0
     co2_ventilation_exchange_multiplier: float = 1.0
@@ -139,6 +221,8 @@ class GreenhouseUnitFluxes:
     local_co2_injection_gain_mg_m3_s: float
     local_co2_exchange_mg_m3_s: float
     envelope_boundary_losses: tuple[EnvelopeBoundaryHeatLoss, ...] = field(default_factory=tuple)
+    canopy_temperature_k: float = 0.0
+    canopy_air_heat_w_m2: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -232,16 +316,35 @@ class GreenhouseUnit:
             if envelope_boundary_losses
             else p.envelope_u_w_m2_k * (state.air_temperature_k - inputs.outside_temperature_k)
         )
-        crop_transpiration = canopy_transpiration(
-            floor_area_m2=p.floor_area_m2,
-            vapour_pressure_canopy_pa=saturated_vapour_pressure(kelvin_to_celsius(state.air_temperature_k)),
-            vapour_pressure_air_pa=state.vapour_pressure_pa,
-            leaf_area_index=lai,
-            canopy_irradiance_w_m2=max(0.0, solar.canopy_global_w_m2 + inputs.lighting_power_w_m2),
-            co2_ppm=max(0.0, co2_mg_m3_to_ppm(state.co2_mg_m3)),
-            canopy_temperature_k=state.air_temperature_k,
-            water_stress=inputs.crop_water_stress,
-        )
+        canopy_irradiance_w_m2 = max(0.0, solar.canopy_global_w_m2 + inputs.lighting_power_w_m2)
+        if p.canopy_node_enabled:
+            canopy = solve_canopy_equilibrium(
+                floor_area_m2=p.floor_area_m2,
+                air_temperature_k=state.air_temperature_k,
+                vapour_pressure_air_pa=state.vapour_pressure_pa,
+                leaf_area_index=lai,
+                canopy_radiation_w_m2=max(0.0, solar.canopy_global_w_m2),
+                canopy_irradiance_w_m2=canopy_irradiance_w_m2,
+                co2_ppm=max(0.0, co2_mg_m3_to_ppm(state.co2_mg_m3)),
+                water_stress=inputs.crop_water_stress,
+                heat_exchange_w_m2_k=p.canopy_air_heat_exchange_w_m2_k_per_lai * lai,
+            )
+            crop_transpiration = canopy.transpiration
+            canopy_temperature_k = canopy.canopy_temperature_k
+            canopy_air_term_w_m2 = canopy.canopy_air_heat_w_m2
+        else:
+            crop_transpiration = canopy_transpiration(
+                floor_area_m2=p.floor_area_m2,
+                vapour_pressure_canopy_pa=saturated_vapour_pressure(kelvin_to_celsius(state.air_temperature_k)),
+                vapour_pressure_air_pa=state.vapour_pressure_pa,
+                leaf_area_index=lai,
+                canopy_irradiance_w_m2=canopy_irradiance_w_m2,
+                co2_ppm=max(0.0, co2_mg_m3_to_ppm(state.co2_mg_m3)),
+                canopy_temperature_k=state.air_temperature_k,
+                water_stress=inputs.crop_water_stress,
+            )
+            canopy_temperature_k = state.air_temperature_k
+            canopy_air_term_w_m2 = -p.transpiration_sensible_fraction * crop_transpiration.e_w_m2
         lighting_heat_w_m2 = inputs.lighting_power_w_m2 * p.lighting_heat_fraction
         dehumidifier = (
             p.dehumidifier.output(control=inputs.dehumidifier_control)
@@ -256,7 +359,7 @@ class GreenhouseUnit:
             + (fogging.latent_power_w_m2 if fogging is not None else 0.0)
             + solar.air_global_w_m2
             - envelope_loss_w_m2
-            - p.transpiration_sensible_fraction * crop_transpiration.e_w_m2
+            + canopy_air_term_w_m2
         ) - ventilation.heat_flow_w
         air_temperature_tendency_k_s = air.temperature_derivative(
             sensible_heat_flow_w=sensible_w,
@@ -401,6 +504,8 @@ class GreenhouseUnit:
             sensor_co2_mg_m3=local_co2.sensor_co2_mg_m3,
             local_co2_injection_gain_mg_m3_s=local_co2.local_injection_gain_mg_m3_s,
             local_co2_exchange_mg_m3_s=local_co2.exchange_mg_m3_s,
+            canopy_temperature_k=canopy_temperature_k,
+            canopy_air_heat_w_m2=canopy_air_term_w_m2 if p.canopy_node_enabled else 0.0,
         )
         next_state = GreenhouseUnitState(
             air_temperature_k=next_air_temperature_k,

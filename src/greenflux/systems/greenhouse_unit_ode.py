@@ -17,7 +17,12 @@ from greenflux.flows.heat_and_vapour import ventilation_heat_and_vapour
 from greenflux.flows.mass_transfer import co2_ventilation2_flow, vapour_condensation_flow
 from greenflux.equations.psychrometrics import saturated_vapour_pressure, water_vapour_pressure
 from greenflux.simulators.scipy import ScipyIVPOptions, ScipyIVPResult, simulate_ivp
-from greenflux.systems.greenhouse_unit import GreenhouseUnit, GreenhouseUnitInputs, GreenhouseUnitState
+from greenflux.systems.greenhouse_unit import (
+    GreenhouseUnit,
+    GreenhouseUnitInputs,
+    GreenhouseUnitState,
+    solve_canopy_equilibrium,
+)
 
 
 GREENHOUSE_UNIT_CLIMATE_STATE_NAMES = (
@@ -405,16 +410,33 @@ def _greenhouse_unit_derivative_context(
         if p.envelope_assembly is not None
         else p.envelope_u_w_m2_k * (state.air_temperature_k - inputs.outside_temperature_k)
     )
-    crop_transpiration = canopy_transpiration(
-        floor_area_m2=p.floor_area_m2,
-        vapour_pressure_canopy_pa=saturated_vapour_pressure(kelvin_to_celsius(state.air_temperature_k)),
-        vapour_pressure_air_pa=state.vapour_pressure_pa,
-        leaf_area_index=lai,
-        canopy_irradiance_w_m2=max(0.0, solar.canopy_global_w_m2 + inputs.lighting_power_w_m2),
-        co2_ppm=max(0.0, co2_mg_m3_to_ppm(state.co2_mg_m3)),
-        canopy_temperature_k=state.air_temperature_k,
-        water_stress=inputs.crop_water_stress,
-    )
+    canopy_irradiance_w_m2 = max(0.0, solar.canopy_global_w_m2 + inputs.lighting_power_w_m2)
+    if p.canopy_node_enabled:
+        canopy = solve_canopy_equilibrium(
+            floor_area_m2=p.floor_area_m2,
+            air_temperature_k=state.air_temperature_k,
+            vapour_pressure_air_pa=state.vapour_pressure_pa,
+            leaf_area_index=lai,
+            canopy_radiation_w_m2=max(0.0, solar.canopy_global_w_m2),
+            canopy_irradiance_w_m2=canopy_irradiance_w_m2,
+            co2_ppm=max(0.0, co2_mg_m3_to_ppm(state.co2_mg_m3)),
+            water_stress=inputs.crop_water_stress,
+            heat_exchange_w_m2_k=p.canopy_air_heat_exchange_w_m2_k_per_lai * lai,
+        )
+        crop_transpiration = canopy.transpiration
+        canopy_air_term_w_m2 = canopy.canopy_air_heat_w_m2
+    else:
+        crop_transpiration = canopy_transpiration(
+            floor_area_m2=p.floor_area_m2,
+            vapour_pressure_canopy_pa=saturated_vapour_pressure(kelvin_to_celsius(state.air_temperature_k)),
+            vapour_pressure_air_pa=state.vapour_pressure_pa,
+            leaf_area_index=lai,
+            canopy_irradiance_w_m2=canopy_irradiance_w_m2,
+            co2_ppm=max(0.0, co2_mg_m3_to_ppm(state.co2_mg_m3)),
+            canopy_temperature_k=state.air_temperature_k,
+            water_stress=inputs.crop_water_stress,
+        )
+        canopy_air_term_w_m2 = -p.transpiration_sensible_fraction * crop_transpiration.e_w_m2
     lighting_heat_w_m2 = inputs.lighting_power_w_m2 * p.lighting_heat_fraction
     dehumidifier = (
         p.dehumidifier.output(control=inputs.dehumidifier_control)
@@ -429,7 +451,7 @@ def _greenhouse_unit_derivative_context(
         + (fogging.latent_power_w_m2 if fogging is not None else 0.0)
         + solar.air_global_w_m2
         - envelope_loss_w_m2
-        - p.transpiration_sensible_fraction * crop_transpiration.e_w_m2
+        + canopy_air_term_w_m2
     ) - ventilation.heat_flow_w
     air_temperature_k_s = sensible_w / air.heat_capacity_j_k
 

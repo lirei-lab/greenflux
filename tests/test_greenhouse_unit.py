@@ -64,6 +64,40 @@ class GreenhouseUnitTest(unittest.TestCase):
         self.assertEqual(result.fluxes.lighting_electric_power_w_m2, 120.0)
         self.assertGreater(result.fluxes.lighting_heat_w_m2, 0.0)
 
+    def test_canopy_node_balances_radiation_against_sensible_and_latent(self):
+        state = self.initial_state()
+        inputs = GreenhouseUnitInputs(
+            outside_temperature_k=288.15,
+            outside_relative_humidity_percent=70.0,
+            global_radiation_w_m2=400.0,
+            lighting_power_w_m2=0.0,
+        )
+        baseline_unit = GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.0, leakage_coefficient=0.0),
+            )
+        )
+        node_unit = GreenhouseUnit(replace(baseline_unit.parameters, canopy_node_enabled=True))
+        baseline = baseline_unit.step(state, inputs, dt_s=60.0)
+        node = node_unit.step(state, inputs, dt_s=60.0)
+
+        # Default-off path is unchanged and reports no canopy coupling.
+        self.assertEqual(baseline.fluxes.canopy_air_heat_w_m2, 0.0)
+        # The quasi-steady canopy closes: absorbed radiation == sensible to air
+        # plus transpiration latent power.
+        residual = (
+            node.fluxes.solar_canopy_w_m2
+            - node.fluxes.canopy_air_heat_w_m2
+            - node.fluxes.crop_transpiration_w_m2
+        )
+        self.assertLess(abs(residual), 1.0)
+        # Under strong radiation the canopy runs warmer than the air and delivers
+        # net sensible heat to it.
+        self.assertGreater(node.fluxes.canopy_temperature_k, state.air_temperature_k)
+        self.assertGreater(node.fluxes.canopy_air_heat_w_m2, 0.0)
+
     def test_transpiration_sensible_fraction_cools_air_by_latent_power(self):
         state = self.initial_state()
         inputs = GreenhouseUnitInputs(
