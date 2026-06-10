@@ -429,9 +429,34 @@ heat transfer, envelope U, ventilation), so adding the explicit term
 double-counts the sink. The free-running stress A/B looked favourable only
 because that path is uncalibrated and nothing compensated for the missing sink.
 
-Conclusion: `transpiration_sensible_fraction` stays `0.0` by default (no behaviour
-change). It is correct physics and is now available for a *joint* recalibration
-experiment — re-fitting pipe/envelope/ventilation with the term enabled so the
-heat budget is redistributed physically — which is the only path that can show
-whether the explicit model is better than the implicitly-compensated one. It must
-not be turned on for the existing calibrated projects without that recalibration.
+### Joint Recalibration Gate
+
+`examples/recalibrate_with_transpiration.py` runs the deciding test: it re-runs the
+project's own climate/CO2/condensation grid search (identical candidate grids and
+physical bounds) with the term active, so pipe/envelope/ventilation are re-fitted
+*around* the transpiration sink, then compares against the baseline arm.
+
+| Installation | Temp RMSE base → recalibrated | Temp bias base → recalibrated | recalibrated pipe / U / vent |
+| --- | --- | --- | --- |
+| HPS | 3.01 → 5.51 | -0.63 → -3.87 | 1.0 / 2.5 / 0.25 (identical to baseline) |
+| LED | 4.26 → 6.40 | -2.79 → -4.28 | 1.5 / 3.0 / 0.25 |
+
+Even with full re-fitting freedom over the same physical bounds, the term cannot be
+compensated: temperature RMSE is 50-80% worse in both installations, and the
+calibrated A/B already showed every fraction > 0 worsens it monotonically.
+
+The reason is physical, not numerical. GreenLight resolves the canopy radiation
+network separately — `solar_canopy` is *not* in the air sensible balance — so the
+latent heat of transpiration is supplied by canopy-absorbed radiation, not by air
+sensible heat. Subtracting the *full* transpiration latent power from the air
+therefore double-counts the sink. The decomposition itself shows the *net* canopy
+effect (`solar_canopy` − `transpiration_latent`) is only about -13 W/m2 (HPS) and
+-3.7 W/m2 (LED), far smaller than the -19 W/m2 of transpiration alone.
+
+Conclusion: both gates **reject** the simple term, so
+`transpiration_sensible_fraction` stays `0.0` by default (no behaviour change). The
+correct fix is structural — a two-node canopy energy balance (canopy absorbs
+radiation, exchanges sensible heat with the air, loses latent heat to transpired
+vapour) rather than an air-balance subtraction — which is a model-completion item,
+not a parameter toggle. The diagnostic and the guarded parameter remain useful as
+the evidence trail and as scaffolding for that future canopy node.
