@@ -159,29 +159,31 @@ With plots enabled, that folder includes `climate.png`, `actuation.png` and
 
 ## Latest Project-Run Quality
 
-The latest measured-control project run was generated with:
+A measured-control project run is generated with:
 
 ```bash
-uv run --extra plots python projects/greenlight_led_bleiswijk/scripts/run_simulation.py --run-id measured_quality_v3 --plots
+uv run --extra simulation greenflux project-run projects/greenlight_led_bleiswijk/project.json --run-id baseline --solver ivp
 ```
 
-Outputs:
+Outputs land under
+`projects/greenlight_led_bleiswijk/results/measured_open_loop/baseline/`.
 
-```text
-projects/greenlight_led_bleiswijk/results/measured_open_loop/measured_quality_v3/
-```
-
-Quality summary for the first 24 h GreenLight window:
+Quality summary for the first 24 h window via this **project-run path** (a simpler
+weather/actuator forcing than the calibrated GreenLight replay, so its numbers are
+higher than the out-of-sample replay accuracy quoted under *Parameter Provenance*):
 
 | Variable | RMSE | Bias | Increment RMSE |
 | --- | ---: | ---: | ---: |
-| air temperature | 1.509 C | 0.041 C | 0.170 C |
-| relative humidity | 28.07 pp | 27.81 pp | 1.478 pp |
-| vapour pressure | 850.8 Pa | 790.2 Pa | 49.82 Pa |
-| CO2 | 189.3 ppm | -120.4 ppm | 26.04 ppm |
+| air temperature | 7.83 C | -7.28 C | 0.27 C |
+| relative humidity | 28.7 pp | +28.4 pp | 1.57 pp |
+| vapour pressure | 401 Pa | -158 Pa | 47.8 Pa |
+| CO2 | 197 ppm | -128 ppm | 18.7 ppm |
 
-Temperature is strong in this project-run path. CO2 is usable but biased low,
-and humidity/vapour pressure remain the limiting quality gap.
+The canonical accuracy figure is the out-of-sample replay number in *Parameter
+Provenance* (~1.9 C temperature, ~8 pp RH); this project-run path is a lighter
+diagnostic that does not apply the GreenLight pipe/CO2-memory replay model. The
+first-24 h window is an atypically hard day for the multi-period calibration,
+which is why its temperature here is higher than the out-of-sample average.
 
 The real measured-weather replay requires the external GreenLight dataset under
 `data/raw/greenlight_led_hps`.

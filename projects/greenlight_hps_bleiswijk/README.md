@@ -156,31 +156,29 @@ With plots enabled, that folder includes `climate.png`, `actuation.png` and
 
 ## Latest Project-Run Quality
 
-The latest measured-control project run was generated with:
+A measured-control project run is generated with:
 
 ```bash
-uv run --extra plots python projects/greenlight_hps_bleiswijk/scripts/run_simulation.py --run-id measured_quality_v3 --plots
+uv run --extra simulation greenflux project-run projects/greenlight_hps_bleiswijk/project.json --run-id baseline --solver ivp
 ```
 
-Outputs:
+Outputs land under
+`projects/greenlight_hps_bleiswijk/results/measured_open_loop/baseline/`.
 
-```text
-projects/greenlight_hps_bleiswijk/results/measured_open_loop/measured_quality_v3/
-```
-
-Quality summary for the first 24 h GreenLight window:
+Quality summary for the first 24 h window via this **project-run path** (a simpler
+weather/actuator forcing than the calibrated GreenLight replay, so its numbers are
+higher than the out-of-sample replay accuracy quoted under *Parameter Provenance*):
 
 | Variable | RMSE | Bias | Increment RMSE |
 | --- | ---: | ---: | ---: |
-| air temperature | 2.186 C | -0.898 C | 0.190 C |
-| relative humidity | 31.48 pp | 31.24 pp | 1.521 pp |
-| vapour pressure | 776.1 Pa | 709.5 Pa | 50.39 Pa |
-| CO2 | 107.6 ppm | -60.61 ppm | 26.29 ppm |
+| air temperature | 2.78 C | -2.10 C | 0.26 C |
+| relative humidity | 19.5 pp | +18.3 pp | 1.54 pp |
+| vapour pressure | 297 Pa | +232 Pa | 41.0 Pa |
+| CO2 | 196 ppm | -145 ppm | 25.3 ppm |
 
-Temperature is now in the useful range for this project-run path. Humidity and
-vapour pressure remain too high in the simulation, so the next project-model
-work should focus on condensation/dehumidification and moisture-storage
-mechanisms.
+The canonical accuracy figure is the out-of-sample replay number in *Parameter
+Provenance* (~2.1 C temperature, ~9 pp RH); this project-run path is a lighter
+diagnostic that does not apply the GreenLight pipe/CO2-memory replay model.
 
 The real measured-weather replay requires the external GreenLight dataset under
 `data/raw/greenlight_led_hps`.
