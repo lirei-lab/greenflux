@@ -22,8 +22,8 @@
       "effective_envelope_u_w_m2_k": 4.498718393238884,
       "name": "measured_replay",
       "pipe_heat_transfer_multiplier": 1.5113021632350498,
-      "score": 5.716401726740925,
-      "source": "outputs/calibration/greenlight_hps_thermal_mass_12p120/parameters.json",
+      "score": 5.447635430564842,
+      "source": "outputs/calibration/greenlight_hps_full_12p120/parameters.json",
       "valid_record_count": null,
       "vent_area_multiplier": 2.216678897727924,
       "vent_discharge_coefficient": 1.1808044267020512,
@@ -45,6 +45,9 @@
       "max_fruit_weight_mg": 10000.0,
       "n_dev": 50
     },
+    "moisture_buffer_air_exchange_kg_m2_s_pa": 1e-08,
+    "moisture_buffer_capacity_kg_m2_pa": 0.0002,
+    "moisture_buffer_node_enabled": true,
     "parameters": {
       "buffer_max_mg_m2": 20000.0,
       "buffer_min_mg_m2": 1000.0,
@@ -228,7 +231,7 @@
   },
   "metadata": {
     "calibration_runner": "examples/calibrate_greenlight_replay.py",
-    "calibration_source": "outputs/calibration/greenlight_hps_thermal_mass_12p120/parameters.json",
+    "calibration_source": "outputs/calibration/greenlight_hps_full_12p120/parameters.json",
     "calibration_status": "calibrated",
     "source": "GreenLight LED/HPS 2009-2010 dataset",
     "trial": "Bleiswijk tomato Sunstream"

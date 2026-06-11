@@ -29,19 +29,19 @@ workflow documented in `docs/real_data_validation.md`.
   lighting, roof vents, energy screen, blackout screen, pipe temperatures and
   CO2 dosing state.
 - Physical parameters now come from the **12-period staged Optuna** calibration
-  `outputs/calibration/greenlight_hps_thermal_mass_12p120/parameters.json`, with
-  the canopy energy node and a floor/soil **thermal-mass node** (capacity 4e5
-  J m-2 K-1, exchange 12 W m-2 K-1) enabled. This replaced an earlier
-  single-window replay fit that the out-of-sample audit exposed as severely
-  overfit, and the thermal-mass node fixes the night-time temperature crash.
+  `outputs/calibration/greenlight_hps_full_12p120/parameters.json`, with the
+  canopy energy node, a floor/soil **thermal-mass node** (capacity 4e5 J m-2 K-1,
+  exchange 12 W m-2 K-1) and a **moisture-buffer node** enabled. This replaced an
+  earlier single-window replay fit that the out-of-sample audit exposed as
+  severely overfit; the thermal-mass node fixes the night-time temperature crash
+  and the moisture-buffer node fixes the day-wet/night-dry humidity swing.
 - Calibration quality is reported **out-of-sample** (the honest figure):
-  temperature RMSE **~2.08 C** (within the <2.5 C target), vapour-pressure RMSE
-  ~460 Pa and RH RMSE ~14.8 pp, averaged over a held-out day-window set sampling
-  the full ~112-day dataset. The previous single-window replay fit reported
-  2.19 C, but that was in-sample on one day and degraded to ~15 C out-of-sample;
-  see `docs/uncertainty_and_residual_diagnostics.md` and
-  `examples/audit_calibration_out_of_sample.py`. Humidity is the remaining weak
-  point.
+  temperature RMSE **~2.08 C**, RH RMSE **~9.0 pp** and vapour-pressure RMSE
+  ~332 Pa, averaged over a held-out day-window set sampling the full ~112-day
+  dataset. The previous single-window replay fit reported 2.19 C, but that was
+  in-sample on one day and degraded to ~15 C / ~34 pp out-of-sample; see
+  `docs/uncertainty_and_residual_diagnostics.md` and
+  `examples/audit_calibration_out_of_sample.py`.
 
 The public repository stores the exported calibrated `project.json`; raw
 datasets and generated calibration artifacts are intentionally external/local.

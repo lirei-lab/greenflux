@@ -56,20 +56,21 @@ ventilation over-dry it at night, with nothing stored to replenish.
 
 The fix is a moisture-buffer node (`crop.moisture_buffer_node_enabled`, default
 `false`): a vapour reservoir that exchanges moisture with the air to damp the
-swings, symmetric to the thermal-mass node. Held-out out-of-sample, hand-tuned and
-with no recalibration, it cuts RH and vapour RMSE with temperature unchanged:
+swings, symmetric to the thermal-mass node. The heat-and-moisture budget was
+recalibrated with both nodes on and the result is **adopted into the project
+artifacts**. Held-out out-of-sample accuracy (vs the thermal-mass-only artifacts):
 
-| Installation | RH RMSE off → on | Vapour RMSE off → on | Temp RMSE |
+| Installation | RH RMSE before → after | Vapour RMSE before → after | Temp RMSE |
 | --- | --- | --- | --- |
-| HPS | 13.0 → **9.3** | 450 → 368 | unchanged |
-| LED | 10.4 → **7.2** | 376 → 334 | unchanged |
+| HPS | 15.5 → **9.0** | 471 → 332 | 2.08 (unchanged) |
+| LED | 12.2 → **8.2** | 348 → 296 | 1.89 (unchanged) |
 
-LED out-of-sample RH crosses the <8 pp target. It is the second diagnosis-driven
-structural fix to clearly improve the out-of-sample metric (after thermal mass)
-and the opposite of the rejected canopy node, which had no diagnostic support. The
-node is validated and default-off; adoption (recalibrating the heat-and-moisture
-budget with both nodes on and regenerating the artifacts) is the in-progress
-follow-up, and it couples in the explicit-step path only for now.
+It is the second diagnosis-driven structural fix to clearly improve the
+out-of-sample metric (after thermal mass) and the opposite of the rejected canopy
+node, which had no diagnostic support. With both nodes the shipped model now sits
+near the acceptance targets out-of-sample on every climate variable (temperature
+~2 C, RH ~8-9 pp, vapour ~300-330 Pa). The node couples in the explicit-step path
+(which the GreenLight replay uses); ODE-path support is a follow-up.
 
 ## Out-of-Sample Calibration Audit (read this first)
 
