@@ -72,15 +72,32 @@ def calibrated_project_from_replay_parameters(parameters_path: str | Path) -> Gr
         "canopy_air_heat_exchange_w_m2_k_per_lai",
         values.get("canopy_air_heat_exchange_w_m2_k_per_lai"),
     )
+    tm_enabled = payload.get("thermal_mass_node_enabled", values.get("thermal_mass_node_enabled"))
+    tm_capacity = payload.get("thermal_mass_heat_capacity_j_m2_k", values.get("thermal_mass_heat_capacity_j_m2_k"))
+    tm_exchange = payload.get("thermal_mass_air_heat_exchange_w_m2_k", values.get("thermal_mass_air_heat_exchange_w_m2_k"))
+    tm_solar = payload.get("thermal_mass_solar_absorption_fraction", values.get("thermal_mass_solar_absorption_fraction"))
+    base_crop = base_project.crop
     calibrated_crop = replace(
-        base_project.crop,
+        base_crop,
         canopy_node_enabled=(
-            bool(canopy_node_enabled) if canopy_node_enabled is not None else base_project.crop.canopy_node_enabled
+            bool(canopy_node_enabled) if canopy_node_enabled is not None else base_crop.canopy_node_enabled
         ),
         canopy_air_heat_exchange_w_m2_k_per_lai=(
             float(canopy_air_heat_exchange)
             if canopy_air_heat_exchange is not None
-            else base_project.crop.canopy_air_heat_exchange_w_m2_k_per_lai
+            else base_crop.canopy_air_heat_exchange_w_m2_k_per_lai
+        ),
+        thermal_mass_node_enabled=(
+            bool(tm_enabled) if tm_enabled is not None else base_crop.thermal_mass_node_enabled
+        ),
+        thermal_mass_heat_capacity_j_m2_k=(
+            float(tm_capacity) if tm_capacity is not None else base_crop.thermal_mass_heat_capacity_j_m2_k
+        ),
+        thermal_mass_air_heat_exchange_w_m2_k=(
+            float(tm_exchange) if tm_exchange is not None else base_crop.thermal_mass_air_heat_exchange_w_m2_k
+        ),
+        thermal_mass_solar_absorption_fraction=(
+            float(tm_solar) if tm_solar is not None else base_crop.thermal_mass_solar_absorption_fraction
         ),
     )
     project = replace(

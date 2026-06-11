@@ -39,6 +39,10 @@ def main() -> None:
         default=5.0,
         help="canopy-air heat exchange coefficient per LAI (W/m2/K)",
     )
+    parser.add_argument("--thermal-mass", action="store_true", help="enable the floor/soil thermal-mass node")
+    parser.add_argument("--thermal-mass-capacity", type=float, default=4.0e5, help="thermal mass heat capacity (J/m2/K)")
+    parser.add_argument("--thermal-mass-exchange", type=float, default=12.0, help="thermal mass-air heat exchange (W/m2/K)")
+    parser.add_argument("--thermal-mass-solar", type=float, default=0.5, help="floor-solar absorption fraction")
     parser.add_argument("--output-dir", type=Path, default=None)
     args = parser.parse_args()
 
@@ -46,14 +50,18 @@ def main() -> None:
     initial = _load_parameters(args.parameters, args.project, installation=installation)
     records = load_greenlight_raw_records(args.data_root, installation=installation, limit=None)
     calibration_project = None
-    if args.canopy_node:
+    if args.canopy_node or args.thermal_mass:
         base = build_greenlight_project(installation)
         calibration_project = _dc_replace(
             base,
             crop=_dc_replace(
                 base.crop,
-                canopy_node_enabled=True,
+                canopy_node_enabled=args.canopy_node,
                 canopy_air_heat_exchange_w_m2_k_per_lai=args.canopy_air_heat_exchange,
+                thermal_mass_node_enabled=args.thermal_mass,
+                thermal_mass_heat_capacity_j_m2_k=args.thermal_mass_capacity,
+                thermal_mass_air_heat_exchange_w_m2_k=args.thermal_mass_exchange,
+                thermal_mass_solar_absorption_fraction=args.thermal_mass_solar,
             ),
         )
     result = calibrate_greenlight_multi_period(
@@ -71,10 +79,16 @@ def main() -> None:
 
     output_dir = args.output_dir or Path(f"outputs/calibration/greenlight_{installation.lower()}_multi_period")
     parameters_path, report_path = write_greenlight_multi_period_calibration_outputs(result, output_dir)
-    if args.canopy_node:
+    if args.canopy_node or args.thermal_mass:
         payload = json.loads(parameters_path.read_text(encoding="utf-8"))
-        payload["canopy_node_enabled"] = True
-        payload["canopy_air_heat_exchange_w_m2_k_per_lai"] = args.canopy_air_heat_exchange
+        if args.canopy_node:
+            payload["canopy_node_enabled"] = True
+            payload["canopy_air_heat_exchange_w_m2_k_per_lai"] = args.canopy_air_heat_exchange
+        if args.thermal_mass:
+            payload["thermal_mass_node_enabled"] = True
+            payload["thermal_mass_heat_capacity_j_m2_k"] = args.thermal_mass_capacity
+            payload["thermal_mass_air_heat_exchange_w_m2_k"] = args.thermal_mass_exchange
+            payload["thermal_mass_solar_absorption_fraction"] = args.thermal_mass_solar
         parameters_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     period_json, period_report = write_greenlight_period_validation_outputs(result.period_summary, output_dir / "periods")
     reliability_json, reliability_report = write_greenlight_reliability_outputs(
