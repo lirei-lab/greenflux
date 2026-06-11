@@ -227,10 +227,17 @@ saturation cap removes a stiff explicit-Euler oscillation in the condensation
 sink, which at the 300 s replay step otherwise let the vapour state ring across
 the saturation line (relative humidity swinging between 0% and >300%) and sit
 persistently supersaturated. It activates only in those non-physical regimes, so
-calibrated sub-saturated trajectories are unchanged. A few brief downward vapour
-and temperature transients during fast roof-venting steps remain as a known
-fixed-step artifact; sub-stepping the venting term would remove them but would
-shift the integration the replay parameters were calibrated against.
+calibrated sub-saturated trajectories are unchanged.
+
+A few brief downward vapour and temperature transients during fast roof-venting
+steps were a separate fixed-step artifact. `simulate_greenlight_open_loop` now
+sub-steps each record interval (`integration_substeps`, default 4 → 75 s
+sub-steps), re-evaluating the state-dependent condensation and pipe-heating
+terms against the evolving state instead of holding them at the start-of-interval
+value for the full 300 s. Measured across a 14-window strided audit of the whole
+dataset this barely moves the out-of-sample metrics (it slightly improves them
+and removes the venting needles), so the calibration stays valid; `substeps=1`
+reproduces the original single-step behaviour exactly.
 
 These fields let validation code reconstruct the explicit update and flag cases
 where non-negative guards introduce a physically meaningful correction.

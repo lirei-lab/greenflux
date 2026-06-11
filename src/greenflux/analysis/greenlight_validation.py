@@ -475,9 +475,12 @@ def simulate_greenlight_open_loop(
     humidity_control_schedule: tuple[GreenLightHumidityControlCommand, ...] = (),
     dehumidifier_capacity_kg_m2_s: float = 0.0,
     fogging_capacity_kg_m2_s: float = 0.0,
+    integration_substeps: int = 4,
 ) -> GreenLightValidationResult:
     if len(records) < 2:
         raise ValueError("at least two records are required")
+    if integration_substeps < 1:
+        raise ValueError("integration_substeps must be >= 1")
     project = project or build_greenlight_project(installation)
     project = _project_with_greenlight_calibration(
         project,
@@ -528,19 +531,30 @@ def simulate_greenlight_open_loop(
             dt_s=dt_s,
         )
         co2_memory_control = co2_memory_output.memory_control
-        inputs = _inputs_from_record(
-            project,
-            record,
-            state,
-            pipe_heat_transfer_multiplier=pipe_heat_transfer_multiplier,
-            ventilation_opening_scale=ventilation_opening_scale,
-            co2_injection_duty_factor=co2_injection_duty_factor,
-            co2_effective_signal=co2_memory_output.effective_control,
-            condensation_multiplier=condensation_multiplier,
-            humidity_control=humidity_controls_by_time.get(next_record.time_s),
-        )
-        step = unit.step(state, inputs, dt_s=dt_s, time_s=record.time_s)
-        state = step.state
+        # Sub-step the interval so the stiff, state-dependent condensation and
+        # pipe-heating terms re-evaluate against the evolving state instead of
+        # being held at the start-of-interval value for the full 300 s. The
+        # forcing (weather, actuator positions, CO2 dosing rate) is constant over
+        # the record interval, so inputs are recomputed per sub-step but the only
+        # things that move are the state-driven flows. With integration_substeps=1
+        # this is identical to a single dt_s Euler step.
+        sub_dt_s = dt_s / integration_substeps
+        inputs = None
+        step = None
+        for sub_index in range(integration_substeps):
+            inputs = _inputs_from_record(
+                project,
+                record,
+                state,
+                pipe_heat_transfer_multiplier=pipe_heat_transfer_multiplier,
+                ventilation_opening_scale=ventilation_opening_scale,
+                co2_injection_duty_factor=co2_injection_duty_factor,
+                co2_effective_signal=co2_memory_output.effective_control,
+                condensation_multiplier=condensation_multiplier,
+                humidity_control=humidity_controls_by_time.get(next_record.time_s),
+            )
+            step = unit.step(state, inputs, dt_s=sub_dt_s, time_s=record.time_s + sub_index * sub_dt_s)
+            state = step.state
         samples.append(
             _sample_from_state(
                 next_record,
