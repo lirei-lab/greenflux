@@ -64,6 +64,39 @@ class GreenhouseUnitTest(unittest.TestCase):
         self.assertEqual(result.fluxes.lighting_electric_power_w_m2, 120.0)
         self.assertGreater(result.fluxes.lighting_heat_w_m2, 0.0)
 
+    def test_thermal_mass_node_buffers_air_cooling_at_night(self):
+        # Cold outside, no heating or lighting: a warm thermal mass should slow
+        # the air cooling relative to the no-mass model.
+        crop = StagedTomatoCropModel().initial_state()
+        state = GreenhouseUnitState(
+            air_temperature_k=293.15,
+            vapour_pressure_pa=1800.0,
+            co2_mg_m3=1200.0,
+            crop=crop,
+            thermal_mass_temperature_k=298.15,
+        )
+        inputs = GreenhouseUnitInputs(
+            outside_temperature_k=278.15,
+            outside_relative_humidity_percent=80.0,
+        )
+        baseline_unit = GreenhouseUnit(GreenhouseUnitParameters(floor_area_m2=100.0, height_m=4.0))
+        mass_unit = GreenhouseUnit(
+            replace(baseline_unit.parameters, thermal_mass_node_enabled=True)
+        )
+        baseline = baseline_unit.step(state, inputs, dt_s=300.0)
+        mass = mass_unit.step(state, inputs, dt_s=300.0)
+
+        # Default-off path reports no thermal-mass coupling and keeps the state
+        # field unset.
+        self.assertEqual(baseline.fluxes.thermal_mass_air_heat_w_m2, 0.0)
+        self.assertIsNone(baseline.state.thermal_mass_temperature_k)
+        # With the node on, the warm mass delivers heat to the air, so the air is
+        # warmer than the no-mass model, and the mass itself is tracked and cools.
+        self.assertGreater(mass.fluxes.thermal_mass_air_heat_w_m2, 0.0)
+        self.assertGreater(mass.state.air_temperature_k, baseline.state.air_temperature_k)
+        self.assertIsNotNone(mass.state.thermal_mass_temperature_k)
+        self.assertLess(mass.state.thermal_mass_temperature_k, 298.15)
+
     def test_canopy_node_balances_radiation_against_sensible_and_latent(self):
         state = self.initial_state()
         inputs = GreenhouseUnitInputs(

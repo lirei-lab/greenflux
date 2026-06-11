@@ -1,5 +1,40 @@
 # Uncertainty And Residual Diagnostics
 
+## Thermal Mass and the Night-Time Divergence
+
+The out-of-sample audit (below) leaves ~5 C temperature RMSE. Resolving the error
+by *shape* shows it is not uniform drift but a **night-time crash**: with lights
+and active heating off, the single air node (heat capacity ~4800 J/m2/K) loses its
+heat to the cold cover in minutes and falls toward freezing, while the real
+greenhouse holds 15-19 C on stored heat. Regime-split RMSE across out-of-sample
+day-windows:
+
+| Installation | Lights-on (day) RMSE | Lights-off (night) RMSE |
+| --- | ---: | ---: |
+| HPS | 3.8 C | 6.3 C |
+| LED | 3.1 C | 7.4 C |
+
+The fix is a floor/soil **thermal-mass node** (`crop.thermal_mass_node_enabled`,
+default `false`): a high-heat-capacity state that exchanges sensible heat with the
+air and absorbs a fraction of floor solar — it stores heat by day and releases it
+at night, buffering the air. With hand-tuned values (capacity 2e5 J/m2/K, exchange
+4 W/m2/K, solar fraction 0.5) and **no recalibration**, the out-of-sample night
+RMSE roughly halves and overall temperature RMSE drops materially:
+
+| Installation | OOS Temp RMSE off → on | Night RMSE off → on |
+| --- | --- | --- |
+| HPS | 4.84 → **3.18** | 6.26 → **3.44** |
+| LED | 5.09 → **2.76** | 7.38 → **3.28** |
+
+Unlike the canopy node (which added variance to an already-unbiased fit), the
+thermal-mass node fixes a large, structured error and helps both day and night and
+both installations. It is the first structural change in this work to clearly
+improve the out-of-sample metric. Next step: recalibrate the heat budget with the
+node on (the calibration pipeline is project-aware) to tune the mass capacity and
+exchange and lock in the gain before enabling it in the project artifacts. The
+node currently couples in the explicit-step path (which the GreenLight replay
+uses); ODE-path support is a follow-up.
+
 ## Out-of-Sample Calibration Audit (read this first)
 
 The exported `projects/*/project.json` are calibrated on a single 24 h window

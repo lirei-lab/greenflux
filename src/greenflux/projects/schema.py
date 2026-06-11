@@ -683,6 +683,10 @@ class CropDefinition:
     transpiration_sensible_fraction: float = 0.0
     canopy_node_enabled: bool = False
     canopy_air_heat_exchange_w_m2_k_per_lai: float = 5.0
+    thermal_mass_node_enabled: bool = False
+    thermal_mass_heat_capacity_j_m2_k: float = 1.0e5
+    thermal_mass_air_heat_exchange_w_m2_k: float = 3.0
+    thermal_mass_solar_absorption_fraction: float = 0.5
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "CropDefinition":
@@ -702,6 +706,12 @@ class CropDefinition:
             raise ValueError("crop.transpiration_sensible_fraction must be in [0, 1]")
         if self.canopy_air_heat_exchange_w_m2_k_per_lai <= 0.0:
             raise ValueError("crop.canopy_air_heat_exchange_w_m2_k_per_lai must be positive")
+        if self.thermal_mass_heat_capacity_j_m2_k <= 0.0:
+            raise ValueError("crop.thermal_mass_heat_capacity_j_m2_k must be positive")
+        if self.thermal_mass_air_heat_exchange_w_m2_k <= 0.0:
+            raise ValueError("crop.thermal_mass_air_heat_exchange_w_m2_k must be positive")
+        if not 0.0 <= self.thermal_mass_solar_absorption_fraction <= 1.0:
+            raise ValueError("crop.thermal_mass_solar_absorption_fraction must be in [0, 1]")
 
 
 @dataclass(frozen=True)
@@ -903,6 +913,10 @@ class GreenhouseProject:
             transpiration_sensible_fraction=self.crop.transpiration_sensible_fraction,
             canopy_node_enabled=self.crop.canopy_node_enabled,
             canopy_air_heat_exchange_w_m2_k_per_lai=self.crop.canopy_air_heat_exchange_w_m2_k_per_lai,
+            thermal_mass_node_enabled=self.crop.thermal_mass_node_enabled,
+            thermal_mass_heat_capacity_j_m2_k=self.crop.thermal_mass_heat_capacity_j_m2_k,
+            thermal_mass_air_heat_exchange_w_m2_k=self.crop.thermal_mass_air_heat_exchange_w_m2_k,
+            thermal_mass_solar_absorption_fraction=self.crop.thermal_mass_solar_absorption_fraction,
             lighting_par_umol_j=self.equipment.lighting.par_efficiency_umol_j,
             co2_ventilation_exchange_multiplier=self.equipment.co2.ventilation_loss_multiplier,
             co2_local_mixing=self.equipment.co2_mixing.to_local_mixing(),

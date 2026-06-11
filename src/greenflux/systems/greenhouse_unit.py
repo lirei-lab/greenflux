@@ -118,6 +118,10 @@ class GreenhouseUnitParameters:
     transpiration_sensible_fraction: float = 0.0
     canopy_node_enabled: bool = False
     canopy_air_heat_exchange_w_m2_k_per_lai: float = 5.0
+    thermal_mass_node_enabled: bool = False
+    thermal_mass_heat_capacity_j_m2_k: float = 1.0e5
+    thermal_mass_air_heat_exchange_w_m2_k: float = 3.0
+    thermal_mass_solar_absorption_fraction: float = 0.5
     lighting_par_umol_j: float = 2.3
     co2_capacity_m: float = 4.0
     co2_ventilation_exchange_multiplier: float = 1.0
@@ -141,6 +145,7 @@ class GreenhouseUnitState:
     cover_temperature_k: float | None = None
     screen_temperature_k: float | None = None
     floor_temperature_k: float | None = None
+    thermal_mass_temperature_k: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -223,6 +228,8 @@ class GreenhouseUnitFluxes:
     envelope_boundary_losses: tuple[EnvelopeBoundaryHeatLoss, ...] = field(default_factory=tuple)
     canopy_temperature_k: float = 0.0
     canopy_air_heat_w_m2: float = 0.0
+    thermal_mass_temperature_k: float = 0.0
+    thermal_mass_air_heat_w_m2: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -345,6 +352,26 @@ class GreenhouseUnit:
             )
             canopy_temperature_k = state.air_temperature_k
             canopy_air_term_w_m2 = -p.transpiration_sensible_fraction * crop_transpiration.e_w_m2
+        if p.thermal_mass_node_enabled:
+            thermal_mass_temperature_k = (
+                state.thermal_mass_temperature_k
+                if state.thermal_mass_temperature_k is not None
+                else state.air_temperature_k
+            )
+            thermal_mass_air_heat_w_m2 = p.thermal_mass_air_heat_exchange_w_m2_k * (
+                thermal_mass_temperature_k - state.air_temperature_k
+            )
+            thermal_mass_net_w_m2 = (
+                -thermal_mass_air_heat_w_m2
+                + p.thermal_mass_solar_absorption_fraction * solar.floor_global_w_m2
+            )
+            next_thermal_mass_temperature_k = (
+                thermal_mass_temperature_k + dt_s * thermal_mass_net_w_m2 / p.thermal_mass_heat_capacity_j_m2_k
+            )
+        else:
+            thermal_mass_temperature_k = state.air_temperature_k
+            thermal_mass_air_heat_w_m2 = 0.0
+            next_thermal_mass_temperature_k = None
         lighting_heat_w_m2 = inputs.lighting_power_w_m2 * p.lighting_heat_fraction
         dehumidifier = (
             p.dehumidifier.output(control=inputs.dehumidifier_control)
@@ -360,6 +387,7 @@ class GreenhouseUnit:
             + solar.air_global_w_m2
             - envelope_loss_w_m2
             + canopy_air_term_w_m2
+            + thermal_mass_air_heat_w_m2
         ) - ventilation.heat_flow_w
         air_temperature_tendency_k_s = air.temperature_derivative(
             sensible_heat_flow_w=sensible_w,
@@ -506,6 +534,8 @@ class GreenhouseUnit:
             local_co2_exchange_mg_m3_s=local_co2.exchange_mg_m3_s,
             canopy_temperature_k=canopy_temperature_k,
             canopy_air_heat_w_m2=canopy_air_term_w_m2 if p.canopy_node_enabled else 0.0,
+            thermal_mass_temperature_k=thermal_mass_temperature_k,
+            thermal_mass_air_heat_w_m2=thermal_mass_air_heat_w_m2,
         )
         next_state = GreenhouseUnitState(
             air_temperature_k=next_air_temperature_k,
@@ -516,6 +546,7 @@ class GreenhouseUnit:
             cover_temperature_k=cover_condensation.surface_temperature_k,
             screen_temperature_k=screen_condensation.surface_temperature_k,
             floor_temperature_k=floor_condensation.surface_temperature_k,
+            thermal_mass_temperature_k=next_thermal_mass_temperature_k,
         )
         return GreenhouseUnitStep(
             state=next_state,
