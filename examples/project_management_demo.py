@@ -15,7 +15,6 @@ from greenflux.projects.schema import (
     HumidityControlDefinition,
     IrrigationDefinition,
     LightingDefinition,
-    ProjectStore,
     ScreenDefinition,
     SimulationCaseDefinition,
     SiteDefinition,

@@ -15,7 +15,6 @@ from greenflux.analysis.greenlight_validation import (
 )
 from greenflux.analysis.metrics import RegressionMetrics
 from greenflux.analysis.reliability import (
-    GreenLightReliabilityThresholds,
     assess_greenlight_reliability,
     write_greenlight_reliability_outputs,
 )

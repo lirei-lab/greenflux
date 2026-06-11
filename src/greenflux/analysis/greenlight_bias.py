@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from statistics import mean
 
 from greenflux.analysis.greenlight_periods import GreenLightPeriodValidationSummary
 from greenflux.analysis.greenlight_validation import GreenLightSimulationSample

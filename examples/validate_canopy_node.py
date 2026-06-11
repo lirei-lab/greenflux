@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from greenflux.analysis.greenlight_validation import build_greenlight_project, simulate_greenlight_open_loop
-from greenflux.io.calibration_data import CalibrationClimateRecord, load_greenlight_raw_records
+from greenflux.io.calibration_data import load_greenlight_raw_records
 from greenflux.projects.schema import GreenhouseProject
 
 VARIABLES = ("air_temperature_c", "relative_humidity_percent", "vapour_pressure_pa", "co2_ppm")

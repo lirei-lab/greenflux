@@ -1461,7 +1461,6 @@ def _inputs_from_record(
     roof_opening = _fraction(ventilation_opening_scale * mean(_defined(record.vent_lee_percent, record.vent_wind_percent)) / 100.0)
     screen_closure = _fraction(max(_defined(record.energy_screen_percent, record.blackout_screen_percent), default=0.0) / 100.0)
     lighting_fraction = _fraction((_required(record.lighting_percent, "lighting percent")) / 100.0)
-    air_temperature_c = kelvin_to_celsius(state.air_temperature_k)
     heating_power = _greenlight_pipe_heating_w_m2(
         record,
         floor_area_m2=project.geometry.floor_area_m2,
