@@ -1,5 +1,34 @@
 # Uncertainty And Residual Diagnostics
 
+## Out-of-Sample Calibration Audit (read this first)
+
+The exported `projects/*/project.json` are calibrated on a single 24 h window
+(`--limit 289`) while the measured dataset spans ~112 days.
+`examples/audit_calibration_out_of_sample.py` replays the baked calibration across
+periods that sample the whole dataset. The shipped calibration is **severely
+overfit**: its headline metrics hold only on the day it was trained on.
+
+| Installation | Temp RMSE in-sample → OOS mean | RH in-sample → OOS | CO2 in-sample → OOS mean |
+| --- | --- | --- | --- |
+| HPS | 2.2 → **15.0** | 6.9 → 33.9 | 95 → 995 |
+| LED | 1.5 → **22.4** | 6.5 → 48.3 | 174 → 401 |
+
+The multi-period (12-period staged Optuna) calibration in
+`outputs/calibration/greenlight_*_multi_period_optuna_staged_12p120` generalizes
+**3-4x better** — out-of-sample temperature RMSE ~5 C versus 15-22 C — but is not
+wired into the project artifacts. Promoting it (regenerating `project.json` from
+the multi-period parameters) is the largest available accuracy gain, at the cost
+of a worse-looking in-sample number on the standard `--limit 289` window. Any
+quoted "~2 C" validation figure is in-sample on one day and must not be read as
+the model's general accuracy, which is ~5 C out-of-sample at best.
+
+This also revises the canopy-node verdict below: that rejection was measured
+in-sample on the overfit baseline. Out-of-sample on the multi-period calibration
+the node helps (HPS temperature 5.2 → 4.6 OOS, and 4.6 → 2.6 in-sample) or is
+neutral (LED), so it should be reconsidered together with the calibration swap
+rather than treated as settled.
+
+
 GreenFlux should treat uncertainty as a set of testable hypotheses, not as a
 generic noise term. The practical question is:
 
