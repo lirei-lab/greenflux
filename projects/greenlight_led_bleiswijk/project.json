@@ -1,27 +1,39 @@
 {
   "calibration_profiles": [
     {
-      "co2_capacity_multiplier": 1.1381765000263016,
-      "co2_injection_duty_factor": 0.9907439817830933,
-      "co2_injection_timing_blend": 0.18950915757984635,
-      "co2_pulse_gain": 0.21866250084508262,
-      "co2_pulse_time_constant_s": 60.0271539817971,
-      "co2_ventilation_loss_multiplier": 1.3225545924856417,
-      "condensation_multiplier": 0.6512050039478202,
-      "dropped_record_count": 0,
-      "effective_envelope_u_w_m2_k": 0.873560439000371,
+      "co2_capacity_multiplier": 0.9343701248090249,
+      "co2_injection_duty_factor": 0.25550410793751693,
+      "co2_injection_timing_blend": 0.910155590904367,
+      "co2_local_exchange_rate_s": 3.270759618806277e-05,
+      "co2_local_injection_capture_fraction": 0.7014683347812554,
+      "co2_local_volume_fraction": 0.689147819887145,
+      "co2_pulse_gain": 2.760403727398244,
+      "co2_pulse_time_constant_s": 1555.0285112355243,
+      "co2_sensor_global_weight": 0.6740614317491787,
+      "co2_ventilation_loss_multiplier": 0.34921318421668535,
+      "condensation_multiplier": 0.22868509871867912,
+      "cover_condensation_air_temperature_weight": 0.09001146901390072,
+      "cover_condensation_area_fraction": 0.1956193803863182,
+      "cover_condensation_heat_exchange_base_w_m2_k": 5.85444473035923,
+      "cover_condensation_time_constant_s": 5708.105214335262,
+      "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": 2.2871172338916033,
+      "dropped_record_count": null,
+      "dynamic_condensation_enabled": false,
+      "effective_envelope_u_w_m2_k": 4.430481446989855,
       "name": "measured_replay",
-      "pipe_heat_transfer_multiplier": 0.4789538864708666,
-      "score": 1.7048611967040959,
-      "source": "outputs/calibration/greenlight_led_replay/parameters.json",
-      "valid_record_count": 289,
-      "vent_area_multiplier": 0.9993200807784951,
-      "vent_discharge_coefficient": 0.7489549245356022,
-      "vent_flow_resistance_coefficient": 0.003236095123154167,
-      "ventilation_opening_scale": 0.19557362608502435
+      "pipe_heat_transfer_multiplier": 0.8877056529283894,
+      "score": 4.6001951061875275,
+      "source": "outputs/calibration/greenlight_led_multi_period_optuna_staged_12p120/parameters.json",
+      "valid_record_count": null,
+      "vent_area_multiplier": 2.3857102432459563,
+      "vent_discharge_coefficient": 0.5145111579845127,
+      "vent_flow_resistance_coefficient": 107.82425308483403,
+      "ventilation_opening_scale": 0.2531571122080573
     }
   ],
   "crop": {
+    "canopy_air_heat_exchange_w_m2_k_per_lai": 5.0,
+    "canopy_node_enabled": false,
     "crop_type": "tomato",
     "cultivar": "Sunstream",
     "fruit_development": {
@@ -55,7 +67,8 @@
       "stem_growth_respiration": 0.3,
       "stem_initial_mg_m2": 30000.0,
       "stem_maintenance_s": 1.47e-07
-    }
+    },
+    "transpiration_sensible_fraction": 0.0
   },
   "empirical": {
     "canopy_extinction_coefficient": 0.7,
@@ -103,21 +116,48 @@
   },
   "envelope": {
     "boundaries": [],
-    "cover_u_w_m2_k": 0.873560439000371,
+    "cover_condensation_air_temperature_weight": 0.09001146901390072,
+    "cover_condensation_area_fraction": 0.1956193803863182,
+    "cover_condensation_enabled": false,
+    "cover_condensation_heat_exchange_base_w_m2_k": 5.85444473035923,
+    "cover_condensation_max_vapour_removed_kg_m2_s": null,
+    "cover_condensation_time_constant_s": 5708.105214335262,
+    "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": 2.2871172338916033,
+    "cover_u_w_m2_k": 4.430481446989855,
+    "floor_condensation_air_temperature_weight": 0.85,
+    "floor_condensation_area_fraction": 1.0,
+    "floor_condensation_enabled": false,
+    "floor_condensation_heat_exchange_base_w_m2_k": 1.5,
+    "floor_condensation_max_vapour_removed_kg_m2_s": null,
+    "floor_condensation_time_constant_s": 7200.0,
+    "floor_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": 0.0,
+    "screen_condensation_air_temperature_weight": 0.55,
+    "screen_condensation_area_fraction": 1.0,
+    "screen_condensation_enabled": false,
+    "screen_condensation_heat_exchange_base_w_m2_k": 1.8,
+    "screen_condensation_max_vapour_removed_kg_m2_s": null,
+    "screen_condensation_time_constant_s": 900.0,
+    "screen_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": 0.3,
     "screen_heat_loss_reduction": 0.35,
     "screen_solar_reduction": 0.45
   },
   "equipment": {
     "co2": {
       "capacity_mg_m2_s": 5.0,
-      "capacity_multiplier": 1.1381765000263016,
+      "capacity_multiplier": 0.9343701248090249,
       "capture_efficiency": 0.85,
       "co2_yield_mg_j": 0.05,
       "contaminant_fraction": 0.0,
       "max_fuel_power_w_m2": 0.0,
       "purity": 1.0,
       "source_type": "tank",
-      "ventilation_loss_multiplier": 1.3225545924856417
+      "ventilation_loss_multiplier": 0.34921318421668535
+    },
+    "co2_mixing": {
+      "exchange_rate_s": 3.270759618806277e-05,
+      "injection_capture_fraction": 0.7014683347812554,
+      "local_volume_fraction": 0.689147819887145,
+      "sensor_global_weight": 0.6740614317491787
     },
     "humidity": {
       "dehumidifier_capacity_kg_m2_s": 0.0,
@@ -159,14 +199,14 @@
     ],
     "upper_pipe_heat_share": 0.32,
     "ventilation": {
-      "discharge_coefficient": 0.7489549245356022,
+      "discharge_coefficient": 0.5145111579845127,
       "fan_max_flow_m3_s": 0.0,
       "fan_specific_power_w_per_m3_s": 600.0,
-      "flow_resistance_coefficient": 0.003236095123154167,
+      "flow_resistance_coefficient": 107.82425308483403,
       "infiltration_base_exchange_m3_m2_s": 0.00015,
       "infiltration_wind_gain_m3_m2_s_per_m_s": 2e-05,
       "leakage_coefficient": 0.00015,
-      "roof_to_floor_area_ratio": 0.11991840969341941,
+      "roof_to_floor_area_ratio": 0.28628522918951477,
       "roof_vent_area_m2": null,
       "screen_flow_resistance_coefficient": 0.0,
       "vent_height_m": 0.68,
@@ -184,7 +224,7 @@
   },
   "metadata": {
     "calibration_runner": "examples/calibrate_greenlight_replay.py",
-    "calibration_source": "outputs/calibration/greenlight_led_replay/parameters.json",
+    "calibration_source": "outputs/calibration/greenlight_led_multi_period_optuna_staged_12p120/parameters.json",
     "calibration_status": "calibrated",
     "source": "GreenLight LED/HPS 2009-2010 dataset",
     "trial": "Bleiswijk tomato Sunstream"

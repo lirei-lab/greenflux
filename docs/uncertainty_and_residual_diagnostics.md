@@ -13,20 +13,28 @@ overfit**: its headline metrics hold only on the day it was trained on.
 | HPS | 2.2 → **15.0** | 6.9 → 33.9 | 95 → 995 |
 | LED | 1.5 → **22.4** | 6.5 → 48.3 | 174 → 401 |
 
-The multi-period (12-period staged Optuna) calibration in
-`outputs/calibration/greenlight_*_multi_period_optuna_staged_12p120` generalizes
-**3-4x better** — out-of-sample temperature RMSE ~5 C versus 15-22 C — but is not
-wired into the project artifacts. Promoting it (regenerating `project.json` from
-the multi-period parameters) is the largest available accuracy gain, at the cost
-of a worse-looking in-sample number on the standard `--limit 289` window. Any
-quoted "~2 C" validation figure is in-sample on one day and must not be read as
-the model's general accuracy, which is ~5 C out-of-sample at best.
+The multi-period (12-period staged Optuna) calibration generalizes **3-4x
+better** — out-of-sample temperature RMSE ~5 C versus 15-22 C. The exported
+`projects/*/project.json` have therefore been **regenerated from the multi-period
+calibration**, validated out-of-sample:
 
-This also revises the canopy-node verdict below: that rejection was measured
-in-sample on the overfit baseline. Out-of-sample on the multi-period calibration
-the node helps (HPS temperature 5.2 → 4.6 OOS, and 4.6 → 2.6 in-sample) or is
-neutral (LED), so it should be reconsidered together with the calibration swap
-rather than treated as settled.
+| Installation | Temp RMSE OOS before → after | RH RMSE OOS before → after |
+| --- | --- | --- |
+| HPS | 15.0 → **4.65** | 33.9 → 15.5 |
+| LED | 22.4 → **4.92** | 48.3 → **8.59** |
+
+The in-sample number on the standard `--limit 289` window now looks *worse*
+(HPS 2.2 → 3.1, LED 1.5 → 7.9) because the previous figure was overfit to that
+single day; the model's honest general accuracy is ~5 C out-of-sample. Any quoted
+"~2 C" validation figure was in-sample on one day and must not be read as general
+accuracy.
+
+The canopy node was reconsidered with the out-of-sample metric (its earlier
+rejection had been measured in-sample on the overfit baseline). On the
+multi-period calibration the node helps HPS (OOS temperature 5.2 → 4.6, vapour
+754 → 630) but regresses LED humidity and vapour (RH 8.6 → 11.1), so it is enabled
+**per installation**: `canopy_node_enabled` is `true` for HPS and `false` for LED
+in the regenerated artifacts. The default for new projects remains `false`.
 
 
 GreenFlux should treat uncertainty as a set of testable hypotheses, not as a
