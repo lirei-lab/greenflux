@@ -117,6 +117,37 @@ roof ventilation and CO2 equipment. Replay-only parameters such as measured vent
 opening scale, pipe heat multiplier, CO2 timing/pulse and condensation
 multiplier are stored in each project's `measured_replay` calibration profile.
 
+## Validation Figures
+
+`examples/plot_validation.py` renders the figure set that visually verifies
+simulator quality and the time series. It replays a project's baked
+`measured_replay` calibration over a contiguous window plus a strided sweep
+across the whole dataset:
+
+```bash
+uv run --extra plots python examples/plot_validation.py --installation HPS
+uv run --extra plots python examples/plot_validation.py --installation LED --analysis-days 4
+```
+
+Output lands under `outputs/diagnostics/validation_figures/`:
+
+- `timeseries_overlay.png` - simulated vs measured air temperature, RH, vapour
+  pressure and CO2 over a multi-day window, night shaded, with an actuator
+  sub-panel (lighting, heating, roof opening). The basic tracking check.
+- `parity.png` - 1:1 simulated-vs-measured scatter per variable with RMSE, MAE
+  and bias annotated; separates bias (cloud offset) from spread.
+- `error_trajectory.png` - residual (simulated minus measured) over time per
+  variable; exposes drift and the night-time error shape.
+- `period_rmse.png` - **the honesty figure**: RMSE per strided period across the
+  ~112-day dataset with the in-sample (training) window highlighted. A large
+  in-sample/out-of-sample gap signals overfit.
+- `regime_error.png` - mean absolute error split by operating regime (day/night
+  via solar radiation, humid/dry via measured RH); shows where error
+  concentrates.
+
+This drives the canonical GreenLight replay path; for the lighter
+`greenflux project-run` forcing use the per-run `climate.png` from `--plots`.
+
 ## Residual-Aware Calibration Check
 
 The default replay calibration objective now adds moderate penalties for hidden

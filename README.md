@@ -156,7 +156,13 @@ uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit
 uv run python examples/validate_greenlight_period_sufficiency.py --installation HPS --project projects/greenlight_hps_bleiswijk/project.json --period-days 7 --stride-days 7
 uv run python examples/replay_greenlight_with_humidity_schedule.py --installation HPS --parameters outputs/calibration/greenlight_hps_replay/parameters.json --schedule outputs/calibration/greenlight_hps_replay/validation/humidity_control_inference.csv --limit 289
 uv run python examples/calibrate_agc_crop.py --team Reference --days 100
+uv run --extra plots python examples/plot_validation.py --installation HPS
 ```
+
+`plot_validation.py` renders the validation figure set (simulated-vs-measured
+overlays, parity scatter, error trajectories, per-period RMSE across the dataset
+and regime-split error) under `outputs/diagnostics/validation_figures/`; see
+[docs/simulation_validation.md](docs/simulation_validation.md#validation-figures).
 
 Validation reports include conventional level errors and dynamic diagnostics:
 increment error, increment-rate error, drift, horizon-window metrics and
