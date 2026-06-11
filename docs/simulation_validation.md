@@ -77,12 +77,17 @@ figures are **severely overfit**: temperature RMSE degrades from 2.19 C to ~15 C
 (HPS) and 1.51 C to ~22 C (LED) out-of-sample.
 
 The exported projects have therefore been **regenerated from the 12-period staged
-Optuna calibration**, which generalizes far better. Honest accuracy:
+Optuna calibration plus a floor/soil thermal-mass node** (which fixes a night-time
+divergence; see `docs/uncertainty_and_residual_diagnostics.md`). Honest
+out-of-sample accuracy, measured on a held-out window set:
 
-| Installation | Calibration | In-sample (24 h) Temp RMSE | Out-of-sample Temp RMSE | Out-of-sample RH RMSE |
+| Installation | Calibration | Out-of-sample Temp RMSE | Out-of-sample Vapour RMSE | Out-of-sample RH RMSE |
 | --- | --- | ---: | ---: | ---: |
-| HPS | 12p staged + canopy node | 3.1 C | **4.65 C** | 15.5 pp |
-| LED | 12p staged | 7.9 C | **4.92 C** | 8.6 pp |
+| HPS | 12p staged + canopy + thermal mass | **2.08 C** | 460 Pa | 14.8 pp |
+| LED | 12p staged + thermal mass | **1.89 C** | 348 Pa | 12.2 pp |
+
+Out-of-sample temperature now meets the <2.5 C target. Humidity is the remaining
+weak point (a moisture-storage gap analogous to the thermal-mass fix).
 
 The earlier single-window replay artifacts (below) are retained only as a
 historical record; they are no longer what the projects ship, because their

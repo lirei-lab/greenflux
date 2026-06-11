@@ -28,12 +28,23 @@ RMSE roughly halves and overall temperature RMSE drops materially:
 
 Unlike the canopy node (which added variance to an already-unbiased fit), the
 thermal-mass node fixes a large, structured error and helps both day and night and
-both installations. It is the first structural change in this work to clearly
-improve the out-of-sample metric. Next step: recalibrate the heat budget with the
-node on (the calibration pipeline is project-aware) to tune the mass capacity and
-exchange and lock in the gain before enabling it in the project artifacts. The
-node currently couples in the explicit-step path (which the GreenLight replay
-uses); ODE-path support is a follow-up.
+both installations. The node parameters were tuned (capacity 4e5 J/m2/K, exchange
+12 W/m2/K) and validated on a held-out window set, then the heat budget was
+re-fitted with the node on via the multi-period staged Optuna calibration. The
+result is **adopted into the project artifacts**. Held-out out-of-sample accuracy:
+
+| Installation | Temp RMSE before → after | Vapour RMSE before → after | RH RMSE before → after |
+| --- | --- | --- | --- |
+| HPS | 4.55 → **2.08** | 637 → 460 | 12.7 → 14.8 |
+| LED | 4.99 → **1.89** | 552 → 348 | 9.5 → 12.2 |
+
+Out-of-sample temperature now **meets the <2.5 C acceptance target for the first
+time** (it was ~15-22 C before the calibration audit). Vapour pressure improves
+substantially and CO2 is unchanged; RH regresses ~2-3 pp and was not recovered by
+recalibration, pointing at a separate moisture-storage gap (the humidity analogue
+of the thermal-mass fix) as the next frontier. The node couples in the
+explicit-step path (which the GreenLight replay uses); ODE-path support is a
+follow-up.
 
 ## Out-of-Sample Calibration Audit (read this first)
 

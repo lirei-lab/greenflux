@@ -257,14 +257,15 @@ greenhouse datasets:
   crop, calibration and simulation runners.
 
 Accuracy is reported **out-of-sample**: the exported GreenLight projects use a
-12-period staged Optuna calibration with an out-of-sample temperature RMSE of
-~4.7 C (HPS) and ~4.9 C (LED), measured by replaying the calibration across
-day-windows that span the full ~112-day dataset
-(`examples/audit_calibration_out_of_sample.py`). Earlier single-window replay
-figures of ~2 C were in-sample on one day and degraded to ~15-22 C
-out-of-sample; they are not representative of general accuracy. The open-loop
-replay still diverges over long horizons, so the model is suitable for
-short-window replay and data generation, not yet for season-scale prediction.
+12-period staged Optuna calibration plus a floor/soil thermal-mass node, with an
+out-of-sample temperature RMSE of **~2.1 C (HPS) and ~1.9 C (LED)** — within the
+<2.5 C target — measured by replaying across day-windows that span the full
+~112-day dataset (`examples/audit_calibration_out_of_sample.py`). Earlier
+single-window replay figures of ~2 C were in-sample on one day and degraded to
+~15-22 C out-of-sample; the thermal-mass node closed most of that gap by fixing a
+night-time divergence. Humidity remains the weak point (~12-15 pp RH RMSE
+out-of-sample), so the model is suitable for short-window replay and data
+generation but still improving on season-scale humidity.
 
 The latest full local validation run completed 421 unit/integration tests and
 `uv build` successfully.

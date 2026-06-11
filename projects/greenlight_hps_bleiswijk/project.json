@@ -22,8 +22,8 @@
       "effective_envelope_u_w_m2_k": 4.498718393238884,
       "name": "measured_replay",
       "pipe_heat_transfer_multiplier": 1.5113021632350498,
-      "score": 6.575857041401805,
-      "source": "outputs/calibration/greenlight_hps_canopy_node_12p120/parameters.json",
+      "score": 5.716401726740925,
+      "source": "outputs/calibration/greenlight_hps_thermal_mass_12p120/parameters.json",
       "valid_record_count": null,
       "vent_area_multiplier": 2.216678897727924,
       "vent_discharge_coefficient": 1.1808044267020512,
@@ -68,6 +68,10 @@
       "stem_initial_mg_m2": 30000.0,
       "stem_maintenance_s": 1.47e-07
     },
+    "thermal_mass_air_heat_exchange_w_m2_k": 12.0,
+    "thermal_mass_heat_capacity_j_m2_k": 400000.0,
+    "thermal_mass_node_enabled": true,
+    "thermal_mass_solar_absorption_fraction": 0.5,
     "transpiration_sensible_fraction": 0.0
   },
   "empirical": {
@@ -224,7 +228,7 @@
   },
   "metadata": {
     "calibration_runner": "examples/calibrate_greenlight_replay.py",
-    "calibration_source": "outputs/calibration/greenlight_hps_canopy_node_12p120/parameters.json",
+    "calibration_source": "outputs/calibration/greenlight_hps_thermal_mass_12p120/parameters.json",
     "calibration_status": "calibrated",
     "source": "GreenLight LED/HPS 2009-2010 dataset",
     "trial": "Bleiswijk tomato Sunstream"

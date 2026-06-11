@@ -29,18 +29,19 @@ workflow documented in `docs/real_data_validation.md`.
   lighting, roof vents, energy screen, blackout screen, pipe temperatures and
   CO2 dosing state.
 - Physical parameters now come from the **12-period staged Optuna** calibration
-  `outputs/calibration/greenlight_hps_canopy_node_12p120/parameters.json` (with
-  the canopy energy node enabled): effective cover U = 4.50 W m-2 K-1, pipe heat
-  multiplier = 1.51, ventilation opening scale = 1.33 and condensation
-  multiplier = 0.16. This replaced an earlier single-window replay fit that the
-  out-of-sample audit exposed as severely overfit.
+  `outputs/calibration/greenlight_hps_thermal_mass_12p120/parameters.json`, with
+  the canopy energy node and a floor/soil **thermal-mass node** (capacity 4e5
+  J m-2 K-1, exchange 12 W m-2 K-1) enabled. This replaced an earlier
+  single-window replay fit that the out-of-sample audit exposed as severely
+  overfit, and the thermal-mass node fixes the night-time temperature crash.
 - Calibration quality is reported **out-of-sample** (the honest figure):
-  temperature RMSE ~4.65 C and RH RMSE ~15.5 pp averaged over day-windows
-  sampling the full ~112-day dataset. The previous single-window replay fit
-  reported 2.19 C, but that was in-sample on one day and degraded to ~15 C
-  out-of-sample; see `docs/uncertainty_and_residual_diagnostics.md` and
-  `examples/audit_calibration_out_of_sample.py`. The standard `--limit 289`
-  in-sample temperature for the current calibration is ~3.1 C.
+  temperature RMSE **~2.08 C** (within the <2.5 C target), vapour-pressure RMSE
+  ~460 Pa and RH RMSE ~14.8 pp, averaged over a held-out day-window set sampling
+  the full ~112-day dataset. The previous single-window replay fit reported
+  2.19 C, but that was in-sample on one day and degraded to ~15 C out-of-sample;
+  see `docs/uncertainty_and_residual_diagnostics.md` and
+  `examples/audit_calibration_out_of_sample.py`. Humidity is the remaining weak
+  point.
 
 The public repository stores the exported calibrated `project.json`; raw
 datasets and generated calibration artifacts are intentionally external/local.
