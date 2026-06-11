@@ -122,6 +122,9 @@ class GreenhouseUnitParameters:
     thermal_mass_heat_capacity_j_m2_k: float = 1.0e5
     thermal_mass_air_heat_exchange_w_m2_k: float = 3.0
     thermal_mass_solar_absorption_fraction: float = 0.5
+    moisture_buffer_node_enabled: bool = False
+    moisture_buffer_capacity_kg_m2_pa: float = 5.0e-5
+    moisture_buffer_air_exchange_kg_m2_s_pa: float = 2.0e-8
     lighting_par_umol_j: float = 2.3
     co2_capacity_m: float = 4.0
     co2_ventilation_exchange_multiplier: float = 1.0
@@ -146,6 +149,7 @@ class GreenhouseUnitState:
     screen_temperature_k: float | None = None
     floor_temperature_k: float | None = None
     thermal_mass_temperature_k: float | None = None
+    moisture_buffer_vapour_pressure_pa: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -437,6 +441,24 @@ class GreenhouseUnit:
             + screen_condensation.vapour_removed_kg_m2_s
             + floor_condensation.vapour_removed_kg_m2_s
         )
+        if p.moisture_buffer_node_enabled:
+            moisture_buffer_vapour_pressure_pa = (
+                state.moisture_buffer_vapour_pressure_pa
+                if state.moisture_buffer_vapour_pressure_pa is not None
+                else state.vapour_pressure_pa
+            )
+            # Vapour flux from the buffer to the air: positive humidifies the air.
+            moisture_buffer_air_flux_kg_m2_s = p.moisture_buffer_air_exchange_kg_m2_s_pa * (
+                moisture_buffer_vapour_pressure_pa - state.vapour_pressure_pa
+            )
+            next_moisture_buffer_vapour_pressure_pa = (
+                moisture_buffer_vapour_pressure_pa
+                - dt_s * moisture_buffer_air_flux_kg_m2_s / p.moisture_buffer_capacity_kg_m2_pa
+            )
+        else:
+            moisture_buffer_vapour_pressure_pa = state.vapour_pressure_pa
+            moisture_buffer_air_flux_kg_m2_s = 0.0
+            next_moisture_buffer_vapour_pressure_pa = None
         vapour_net_kg_s = (
             p.floor_area_m2
             * (
@@ -444,6 +466,7 @@ class GreenhouseUnit:
                 + fogging_added
                 + crop_transpiration.e_kg_m2_s
                 - total_vapour_sink_kg_m2_s
+                + moisture_buffer_air_flux_kg_m2_s
             )
             - ventilation.vapour_mass_flow_kg_s
         )
@@ -547,6 +570,7 @@ class GreenhouseUnit:
             screen_temperature_k=screen_condensation.surface_temperature_k,
             floor_temperature_k=floor_condensation.surface_temperature_k,
             thermal_mass_temperature_k=next_thermal_mass_temperature_k,
+            moisture_buffer_vapour_pressure_pa=next_moisture_buffer_vapour_pressure_pa,
         )
         return GreenhouseUnitStep(
             state=next_state,

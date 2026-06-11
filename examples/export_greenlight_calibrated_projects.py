@@ -76,6 +76,9 @@ def calibrated_project_from_replay_parameters(parameters_path: str | Path) -> Gr
     tm_capacity = payload.get("thermal_mass_heat_capacity_j_m2_k", values.get("thermal_mass_heat_capacity_j_m2_k"))
     tm_exchange = payload.get("thermal_mass_air_heat_exchange_w_m2_k", values.get("thermal_mass_air_heat_exchange_w_m2_k"))
     tm_solar = payload.get("thermal_mass_solar_absorption_fraction", values.get("thermal_mass_solar_absorption_fraction"))
+    mb_enabled = payload.get("moisture_buffer_node_enabled", values.get("moisture_buffer_node_enabled"))
+    mb_capacity = payload.get("moisture_buffer_capacity_kg_m2_pa", values.get("moisture_buffer_capacity_kg_m2_pa"))
+    mb_exchange = payload.get("moisture_buffer_air_exchange_kg_m2_s_pa", values.get("moisture_buffer_air_exchange_kg_m2_s_pa"))
     base_crop = base_project.crop
     calibrated_crop = replace(
         base_crop,
@@ -98,6 +101,15 @@ def calibrated_project_from_replay_parameters(parameters_path: str | Path) -> Gr
         ),
         thermal_mass_solar_absorption_fraction=(
             float(tm_solar) if tm_solar is not None else base_crop.thermal_mass_solar_absorption_fraction
+        ),
+        moisture_buffer_node_enabled=(
+            bool(mb_enabled) if mb_enabled is not None else base_crop.moisture_buffer_node_enabled
+        ),
+        moisture_buffer_capacity_kg_m2_pa=(
+            float(mb_capacity) if mb_capacity is not None else base_crop.moisture_buffer_capacity_kg_m2_pa
+        ),
+        moisture_buffer_air_exchange_kg_m2_s_pa=(
+            float(mb_exchange) if mb_exchange is not None else base_crop.moisture_buffer_air_exchange_kg_m2_s_pa
         ),
     )
     project = replace(

@@ -43,6 +43,9 @@ def main() -> None:
     parser.add_argument("--thermal-mass-capacity", type=float, default=4.0e5, help="thermal mass heat capacity (J/m2/K)")
     parser.add_argument("--thermal-mass-exchange", type=float, default=12.0, help="thermal mass-air heat exchange (W/m2/K)")
     parser.add_argument("--thermal-mass-solar", type=float, default=0.5, help="floor-solar absorption fraction")
+    parser.add_argument("--moisture-buffer", action="store_true", help="enable the moisture-buffer node")
+    parser.add_argument("--moisture-buffer-capacity", type=float, default=2.0e-4, help="moisture buffer capacity (kg/m2/Pa)")
+    parser.add_argument("--moisture-buffer-exchange", type=float, default=1.0e-8, help="moisture buffer-air exchange (kg/m2/s/Pa)")
     parser.add_argument("--output-dir", type=Path, default=None)
     args = parser.parse_args()
 
@@ -50,7 +53,7 @@ def main() -> None:
     initial = _load_parameters(args.parameters, args.project, installation=installation)
     records = load_greenlight_raw_records(args.data_root, installation=installation, limit=None)
     calibration_project = None
-    if args.canopy_node or args.thermal_mass:
+    if args.canopy_node or args.thermal_mass or args.moisture_buffer:
         base = build_greenlight_project(installation)
         calibration_project = _dc_replace(
             base,
@@ -62,6 +65,9 @@ def main() -> None:
                 thermal_mass_heat_capacity_j_m2_k=args.thermal_mass_capacity,
                 thermal_mass_air_heat_exchange_w_m2_k=args.thermal_mass_exchange,
                 thermal_mass_solar_absorption_fraction=args.thermal_mass_solar,
+                moisture_buffer_node_enabled=args.moisture_buffer,
+                moisture_buffer_capacity_kg_m2_pa=args.moisture_buffer_capacity,
+                moisture_buffer_air_exchange_kg_m2_s_pa=args.moisture_buffer_exchange,
             ),
         )
     result = calibrate_greenlight_multi_period(
@@ -79,7 +85,7 @@ def main() -> None:
 
     output_dir = args.output_dir or Path(f"outputs/calibration/greenlight_{installation.lower()}_multi_period")
     parameters_path, report_path = write_greenlight_multi_period_calibration_outputs(result, output_dir)
-    if args.canopy_node or args.thermal_mass:
+    if args.canopy_node or args.thermal_mass or args.moisture_buffer:
         payload = json.loads(parameters_path.read_text(encoding="utf-8"))
         if args.canopy_node:
             payload["canopy_node_enabled"] = True
@@ -89,6 +95,10 @@ def main() -> None:
             payload["thermal_mass_heat_capacity_j_m2_k"] = args.thermal_mass_capacity
             payload["thermal_mass_air_heat_exchange_w_m2_k"] = args.thermal_mass_exchange
             payload["thermal_mass_solar_absorption_fraction"] = args.thermal_mass_solar
+        if args.moisture_buffer:
+            payload["moisture_buffer_node_enabled"] = True
+            payload["moisture_buffer_capacity_kg_m2_pa"] = args.moisture_buffer_capacity
+            payload["moisture_buffer_air_exchange_kg_m2_s_pa"] = args.moisture_buffer_exchange
         parameters_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     period_json, period_report = write_greenlight_period_validation_outputs(result.period_summary, output_dir / "periods")
     reliability_json, reliability_report = write_greenlight_reliability_outputs(

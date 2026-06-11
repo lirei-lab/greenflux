@@ -687,6 +687,9 @@ class CropDefinition:
     thermal_mass_heat_capacity_j_m2_k: float = 1.0e5
     thermal_mass_air_heat_exchange_w_m2_k: float = 3.0
     thermal_mass_solar_absorption_fraction: float = 0.5
+    moisture_buffer_node_enabled: bool = False
+    moisture_buffer_capacity_kg_m2_pa: float = 5.0e-5
+    moisture_buffer_air_exchange_kg_m2_s_pa: float = 2.0e-8
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "CropDefinition":
@@ -712,6 +715,10 @@ class CropDefinition:
             raise ValueError("crop.thermal_mass_air_heat_exchange_w_m2_k must be positive")
         if not 0.0 <= self.thermal_mass_solar_absorption_fraction <= 1.0:
             raise ValueError("crop.thermal_mass_solar_absorption_fraction must be in [0, 1]")
+        if self.moisture_buffer_capacity_kg_m2_pa <= 0.0:
+            raise ValueError("crop.moisture_buffer_capacity_kg_m2_pa must be positive")
+        if self.moisture_buffer_air_exchange_kg_m2_s_pa <= 0.0:
+            raise ValueError("crop.moisture_buffer_air_exchange_kg_m2_s_pa must be positive")
 
 
 @dataclass(frozen=True)
@@ -917,6 +924,9 @@ class GreenhouseProject:
             thermal_mass_heat_capacity_j_m2_k=self.crop.thermal_mass_heat_capacity_j_m2_k,
             thermal_mass_air_heat_exchange_w_m2_k=self.crop.thermal_mass_air_heat_exchange_w_m2_k,
             thermal_mass_solar_absorption_fraction=self.crop.thermal_mass_solar_absorption_fraction,
+            moisture_buffer_node_enabled=self.crop.moisture_buffer_node_enabled,
+            moisture_buffer_capacity_kg_m2_pa=self.crop.moisture_buffer_capacity_kg_m2_pa,
+            moisture_buffer_air_exchange_kg_m2_s_pa=self.crop.moisture_buffer_air_exchange_kg_m2_s_pa,
             lighting_par_umol_j=self.equipment.lighting.par_efficiency_umol_j,
             co2_ventilation_exchange_multiplier=self.equipment.co2.ventilation_loss_multiplier,
             co2_local_mixing=self.equipment.co2_mixing.to_local_mixing(),

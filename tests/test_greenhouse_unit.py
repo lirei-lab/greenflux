@@ -64,6 +64,28 @@ class GreenhouseUnitTest(unittest.TestCase):
         self.assertEqual(result.fluxes.lighting_electric_power_w_m2, 120.0)
         self.assertGreater(result.fluxes.lighting_heat_w_m2, 0.0)
 
+    def test_moisture_buffer_node_humidifies_dry_air_from_store(self):
+        # Buffer wetter than the air: it should release vapour and humidify the
+        # air relative to the no-buffer model, while its own store dries down.
+        crop = StagedTomatoCropModel().initial_state()
+        state = GreenhouseUnitState(
+            air_temperature_k=293.15,
+            vapour_pressure_pa=1200.0,
+            co2_mg_m3=1200.0,
+            crop=crop,
+            moisture_buffer_vapour_pressure_pa=2000.0,
+        )
+        inputs = GreenhouseUnitInputs(outside_temperature_k=293.15, outside_relative_humidity_percent=70.0)
+        baseline_unit = GreenhouseUnit(GreenhouseUnitParameters(floor_area_m2=100.0, height_m=4.0))
+        buffer_unit = GreenhouseUnit(replace(baseline_unit.parameters, moisture_buffer_node_enabled=True))
+        baseline = baseline_unit.step(state, inputs, dt_s=300.0)
+        buffer = buffer_unit.step(state, inputs, dt_s=300.0)
+
+        self.assertIsNone(baseline.state.moisture_buffer_vapour_pressure_pa)
+        self.assertGreater(buffer.state.vapour_pressure_pa, baseline.state.vapour_pressure_pa)
+        self.assertIsNotNone(buffer.state.moisture_buffer_vapour_pressure_pa)
+        self.assertLess(buffer.state.moisture_buffer_vapour_pressure_pa, 2000.0)
+
     def test_thermal_mass_node_buffers_air_cooling_at_night(self):
         # Cold outside, no heating or lighting: a warm thermal mass should slow
         # the air cooling relative to the no-mass model.
