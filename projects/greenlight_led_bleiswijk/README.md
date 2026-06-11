@@ -25,21 +25,23 @@ workflow documented in `docs/real_data_validation.md`.
   compartment floor area 144 m2, 5.7 m eave height, 6.7 m ridge height, 23 deg
   roof slope, LED top lighting at 116 W m-2 and 1.6 umol PAR/J, and nominal CO2
   dosing capacity of 720 mg s-1 per compartment, represented as 5 mg m-2 s-1.
-- The replay calibration used measured outdoor weather and measured actuator
-  traces: lighting, roof vents, energy screen, blackout screen, pipe
-  temperatures and CO2 dosing state.
-- Physical parameters applied directly to `project.json` come from
-  `outputs/calibration/greenlight_led_replay/parameters.json`: effective cover
-  U = 0.874 W m-2 K-1, roof vent area multiplier = 0.999, discharge coefficient
-  = 0.749, flow resistance = 0.003, CO2 capacity multiplier = 1.138 and CO2
-  ventilation-loss multiplier = 1.323.
-- Replay-only calibration terms are kept in the `measured_replay` profile:
-  pipe heat multiplier = 0.479, measured-opening scale = 0.196, condensation
-  multiplier = 0.651, CO2 timing blend = 0.190, pulse gain = 0.219 and pulse
-  time constant = 60 s.
-- Calibration quality for the short replay window: 289 valid records, score
-  1.705, temperature RMSE 1.51 C, RH RMSE 6.39 percentage points, vapour
-  pressure RMSE 298 Pa and CO2 RMSE 171 ppm.
+- The calibration used measured outdoor weather and measured actuator traces:
+  lighting, roof vents, energy screen, blackout screen, pipe temperatures and
+  CO2 dosing state.
+- Physical parameters now come from the **12-period staged Optuna** calibration
+  `outputs/calibration/greenlight_led_multi_period_optuna_staged_12p120/parameters.json`:
+  effective cover U = 4.43 W m-2 K-1, pipe heat multiplier = 0.89, ventilation
+  opening scale = 0.25 and condensation multiplier = 0.23. This replaced an
+  earlier single-window replay fit that the out-of-sample audit exposed as
+  severely overfit. The canopy energy node is left **off** for LED, where it
+  regressed humidity and vapour out-of-sample.
+- Calibration quality is reported **out-of-sample** (the honest figure):
+  temperature RMSE ~4.92 C and RH RMSE ~8.6 pp averaged over day-windows
+  sampling the full ~112-day dataset. The previous single-window replay fit
+  reported 1.51 C, but that was in-sample on one day and degraded to ~22 C
+  out-of-sample; see `docs/uncertainty_and_residual_diagnostics.md` and
+  `examples/audit_calibration_out_of_sample.py`. The standard `--limit 289`
+  in-sample temperature for the current calibration is ~7.9 C.
 
 The public repository stores the exported calibrated `project.json`; raw
 datasets and generated calibration artifacts are intentionally external/local.

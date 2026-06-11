@@ -250,13 +250,23 @@ run the simulator.
 GreenFlux is validated through reproducible Python simulations and measured
 greenhouse datasets:
 
-- GreenLight HPS/LED Bleiswijk measured-replay comparisons.
+- GreenLight HPS/LED Bleiswijk measured comparisons.
 - AGC 2019 tomato crop/yield calibration against measured production data.
 - Packaged reference-table greenhouse examples.
 - Unit and integration tests across equations, equipment, projects, weather,
   crop, calibration and simulation runners.
 
-The latest full local validation run completed 316 unit/integration tests and
+Accuracy is reported **out-of-sample**: the exported GreenLight projects use a
+12-period staged Optuna calibration with an out-of-sample temperature RMSE of
+~4.7 C (HPS) and ~4.9 C (LED), measured by replaying the calibration across
+day-windows that span the full ~112-day dataset
+(`examples/audit_calibration_out_of_sample.py`). Earlier single-window replay
+figures of ~2 C were in-sample on one day and degraded to ~15-22 C
+out-of-sample; they are not representative of general accuracy. The open-loop
+replay still diverges over long horizons, so the model is suitable for
+short-window replay and data generation, not yet for season-scale prediction.
+
+The latest full local validation run completed 421 unit/integration tests and
 `uv build` successfully.
 
 The implementation is intentionally modular: equations, flows, equipment,

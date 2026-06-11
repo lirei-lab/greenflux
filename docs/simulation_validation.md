@@ -69,13 +69,29 @@ roof vent openings, thermal and blackout screens, pipe temperatures and CO2
 injection state. The model is compared against measured indoor air temperature,
 relative humidity, vapour pressure and CO2 concentration.
 
-The current exported project JSON files use the accepted short-replay
-calibration artifacts below.
+**Read the out-of-sample caveat first.** The single-window replay figures below
+were measured on the same 24 h window they were trained on (`--limit 289`). An
+out-of-sample audit (`examples/audit_calibration_out_of_sample.py`, replaying the
+calibration across day-windows spanning the full ~112-day dataset) showed those
+figures are **severely overfit**: temperature RMSE degrades from 2.19 C to ~15 C
+(HPS) and 1.51 C to ~22 C (LED) out-of-sample.
+
+The exported projects have therefore been **regenerated from the 12-period staged
+Optuna calibration**, which generalizes far better. Honest accuracy:
+
+| Installation | Calibration | In-sample (24 h) Temp RMSE | Out-of-sample Temp RMSE | Out-of-sample RH RMSE |
+| --- | --- | ---: | ---: | ---: |
+| HPS | 12p staged + canopy node | 3.1 C | **4.65 C** | 15.5 pp |
+| LED | 12p staged | 7.9 C | **4.92 C** | 8.6 pp |
+
+The earlier single-window replay artifacts (below) are retained only as a
+historical record; they are no longer what the projects ship, because their
+out-of-sample behaviour was not acceptable.
 
 | Installation | Valid records | Score | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | Main interpretation |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| HPS | 289 | 1.537 | 2.19 C | 6.68 pp | 267 Pa | 80.7 ppm | Acceptable short replay; CO2 and ventilation are physically coherent. |
-| LED | 289 | 1.705 | 1.51 C | 6.39 pp | 298 Pa | 171 ppm | Useful short replay; CO2 is still biased low during dosing-on events. |
+| HPS | 289 | 1.537 | 2.19 C | 6.68 pp | 267 Pa | 80.7 ppm | Overfit single-window replay; ~15 C out-of-sample. |
+| LED | 289 | 1.705 | 1.51 C | 6.39 pp | 298 Pa | 171 ppm | Overfit single-window replay; ~22 C out-of-sample. |
 
 The score is a normalized sum of temperature, RH, vapour pressure and CO2 RMSE
 using scales of 5 C, 20 percentage points, 500 Pa and 350 ppm. Lower is better.

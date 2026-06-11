@@ -283,10 +283,15 @@ uv run python examples/calibrate_greenlight_replay.py --installation HPS --limit
 uv run python examples/calibrate_greenlight_replay.py --installation LED --limit 289 --scipy-max-evaluations 300
 ```
 
+These single-window figures are **in-sample** (trained and scored on the same
+24 h window) and were later found severely overfit (~15-22 C out-of-sample); the
+projects now ship the 12-period staged calibration. See the out-of-sample audit
+in `docs/uncertainty_and_residual_diagnostics.md`.
+
 | Installation | Score | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE | Main diagnostic |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| HPS | 1.537 | 2.19 C | 6.68 pp | 267 Pa | 80.7 ppm | CO2 acceptable; pulse/memory removes the need for artificial vent resistance |
-| LED | 1.705 | 1.51 C | 6.39 pp | 298 Pa | 171 ppm | CO2 within target, but injection-on periods remain biased low |
+| HPS | 1.537 | 2.19 C | 6.68 pp | 267 Pa | 80.7 ppm | In-sample only; ~15 C out-of-sample |
+| LED | 1.705 | 1.51 C | 6.39 pp | 298 Pa | 171 ppm | In-sample only; ~22 C out-of-sample |
 
 Interpretation:
 

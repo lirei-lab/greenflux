@@ -106,9 +106,16 @@ vapour-residual metrics (`vapour RMSE 251 -> 293 Pa`; vapour residual RMS
 attribution, but should not be fed back as a direct controller without gain
 calibration, smoothing and event filtering.
 
-The current exported projects use the accepted measured-replay artifacts below.
-They optimize the joint environmental objective with temperature, RH, vapour
-pressure and CO2 level errors.
+> **Superseded.** The single-window replay artifacts below are kept as a
+> historical record. They were trained and scored on the same 24 h window and an
+> out-of-sample audit (`examples/audit_calibration_out_of_sample.py`) showed they
+> are severely overfit (temperature ~2 C in-sample, ~15-22 C out-of-sample). The
+> exported projects now ship the 12-period staged Optuna calibration instead
+> (out-of-sample temperature ~4.7 C HPS, ~4.9 C LED); see
+> `docs/uncertainty_and_residual_diagnostics.md`.
+
+The replay artifacts below optimized the joint environmental objective with
+temperature, RH, vapour pressure and CO2 level errors.
 
 | Installation | Valid records | Dropped records | Score | Pipe heat multiplier | Effective U | Opening gain | Vent area multiplier | Cd | Flow resistance | CO2 capacity | CO2 vent loss | CO2 timing | CO2 pulse gain | CO2 pulse tau | CO2 duty | Condensation multiplier | Temperature RMSE | RH RMSE | Vapour pressure RMSE | CO2 RMSE |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
