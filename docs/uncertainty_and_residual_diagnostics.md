@@ -503,9 +503,9 @@ existing behaviour is unchanged) subtracts that fraction of crop transpiration
 latent power from the air sensible balance, in both the explicit-step and the
 adaptive-ODE paths.
 
-`examples/test_transpiration_cooling.py` runs a free-running A/B over the measured
-high-humidity windows, reusing the baseline run's exact forcing. Sweeping the
-fraction from 0 to 1 reduces indoor-temperature error monotonically in both
+A free-running A/B over the measured high-humidity windows, reusing the baseline
+run's exact forcing and sweeping the fraction from 0 to 1, reduces
+indoor-temperature error monotonically in both
 installations, best at the physical value 1.0:
 
 | Installation | RMSE 0.0 → 1.0 (C) | Bias 0.0 → 1.0 (C) |
@@ -520,8 +520,8 @@ the *relative* benefit and the optimal fraction, not calibrated accuracy.
 ### Confirmation Gate (Calibrated Replay)
 
 The term is now schema-configurable via `crop.transpiration_sensible_fraction`
-(default `0.0`). `examples/validate_transpiration_cooling_replay.py` runs the same
-A/B on the *calibrated* GreenLight replay, holding every calibrated parameter
+(default `0.0`). Running the same A/B on the *calibrated* GreenLight replay,
+holding every calibrated parameter
 fixed and only toggling the fraction:
 
 | Installation | Temp RMSE 0.0 → 1.0 (C) | Temp bias 0.0 → 1.0 (C) |
@@ -540,7 +540,7 @@ because that path is uncalibrated and nothing compensated for the missing sink.
 
 ### Joint Recalibration Gate
 
-`examples/recalibrate_with_transpiration.py` runs the deciding test: it re-runs the
+The deciding test re-runs the
 project's own climate/CO2/condensation grid search (identical candidate grids and
 physical bounds) with the term active, so pipe/envelope/ventilation are re-fitted
 *around* the transpiration sink, then compares against the baseline arm.
@@ -581,9 +581,9 @@ instead of integrated as a stiff state — identical in the explicit-step and th
 adaptive-ODE paths.
 
 This is the energy-consistent version of what the naive term got wrong: it adds
-the *net* canopy energy, not the full transpiration sink. `examples/validate_canopy_node.py`
-runs the calibrated-replay gate with three arms (node off; node on at the same
-calibration; node on with the grid re-run):
+the *net* canopy energy, not the full transpiration sink. The calibrated-replay
+gate, run with three arms (node off; node on at the same calibration; node on
+with the grid re-run), gives:
 
 | Installation | Arm | Temp RMSE | Temp bias | VP RMSE |
 | --- | --- | ---: | ---: | ---: |
@@ -603,8 +603,8 @@ should use the project's full staged calibration, not that grid.)
 The environment calibration is now canopy-aware: `choose_climate_parameters`,
 `calibrate_greenlight_parameters`, `validate_greenlight_with_parameters` and
 `calibrate_greenlight_environment` accept a `project`, so the heat budget can be
-re-fitted with the node active. `examples/recalibrate_canopy_node.py` runs that
-calibration on an early window and scores a disjoint holdout:
+re-fitted with the node active. Running that calibration on an early window and
+scoring a disjoint holdout gives:
 
 | Installation | Holdout Temp RMSE off → on | Holdout Temp bias off → on | Holdout VP RMSE off → on |
 | --- | --- | --- | --- |
