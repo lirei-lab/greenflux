@@ -234,6 +234,7 @@ class GreenhouseUnitFluxes:
     canopy_air_heat_w_m2: float = 0.0
     thermal_mass_temperature_k: float = 0.0
     thermal_mass_air_heat_w_m2: float = 0.0
+    vapour_pressure_supersaturation_clipping_pa: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -472,8 +473,17 @@ class GreenhouseUnit:
         )
         vapour_pressure_tendency_pa_s = vapour_net_kg_s * p.vapour_capacity_pa_s_kg / p.floor_area_m2
         unclipped_next_vapour_pressure = state.vapour_pressure_pa + dt_s * vapour_pressure_tendency_pa_s
-        next_vapour_pressure = max(0.0, unclipped_next_vapour_pressure)
+        floored_next_vapour_pressure = max(0.0, unclipped_next_vapour_pressure)
+        # Bulk air cannot stay supersaturated: any excess above saturation at the
+        # post-step air temperature condenses out. This caps relative humidity at
+        # 100% and removes the stiff explicit-Euler oscillation that otherwise lets
+        # the vapour state ring between 0 and >300% RH across the saturation line.
+        saturation_vapour_pressure_pa = saturated_vapour_pressure(kelvin_to_celsius(next_air_temperature_k))
+        next_vapour_pressure = min(floored_next_vapour_pressure, saturation_vapour_pressure_pa)
         vapour_pressure_clipping_pa = max(0.0, -unclipped_next_vapour_pressure)
+        vapour_pressure_supersaturation_clipping_pa = max(
+            0.0, floored_next_vapour_pressure - saturation_vapour_pressure_pa
+        )
         co2_ventilation_exchange = ventilation.total_air_exchange_rate_m3_m2_s * p.co2_ventilation_exchange_multiplier
         co2_vent_mg_m2_s = co2_ventilation2_flow(
             f_vent=co2_ventilation_exchange,
@@ -525,6 +535,7 @@ class GreenhouseUnit:
             total_vapour_sink_kg_m2_s=total_vapour_sink_kg_m2_s,
             vapour_pressure_tendency_pa_s=vapour_pressure_tendency_pa_s,
             vapour_pressure_clipping_pa=vapour_pressure_clipping_pa,
+            vapour_pressure_supersaturation_clipping_pa=vapour_pressure_supersaturation_clipping_pa,
             dehumidifier_vapour_removed_kg_m2_s=dehumidifier_removed,
             dehumidifier_sensible_heat_w_m2=dehumidifier.sensible_heat_w_m2 if dehumidifier is not None else 0.0,
             dehumidifier_latent_power_w_m2=dehumidifier.latent_power_w_m2 if dehumidifier is not None else 0.0,

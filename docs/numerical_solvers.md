@@ -215,8 +215,22 @@ claims. `GreenhouseUnitFluxes` reports:
 - `air_temperature_tendency_k_s`
 - `vapour_pressure_tendency_pa_s`
 - `vapour_pressure_clipping_pa`
+- `vapour_pressure_supersaturation_clipping_pa`
 - `co2_tendency_mg_m3_s`
 - `co2_clipping_mg_m3`
+
+The air vapour state is bounded on both sides: the non-negative floor reports
+into `vapour_pressure_clipping_pa`, and a saturation cap at the post-step air
+temperature (relative humidity cannot exceed 100% in bulk air) reports the
+condensed excess into `vapour_pressure_supersaturation_clipping_pa`. The
+saturation cap removes a stiff explicit-Euler oscillation in the condensation
+sink, which at the 300 s replay step otherwise let the vapour state ring across
+the saturation line (relative humidity swinging between 0% and >300%) and sit
+persistently supersaturated. It activates only in those non-physical regimes, so
+calibrated sub-saturated trajectories are unchanged. A few brief downward vapour
+and temperature transients during fast roof-venting steps remain as a known
+fixed-step artifact; sub-stepping the venting term would remove them but would
+shift the integration the replay parameters were calibrated against.
 
 These fields let validation code reconstruct the explicit update and flag cases
 where non-negative guards introduce a physically meaningful correction.
