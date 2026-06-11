@@ -41,10 +41,35 @@ result is **adopted into the project artifacts**. Held-out out-of-sample accurac
 Out-of-sample temperature now **meets the <2.5 C acceptance target for the first
 time** (it was ~15-22 C before the calibration audit). Vapour pressure improves
 substantially and CO2 is unchanged; RH regresses ~2-3 pp and was not recovered by
-recalibration, pointing at a separate moisture-storage gap (the humidity analogue
-of the thermal-mass fix) as the next frontier. The node couples in the
-explicit-step path (which the GreenLight replay uses); ODE-path support is a
-follow-up.
+recalibration, pointing at a separate moisture-storage gap — addressed by the
+moisture-buffer node below. The node couples in the explicit-step path (which the
+GreenLight replay uses); ODE-path support is a follow-up.
+
+## Moisture Buffer and the Day-Wet / Night-Dry Swing
+
+The same diagnose-the-shape approach localized the residual humidity error.
+Resolving the out-of-sample vapour-pressure error by regime shows a day-too-humid
+/ night-too-dry oscillation (VP bias HPS +52 day / -50 night, LED +143 / -225) —
+the moisture analogue of the night-time thermal crash. The air has no moisture
+buffer, so transpiration over-humidifies it by day while condensation and
+ventilation over-dry it at night, with nothing stored to replenish.
+
+The fix is a moisture-buffer node (`crop.moisture_buffer_node_enabled`, default
+`false`): a vapour reservoir that exchanges moisture with the air to damp the
+swings, symmetric to the thermal-mass node. Held-out out-of-sample, hand-tuned and
+with no recalibration, it cuts RH and vapour RMSE with temperature unchanged:
+
+| Installation | RH RMSE off → on | Vapour RMSE off → on | Temp RMSE |
+| --- | --- | --- | --- |
+| HPS | 13.0 → **9.3** | 450 → 368 | unchanged |
+| LED | 10.4 → **7.2** | 376 → 334 | unchanged |
+
+LED out-of-sample RH crosses the <8 pp target. It is the second diagnosis-driven
+structural fix to clearly improve the out-of-sample metric (after thermal mass)
+and the opposite of the rejected canopy node, which had no diagnostic support. The
+node is validated and default-off; adoption (recalibrating the heat-and-moisture
+budget with both nodes on and regenerating the artifacts) is the in-progress
+follow-up, and it couples in the explicit-step path only for now.
 
 ## Out-of-Sample Calibration Audit (read this first)
 
