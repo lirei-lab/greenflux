@@ -36,7 +36,7 @@ def _profile_parameters(project: GreenhouseProject) -> GreenLightCalibrationPara
     )
 
 
-def _evaluate_period(period, *, installation, project, parameters) -> dict[str, float] | None:
+def _evaluate_period(period, *, installation, project, parameters, co2_setpoint_gain=0.0) -> dict[str, float] | None:
     try:
         result = simulate_greenlight_open_loop(
             period,
@@ -52,6 +52,7 @@ def _evaluate_period(period, *, installation, project, parameters) -> dict[str, 
             co2_ventilation_loss_multiplier=parameters.co2_ventilation_loss_multiplier,
             co2_injection_duty_factor=parameters.co2_injection_duty_factor,
             condensation_multiplier=parameters.condensation_multiplier,
+            co2_setpoint_gain_mg_m2_s_per_ppm=co2_setpoint_gain,
         )
     except Exception:
         return None
@@ -84,8 +85,14 @@ def _audit_arm(
     installation: str,
     project: GreenhouseProject,
     parameters: GreenLightCalibrationParameters,
+    co2_setpoint_gain: float = 0.0,
 ) -> dict[str, Any]:
-    rows = [_evaluate_period(period, installation=installation, project=project, parameters=parameters) for period in periods]
+    rows = [
+        _evaluate_period(
+            period, installation=installation, project=project, parameters=parameters, co2_setpoint_gain=co2_setpoint_gain
+        )
+        for period in periods
+    ]
     return {"label": label, "summary": _summarize(rows)}
 
 
@@ -99,13 +106,23 @@ def _run_installation(
     stride_days: float,
     max_periods: int,
     canopy_node: bool,
+    co2_setpoint_gain: float = 0.0,
 ) -> dict[str, Any]:
     records = load_greenlight_raw_records(data_root, installation=installation, limit=None)
     periods = split_greenlight_records_into_periods(
         records, period_days=period_days, stride_days=stride_days, max_periods=max_periods
     )
     project = load_project(project_path)
-    arms = [_audit_arm("project_replay_cal", periods, installation=installation, project=project, parameters=_profile_parameters(project))]
+    arms = [
+        _audit_arm(
+            "project_replay_cal",
+            periods,
+            installation=installation,
+            project=project,
+            parameters=_profile_parameters(project),
+            co2_setpoint_gain=co2_setpoint_gain,
+        )
+    ]
     if alt_parameters is not None:
         alt_project = replace(project, crop=replace(project.crop, canopy_node_enabled=canopy_node))
         alt_params = _greenlight_parameters_from_dict(json.loads(alt_parameters.read_text(encoding="utf-8"))["parameters"])
@@ -116,6 +133,7 @@ def _run_installation(
                 installation=installation,
                 project=alt_project,
                 parameters=alt_params,
+                co2_setpoint_gain=co2_setpoint_gain,
             )
         )
     return {"installation": installation, "period_days": period_days, "stride_days": stride_days, "arms": arms}
@@ -151,6 +169,13 @@ def main() -> int:
     parser.add_argument("--period-days", type=float, default=1.0)
     parser.add_argument("--stride-days", type=float, default=8.0)
     parser.add_argument("--max-periods", type=int, default=14)
+    parser.add_argument(
+        "--co2-setpoint-gain",
+        type=float,
+        default=0.03,
+        help="proportional CO2 dosing gain (mg/m2/s per ppm) tracking measured CO2; 0 = raw binary dosing signal "
+        "(structurally inverted). The dataset lacks the dosing flux, so CO2 is a controlled-tracking state.",
+    )
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/diagnostics/oos_audit"))
     args = parser.parse_args()
 
@@ -167,6 +192,7 @@ def main() -> int:
                 stride_days=args.stride_days,
                 max_periods=args.max_periods,
                 canopy_node=args.canopy_node,
+                co2_setpoint_gain=args.co2_setpoint_gain,
             )
             for installation in installations
         ],

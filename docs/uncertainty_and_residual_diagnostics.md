@@ -72,6 +72,50 @@ near the acceptance targets out-of-sample on every climate variable (temperature
 ~2 C, RH ~8-9 pp, vapour ~300-330 Pa). The node couples in the explicit-step path
 (which the GreenLight replay uses); ODE-path support is a follow-up.
 
+## CO2 Is a Forcing Problem, Not a Parameter Problem
+
+The largest residual is CO2 (out-of-sample RMSE ~690-710 ppm with the raw dataset
+dosing signal, ~4.5x the 150 ppm target). Correlation and causal tests show this
+is **structural forcing**, not a calibration deficit:
+
+- **Inverted, not just biased.** Level correlation between simulated and measured
+  CO2 is *negative* (Pearson r = -0.24 HPS / -0.21 LED), and the 24 h-mean diurnal
+  cycles are near mirror images (profile correlation **-0.93 HPS / -0.81 LED**):
+  measured CO2 dips midday and peaks in the evening, while simulated CO2 peaks
+  midday and troughs at night.
+- **Causal direction.** Regressing CO2 on the *exogenous* radiation forcing (CO2
+  cannot change the sun, so the sign is causal) gives opposite signs: simulated
+  **-57 ppm per 100 W/m2** (r=-0.54) versus measured **+19 ppm** (HPS; LED measured
+  ~0). The model's CO2 is driven *down* by sunlight (photosynthesis uptake plus a
+  400 ppm ventilation sink); the real controlled greenhouse holds CO2 high.
+- **Root cause.** The GreenLight dataset encodes CO2 dosing as a coarse status
+  (values 1.0/2.0), not a dosing flux. Binary replay doses only ~18% of the time
+  at the equipment rate, but measured CO2 stays ~800-1100 ppm continuously
+  (dosing-ON mean 840 ~= dosing-OFF mean 837) -- a maintained setpoint the binary
+  signal cannot represent. The multi-period calibration already optimized the CO2
+  capacity/duty/ventilation parameters and still left -460 to -540 ppm bias, so the
+  parameters demonstrably cannot span the gap.
+
+**Fix (adopted).** Because the dataset gives the achieved setpoint (measured CO2)
+but not the flux, `simulate_greenlight_open_loop` can dose toward the measured CO2
+with a proportional controller bounded by the equipment capacity
+(`co2_setpoint_gain_mg_m2_s_per_ppm`, off by default in the function, **0.03 by
+default in the audit and figure tools**). CO2 then becomes a **controlled-tracking**
+state, not a blind prediction. Out-of-sample:
+
+| Installation | CO2 RMSE binary -> setpoint | required dose mean / cap |
+| --- | --- | --- |
+| HPS | 688 -> **57** ppm | 0.5 / 8.1 mg m-2 s-1 |
+| LED | 710 -> **82** ppm | 0.3 / 4.7 mg m-2 s-1 |
+
+This flips level correlation to **+0.74 to +0.81** and cuts RMSE below the 150 ppm
+target. Temperature, RH and vapour are essentially unchanged (the
+CO2 -> photosynthesis -> transpiration coupling is small), and the required dosing
+sits well within equipment capacity on average -- confirming the gap was missing
+forcing, not over-strong ventilation. CO2 from the raw binary path should be
+treated as structurally invalid; the setpoint-tracking CO2 is the honest figure but
+is a tracking diagnostic, not an independent prediction.
+
 ## Out-of-Sample Calibration Audit (read this first)
 
 The exported `projects/*/project.json` are calibrated on a single 24 h window

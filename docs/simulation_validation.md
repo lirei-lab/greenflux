@@ -91,6 +91,15 @@ Out-of-sample temperature meets the <2.5 C target and humidity now sits near the
 8 pp target (down from ~15-22 C / ~35-48 pp with the pre-audit overfit
 calibration).
 
+CO2 is a separate, **structural** case: the dataset encodes dosing as a coarse
+binary status, not a flux, so the raw replay produces a CO2 that is *inverted*
+versus measured (correlation/causal tests in
+`docs/uncertainty_and_residual_diagnostics.md`). Dosing toward the measured CO2
+setpoint (`co2_setpoint_gain_mg_m2_s_per_ppm`, default 0.03 in the audit/figure
+tools) cuts out-of-sample CO2 RMSE from ~690-710 ppm to **57 ppm (HPS) / 82 ppm
+(LED)** and is the figure to quote; CO2 is then a controlled-tracking state, not a
+blind prediction.
+
 The earlier single-window replay artifacts (below) are retained only as a
 historical record; they are no longer what the projects ship, because their
 out-of-sample behaviour was not acceptable.

@@ -476,11 +476,16 @@ def simulate_greenlight_open_loop(
     dehumidifier_capacity_kg_m2_s: float = 0.0,
     fogging_capacity_kg_m2_s: float = 0.0,
     integration_substeps: int = 4,
+    co2_injection_override_mg_m2_s: tuple[float, ...] | None = None,
+    co2_setpoint_gain_mg_m2_s_per_ppm: float = 0.0,
+    co2_setpoint_capacity_mg_m2_s: float | None = None,
 ) -> GreenLightValidationResult:
     if len(records) < 2:
         raise ValueError("at least two records are required")
     if integration_substeps < 1:
         raise ValueError("integration_substeps must be >= 1")
+    if co2_setpoint_gain_mg_m2_s_per_ppm < 0.0:
+        raise ValueError("co2_setpoint_gain_mg_m2_s_per_ppm must be non-negative")
     project = project or build_greenlight_project(installation)
     project = _project_with_greenlight_calibration(
         project,
@@ -515,6 +520,16 @@ def simulate_greenlight_open_loop(
     co2_memory = CO2DosingMemory(pulse_gain=co2_pulse_gain, time_constant_s=co2_pulse_time_constant_s)
     co2_memory_control = 0.0
     humidity_controls_by_time = _humidity_controls_by_time(humidity_control_schedule)
+    # Setpoint-tracking CO2 dosing (default off): the dataset only carries a
+    # coarse binary dosing status, not the dosing flux, so binary replay produces
+    # a structurally inverted CO2 (it is governed by photosynthesis + a 400 ppm
+    # ventilation sink and falls when the sun is up, opposite to the controlled
+    # greenhouse). When a gain is supplied, dose toward the measured CO2 setpoint
+    # instead, bounded by the equipment capacity. CO2 is then a controlled-tracking
+    # state, not a blind prediction.
+    setpoint_dose_cap_mg_m2_s = co2_setpoint_capacity_mg_m2_s
+    if co2_setpoint_gain_mg_m2_s_per_ppm > 0.0 and setpoint_dose_cap_mg_m2_s is None:
+        setpoint_dose_cap_mg_m2_s = project.equipment_inventory().co2_source.dose(1.0).co2_flow_mg_m2_s
     for index, record in enumerate(records[:-1]):
         next_record = records[index + 1]
         dt_s = next_record.time_s - record.time_s
@@ -553,6 +568,18 @@ def simulate_greenlight_open_loop(
                 condensation_multiplier=condensation_multiplier,
                 humidity_control=humidity_controls_by_time.get(next_record.time_s),
             )
+            # Experimental CO2 dosing-forcing overrides (diagnostic for the
+            # measured-CO2 inversion). #2: replay a reconstructed injection flux;
+            # #3: dose toward the measured CO2 setpoint with a proportional
+            # controller, re-evaluated per sub-step against the live state.
+            if co2_injection_override_mg_m2_s is not None:
+                inputs = replace(inputs, co2_injection_mg_m2_s=max(0.0, co2_injection_override_mg_m2_s[index]))
+            elif co2_setpoint_gain_mg_m2_s_per_ppm > 0.0 and next_record.indoor_co2_ppm is not None:
+                dose = co2_setpoint_gain_mg_m2_s_per_ppm * (next_record.indoor_co2_ppm - co2_mg_m3_to_ppm(state.co2_mg_m3))
+                dose = max(0.0, dose)
+                if setpoint_dose_cap_mg_m2_s is not None:
+                    dose = min(dose, setpoint_dose_cap_mg_m2_s)
+                inputs = replace(inputs, co2_injection_mg_m2_s=dose)
             step = unit.step(state, inputs, dt_s=sub_dt_s, time_s=record.time_s + sub_index * sub_dt_s)
             state = step.state
         samples.append(

@@ -58,7 +58,7 @@ def _profile_parameters(project: GreenhouseProject) -> GreenLightCalibrationPara
     )
 
 
-def _simulate(period, *, installation, project, parameters):
+def _simulate(period, *, installation, project, parameters, co2_setpoint_gain=0.0):
     return simulate_greenlight_open_loop(
         period,
         installation=installation,
@@ -73,6 +73,7 @@ def _simulate(period, *, installation, project, parameters):
         co2_ventilation_loss_multiplier=parameters.co2_ventilation_loss_multiplier,
         co2_injection_duty_factor=parameters.co2_injection_duty_factor,
         condensation_multiplier=parameters.condensation_multiplier,
+        co2_setpoint_gain_mg_m2_s_per_ppm=co2_setpoint_gain,
     )
 
 
@@ -244,7 +245,9 @@ def run(args) -> int:
         print(f"window is empty: dataset has {len(records)} records, requested start day {args.window_start_day}")
         return 1
 
-    result = _simulate(window, installation=installation, project=project, parameters=parameters)
+    result = _simulate(
+        window, installation=installation, project=project, parameters=parameters, co2_setpoint_gain=args.co2_setpoint_gain
+    )
     samples = result.samples
     is_day = _is_day_flags(samples, window, radiation_threshold=args.radiation_threshold)
     t0 = samples[0].time_s
@@ -262,7 +265,9 @@ def run(args) -> int:
     metrics_per_period = []
     for period in periods:
         try:
-            period_result = _simulate(period, installation=installation, project=project, parameters=parameters)
+            period_result = _simulate(
+                period, installation=installation, project=project, parameters=parameters, co2_setpoint_gain=args.co2_setpoint_gain
+            )
             metrics_per_period.append(period_result.metrics)
         except Exception:
             metrics_per_period.append(None)
@@ -296,6 +301,12 @@ def main() -> int:
     parser.add_argument("--project", type=Path, default=None, help="project.json; defaults per installation")
     parser.add_argument("--window-start-day", type=int, default=0, help="day offset for the contiguous analysis window")
     parser.add_argument("--analysis-days", type=int, default=7, help="length of the contiguous parity/error window")
+    parser.add_argument(
+        "--co2-setpoint-gain",
+        type=float,
+        default=0.03,
+        help="CO2 dosing gain (mg/m2/s per ppm) tracking measured CO2; 0 = raw binary signal (inverted CO2)",
+    )
     parser.add_argument("--overlay-days", type=float, default=3.0, help="zoom length for the time-series overlay")
     parser.add_argument("--stride-days", type=float, default=8.0, help="spacing between per-period RMSE windows")
     parser.add_argument("--max-periods", type=int, default=14, help="number of periods in the RMSE sweep")

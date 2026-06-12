@@ -116,6 +116,21 @@ class GreenLightValidationTest(unittest.TestCase):
         self.assertEqual(dynamic["air_temperature_c"].increments.count, 1)
         self.assertEqual(dynamic["air_temperature_c"].windows[0].metrics.count, 1)
 
+    def test_co2_setpoint_dosing_tracks_measured_when_binary_signal_off(self):
+        from dataclasses import replace
+
+        # Binary dosing off (co2_injection != 1.0) lets the raw path decay CO2
+        # toward outdoor; setpoint dosing should hold it near the measured 650 ppm.
+        records = tuple(replace(_record(index), co2_injection=2.0) for index in range(12))
+        binary = simulate_greenlight_open_loop(records, installation="HPS")
+        setpoint = simulate_greenlight_open_loop(
+            records, installation="HPS", co2_setpoint_gain_mg_m2_s_per_ppm=0.05
+        )
+        self.assertLess(setpoint.metrics["co2_ppm"].rmse, binary.metrics["co2_ppm"].rmse)
+        mean_binary = sum(s.simulated_co2_ppm for s in binary.samples) / len(binary.samples)
+        mean_setpoint = sum(s.simulated_co2_ppm for s in setpoint.samples) / len(setpoint.samples)
+        self.assertGreater(mean_setpoint, mean_binary)
+
     def test_canopy_node_project_threads_into_replay(self):
         from dataclasses import replace
 

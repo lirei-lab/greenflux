@@ -42,6 +42,12 @@ workflow documented in `docs/real_data_validation.md`.
   in-sample on one day and degraded to ~15 C / ~34 pp out-of-sample; see
   `docs/uncertainty_and_residual_diagnostics.md` and
   `examples/audit_calibration_out_of_sample.py`.
+- CO2 is **controlled-tracking**, not predicted: the dataset carries a binary
+  dosing status (not a flux), which makes raw-replay CO2 structurally *inverted*
+  versus measured. Dosing toward the measured setpoint
+  (`--co2-setpoint-gain`, default 0.03) gives out-of-sample CO2 RMSE **~57 ppm**;
+  the raw binary path (~690 ppm, inverted) should not be used. See the CO2 section
+  of `docs/uncertainty_and_residual_diagnostics.md`.
 
 The public repository stores the exported calibrated `project.json`; raw
 datasets and generated calibration artifacts are intentionally external/local.
