@@ -38,8 +38,9 @@ workflow documented in `docs/real_data_validation.md`.
   energy node is left **off** for LED, where it regressed humidity and vapour
   out-of-sample.
 - Calibration quality is reported **out-of-sample** (the honest figure):
-  temperature RMSE **~1.89 C**, RH RMSE **~8.2 pp** and vapour-pressure RMSE
-  ~296 Pa, averaged over a held-out day-window set sampling the full ~112-day
+  temperature RMSE **~2.0 C**, RH RMSE **~7.4 pp** and vapour-pressure RMSE
+  ~256 Pa (moisture-buffer exchange retuned to 2e-8), averaged over a held-out
+  day-window set sampling the full ~112-day
   dataset. The previous single-window replay fit reported 1.51 C, but that was
   in-sample on one day and degraded to ~22 C / ~48 pp out-of-sample; see
   `docs/uncertainty_and_residual_diagnostics.md` and

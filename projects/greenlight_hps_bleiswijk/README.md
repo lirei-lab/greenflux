@@ -36,8 +36,9 @@ workflow documented in `docs/real_data_validation.md`.
   severely overfit; the thermal-mass node fixes the night-time temperature crash
   and the moisture-buffer node fixes the day-wet/night-dry humidity swing.
 - Calibration quality is reported **out-of-sample** (the honest figure):
-  temperature RMSE **~2.08 C**, RH RMSE **~9.0 pp** and vapour-pressure RMSE
-  ~332 Pa, averaged over a held-out day-window set sampling the full ~112-day
+  temperature RMSE **~2.1 C**, RH RMSE **~8.5 pp** and vapour-pressure RMSE
+  ~305 Pa (moisture-buffer exchange retuned to 2e-8), averaged over a held-out
+  day-window set sampling the full ~112-day
   dataset. The previous single-window replay fit reported 2.19 C, but that was
   in-sample on one day and degraded to ~15 C / ~34 pp out-of-sample; see
   `docs/uncertainty_and_residual_diagnostics.md` and

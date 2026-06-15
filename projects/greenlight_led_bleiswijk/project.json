@@ -45,7 +45,7 @@
       "max_fruit_weight_mg": 10000.0,
       "n_dev": 50
     },
-    "moisture_buffer_air_exchange_kg_m2_s_pa": 1e-08,
+    "moisture_buffer_air_exchange_kg_m2_s_pa": 2e-08,
     "moisture_buffer_capacity_kg_m2_pa": 0.0002,
     "moisture_buffer_node_enabled": true,
     "parameters": {
