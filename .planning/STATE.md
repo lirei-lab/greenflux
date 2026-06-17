@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: planning
-stopped_at: Phase 1 context gathered
-last_updated: "2026-06-15T18:51:22.261Z"
-last_activity: 2026-06-15 — Roadmap created; all 19 v1 requirements mapped across 5 phases
+status: verifying
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-06-16T20:04:47.310Z"
+last_activity: 2026-06-16
 progress:
   total_phases: 5
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  completed_phases: 1
+  total_plans: 2
+  completed_plans: 2
+  percent: 20
 ---
 
 # Project State
@@ -21,22 +21,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-06-15)
 
 **Core value:** The IVP/ODE path reproduces the explicit-step physics correctly (parity-verified) so the adaptive solver delivers validated climate accuracy without fixed-step artifacts
-**Current focus:** Phase 1 — Solver API Foundation
+**Current focus:** Phase 01 — solver-api-foundation
 
 ## Current Position
 
-Phase: 1 of 5 (Solver API Foundation)
-Plan: 0 of TBD in current phase
-Status: Ready to plan
-Last activity: 2026-06-15 — Roadmap created; all 19 v1 requirements mapped across 5 phases
+Phase: 2
+Plan: Not started
+Status: Phase complete — ready for verification
+Last activity: 2026-06-16
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 0
+- Total plans completed: 2
 - Average duration: -
 - Total execution time: 0 hours
 
@@ -44,7 +44,7 @@ Progress: [░░░░░░░░░░] 0%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 01 | 2 | - | - |
 
 **Recent Trend:**
 
@@ -52,6 +52,8 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: -
 
 *Updated after each plan completion*
+| Phase 01 P01 | 2 | 2 tasks | 2 files |
+| Phase 01 P02 | 1m 50s | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -64,6 +66,8 @@ Recent decisions affecting current work:
 - Roadmap: Five-location atomic commit required for Phase 2 to prevent transient vector-length mismatch
 - Prior session: CO2 setpoint dosing stays in `input_schedule` closure, never inside ODE derivative (closed-loop stiffness risk)
 - Prior session: Saturation cap in ODE must be smooth relaxation sink (`tau_sat_s=60`), not hard `min(vp, svp(T))`
+- [Phase ?]: SOLV-01: absolute_tolerance widened in place to float | NDArray; element-wise validation in __post_init__, array-length check at simulate_ivp y0 site
+- [Phase ?]: SOLV-02: fail-fast NotImplementedError guard (_reject_unsupported_ivp_nodes) at top of both IVP entry points; names node and directs to --solver fixed; no soft escape hatch
 
 ### Pending Todos
 
@@ -83,6 +87,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-06-15T18:51:22.256Z
-Stopped at: Phase 1 context gathered
+Last session: 2026-06-16T19:56:43.176Z
+Stopped at: Completed 01-01-PLAN.md
 Resume file: .planning/phases/01-solver-api-foundation/01-CONTEXT.md

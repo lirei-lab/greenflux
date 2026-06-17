@@ -7,12 +7,13 @@ This milestone closes the physics gap between the explicit fixed-step Euler path
 ## Phases
 
 **Phase Numbering:**
+
 - Integer phases (1, 2, 3): Planned milestone work
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Solver API Foundation** - Per-state atol API extension and NotImplementedError guards that make the current silent physics drop loud
+- [x] **Phase 1: Solver API Foundation** - Per-state atol API extension and NotImplementedError guards that make the current silent physics drop loud (completed 2026-06-16)
 - [ ] **Phase 2: Nine-State Derivative Extension** - Atomic five-location extension of `greenhouse_unit_ode.py` to carry thermal-mass, moisture-buffer, smooth saturation sink, and clip diagnostics
 - [ ] **Phase 3: Parity Harness** - Hard correctness gate: automated 24 h + 72 h parity tests against fine-step explicit gold standard; blocks all downstream work
 - [ ] **Phase 4: Replay and Project-Run Wiring** - IVP path wired into `simulate_greenlight_open_loop` and `project-run`; CO2 setpoint controller in input schedule; conservation diagnostics present
@@ -21,58 +22,73 @@ Decimal phases appear between their surrounding integers in numeric order.
 ## Phase Details
 
 ### Phase 1: Solver API Foundation
+
 **Goal**: The IVP infrastructure accepts per-state tolerance vectors and exposes the current node-asymmetry as a loud error rather than a silent physics drop
 **Depends on**: Nothing (first phase)
 **Requirements**: SOLV-01, SOLV-02
 **Success Criteria** (what must be TRUE):
+
   1. `ScipyIVPOptions(atol=np.array([1e-3, 0.1, 0.1, ...]))` passes the array through to `solve_ivp` unchanged, and existing scalar-atol callers continue to work without modification
   2. Calling the IVP path with `thermal_mass_node_enabled=True` or `moisture_buffer_node_enabled=True` raises `NotImplementedError` with an actionable message (not a silent wrong result)
   3. A test in `test_greenhouse_unit_ode.py` asserts the `NotImplementedError` for each enabled node, and `pytest tests/` remains green
+
 **Plans**: TBD
 
 ### Phase 2: Nine-State Derivative Extension
+
 **Goal**: The ODE derivative carries full greenhouse physics — thermal-mass node, moisture-buffer node, smooth saturation-relaxation sink, and clip accumulator — across all five code locations in one atomic commit
 **Depends on**: Phase 1
 **Requirements**: DERIV-01, DERIV-02, DERIV-03, DERIV-04, DERIV-05
 **Success Criteria** (what must be TRUE):
+
   1. `GREENHOUSE_UNIT_CLIMATE_STATE_NAMES` has nine entries; `pack_*` and `unpack_*` handle indices 7–8 (`thermal_mass_temperature_k`, `moisture_buffer_vapour_pressure_pa`) consistently with the derivative struct
   2. Running the IVP derivative with both nodes enabled produces a non-zero `thermal_mass_temperature_k_s` and `moisture_buffer_vapour_pressure_pa_s` — the previously silent zero-contribution branches are gone
   3. The `vapour_pressure_pa_s` tendency includes the smooth saturation-relaxation sink (`max(0.0, (vp - svp(T)) / tau_sat_s)`) — no hard `min(vp, svp)` inside the derivative
   4. `unpack_*` emits a clip count when the non-negativity floor fires; the count is exposed on the IVP result and is zero on calibrated smooth windows
   5. `pytest tests/` is green; the Phase 1 `NotImplementedError` guard tests are replaced by tests asserting the nodes contribute non-zero tendencies
+
 **Plans**: TBD
 
 ### Phase 3: Parity Harness
+
 **Goal**: An automated test suite confirms the nine-state IVP derivative is physically correct by agreeing with a fine-step explicit gold standard on 24 h and 72 h smooth windows — this is the hard gate for all downstream work
 **Depends on**: Phase 2
 **Requirements**: PAR-01, PAR-02, PAR-03, PAR-04
 **Success Criteria** (what must be TRUE):
+
   1. The 24 h parity test (IVP `rtol=1e-8, atol=1e-10` vs fine-step explicit `integration_substeps=300`) passes for all nine states within per-state tolerances: air temperature ≤ 0.05 K, vapour pressure ≤ 5 Pa, CO2 ≤ 5 mg/m3, thermal-mass temperature ≤ 0.1 K, moisture-buffer vapour pressure ≤ 5 Pa
   2. The 72 h multi-day parity test passes with tolerances relaxed 3× — confirming no systematic derivative drift compounds over multi-day horizons
   3. Clip and conservation counts are zero on both paths for both smooth parity windows — a non-zero count on either path causes the test to fail
   4. The saturation-sink audit on a high-humidity stress window confirms RH never materially exceeds 100% and the total excess vapour removed by the relaxation sink matches the explicit path's supersaturation clip integral within 5%
+
 **Plans**: TBD
 
 ### Phase 4: Replay and Project-Run Wiring
+
 **Goal**: The verified IVP derivative is connected to the canonical GreenLight replay path and the project-run CLI, with CO2 setpoint dosing in the input-schedule closure and conservation diagnostics emitting explicit counts
 **Depends on**: Phase 3
 **Requirements**: WIRE-01, WIRE-02, WIRE-03, WIRE-04
 **Success Criteria** (what must be TRUE):
+
   1. `simulate_greenlight_open_loop(..., ivp_options=ScipyIVPOptions(...))` runs to completion on both HPS and LED Bleiswijk datasets and produces metrics in the same format as the fixed-step path
   2. The CO2 setpoint controller runs in the `input_schedule` closure (never inside `_greenhouse_unit_derivative_context`); CO2 trajectory on the IVP path is not oscillating at sub-300 s frequency and `solve_ivp` does not return `status=-1` on dosing windows
   3. `greenflux project-run --solver ivp` completes without error and writes a timeseries CSV containing `thermal_mass_temperature_k` and `moisture_buffer_vapour_pressure_pa` columns alongside the existing climate states
   4. The project-run summary JSON `numerical_diagnostics` block contains `vapour_pressure_clipping_pa`, `vapour_pressure_supersaturation_clipping_pa`, `co2_clipping_mg_m3`, and `moisture_buffer_clipping_pa` with explicit numeric values (zero counts are valid; absent keys are not)
+
 **Plans**: TBD
 
 ### Phase 5: Recalibration and Promotion
+
 **Goal**: Parameters are recalibrated through the verified IVP replay path via multi-period staged Optuna, the adaptive-accuracy gain is measured and documented, and IVP becomes the recommended default solver
 **Depends on**: Phase 4 (and Phase 3 parity gate must remain passing)
 **Requirements**: CAL-01, CAL-02, CAL-03, CAL-04
 **Success Criteria** (what must be TRUE):
+
   1. A pre-recalibration drift check confirms that the IVP path with the existing explicit-calibrated parameters produces OOS RMSE within 115% of the explicit-path OOS RMSE on both HPS and LED — no systematic derivative bias before Optuna runs
   2. Multi-period staged Optuna recalibration (≥ 12 periods) through the IVP replay path converges and produces an IVP-specific parameter set; the explicit-path OOS RMSE with the new parameters degrades by no more than 15% relative to the pre-IVP calibration baseline
   3. The 14-window audit documents the adaptive-accuracy gain vs the coarse 300 s explicit: venting-needle reduction and condensation-ringing reduction are quantified in the audit output
   4. The CLI `--solver` default is changed to `ivp` (or an equivalent promotion), `docs/numerical_solvers.md` is updated with the final IVP vs explicit benchmark, and `pytest tests/` remains green
+
 **Plans**: TBD
 
 ## Progress
@@ -82,7 +98,7 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Solver API Foundation | 0/TBD | Not started | - |
+| 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
 | 2. Nine-State Derivative Extension | 0/TBD | Not started | - |
 | 3. Parity Harness | 0/TBD | Not started | - |
 | 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |

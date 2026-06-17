@@ -9,8 +9,8 @@ Requirements for this milestone. Each maps to a roadmap phase.
 
 ### Solver Foundation
 
-- [ ] **SOLV-01**: `ScipyIVPOptions` accepts a per-state `atol` vector (`float | NDArray`) and passes it unchanged to `solve_ivp`; existing scalar-`atol` callers are unaffected
-- [ ] **SOLV-02**: Calling the IVP path with `thermal_mass_node_enabled` or `moisture_buffer_node_enabled` raises `NotImplementedError` with an actionable message (replacing today's silent drop) until DERIV support lands
+- [x] **SOLV-01**: `ScipyIVPOptions` accepts a per-state `atol` vector (`float | NDArray`) and passes it unchanged to `solve_ivp`; existing scalar-`atol` callers are unaffected
+- [x] **SOLV-02**: Calling the IVP path with `thermal_mass_node_enabled` or `moisture_buffer_node_enabled` raises `NotImplementedError` with an actionable message (replacing today's silent drop) until DERIV support lands
 
 ### Derivative Physics
 
@@ -68,8 +68,8 @@ Which phases cover which requirements. Finalized during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SOLV-01 | Phase 1 | Pending |
-| SOLV-02 | Phase 1 | Pending |
+| SOLV-01 | Phase 1 | Complete |
+| SOLV-02 | Phase 1 | Complete |
 | DERIV-01 | Phase 2 | Pending |
 | DERIV-02 | Phase 2 | Pending |
 | DERIV-03 | Phase 2 | Pending |
@@ -89,6 +89,7 @@ Which phases cover which requirements. Finalized during roadmap creation.
 | CAL-04 | Phase 5 | Pending |
 
 **Coverage:**
+
 - v1 requirements: 19 total
 - Mapped to phases: 19
 - Unmapped: 0 ✓
