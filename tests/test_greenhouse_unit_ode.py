@@ -215,5 +215,111 @@ class GreenhouseUnitODETest(unittest.TestCase):
         )
 
 
+class GreenhouseUnitODENodeGuardTest(unittest.TestCase):
+    def isolated_unit(self):
+        return GreenhouseUnit(
+            GreenhouseUnitParameters(
+                floor_area_m2=100.0,
+                height_m=4.0,
+                roof_vent=RoofVent(roof_to_floor_area_ratio=0.0, leakage_coefficient=0.0),
+            )
+        )
+
+    def cropless_state(self):
+        crop = StagedTomatoCropModel().initial_state()
+        return GreenhouseUnitState(
+            air_temperature_k=293.15,
+            vapour_pressure_pa=1800.0,
+            co2_mg_m3=1000.0,
+            local_co2_mg_m3=1000.0,
+            crop=replace(crop, leaf_mg_m2=0.0, stem_mg_m2=0.0),
+        )
+
+    def _schedule(self, _time_s, _state):
+        return GreenhouseUnitInputs(
+            outside_temperature_k=293.15,
+            outside_relative_humidity_percent=70.0,
+        )
+
+    def _unit_with_node(self, **flag):
+        base = self.isolated_unit()
+        return GreenhouseUnit(replace(base.parameters, **flag))
+
+    def test_full_state_ivp_notimplemented_for_thermal_mass_node(self):
+        unit = self._unit_with_node(thermal_mass_node_enabled=True)
+        with self.assertRaisesRegex(NotImplementedError, "thermal_mass_node_enabled"):
+            simulate_greenhouse_unit_ivp(
+                unit,
+                initial_state=self.cropless_state(),
+                input_schedule=self._schedule,
+                start_s=0.0,
+                stop_s=60.0,
+                t_eval_s=(0.0, 60.0),
+            )
+
+    def test_climate_ivp_notimplemented_for_thermal_mass_node(self):
+        unit = self._unit_with_node(thermal_mass_node_enabled=True)
+        with self.assertRaisesRegex(NotImplementedError, "thermal_mass_node_enabled"):
+            simulate_greenhouse_unit_climate_ivp(
+                unit,
+                initial_state=self.cropless_state(),
+                input_schedule=self._schedule,
+                start_s=0.0,
+                stop_s=60.0,
+                t_eval_s=(0.0, 60.0),
+            )
+
+    def test_full_state_ivp_notimplemented_for_moisture_buffer_node(self):
+        unit = self._unit_with_node(moisture_buffer_node_enabled=True)
+        with self.assertRaisesRegex(NotImplementedError, "moisture_buffer_node_enabled"):
+            simulate_greenhouse_unit_ivp(
+                unit,
+                initial_state=self.cropless_state(),
+                input_schedule=self._schedule,
+                start_s=0.0,
+                stop_s=60.0,
+                t_eval_s=(0.0, 60.0),
+            )
+
+    def test_climate_ivp_notimplemented_for_moisture_buffer_node(self):
+        unit = self._unit_with_node(moisture_buffer_node_enabled=True)
+        with self.assertRaisesRegex(NotImplementedError, "moisture_buffer_node_enabled"):
+            simulate_greenhouse_unit_climate_ivp(
+                unit,
+                initial_state=self.cropless_state(),
+                input_schedule=self._schedule,
+                start_s=0.0,
+                stop_s=60.0,
+                t_eval_s=(0.0, 60.0),
+            )
+
+    def test_notimplemented_message_directs_to_solver_fixed(self):
+        unit = self._unit_with_node(thermal_mass_node_enabled=True)
+        with self.assertRaisesRegex(NotImplementedError, "--solver fixed"):
+            simulate_greenhouse_unit_ivp(
+                unit,
+                initial_state=self.cropless_state(),
+                input_schedule=self._schedule,
+                start_s=0.0,
+                stop_s=60.0,
+                t_eval_s=(0.0, 60.0),
+            )
+
+    def test_default_flags_do_not_raise_notimplemented(self):
+        unit = self.isolated_unit()
+        self.assertFalse(unit.parameters.thermal_mass_node_enabled)
+        self.assertFalse(unit.parameters.moisture_buffer_node_enabled)
+        # Both flags False (default): the guard must not raise; the run proceeds.
+        result = simulate_greenhouse_unit_ivp(
+            unit,
+            initial_state=self.cropless_state(),
+            input_schedule=self._schedule,
+            start_s=0.0,
+            stop_s=60.0,
+            t_eval_s=(0.0, 60.0),
+        )
+        self.assertTrue(result.ivp_result.success, result.ivp_result.message)
+
+
 if __name__ == "__main__":
     unittest.main()

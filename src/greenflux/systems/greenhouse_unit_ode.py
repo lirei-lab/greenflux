@@ -20,6 +20,7 @@ from greenflux.simulators.scipy import ScipyIVPOptions, ScipyIVPResult, simulate
 from greenflux.systems.greenhouse_unit import (
     GreenhouseUnit,
     GreenhouseUnitInputs,
+    GreenhouseUnitParameters,
     GreenhouseUnitState,
     solve_canopy_equilibrium,
 )
@@ -114,6 +115,28 @@ class _GreenhouseUnitDerivativeContext:
     climate: GreenhouseUnitClimateDerivatives
     crop_rates: TomatoCropRates
     fruit_rates: FruitDevelopmentRates
+
+
+def _reject_unsupported_ivp_nodes(parameters: GreenhouseUnitParameters) -> None:
+    """Fail-fast guard: reject IVP runs on nodes the derivative does not yet model.
+
+    The adaptive 7-state climate derivative does not integrate the thermal-mass
+    (floor/soil) node or the moisture-buffer node. Enabling either and running the
+    IVP path today would silently drop that physics. Raise a loud, actionable
+    NotImplementedError BEFORE integration instead (SOLV-02, D-04/D-05/D-06). These
+    guards are removed atomically in Phase 2 when the nine-state derivative lands.
+    """
+
+    unsupported = []
+    if parameters.thermal_mass_node_enabled:
+        unsupported.append("thermal_mass_node_enabled")
+    if parameters.moisture_buffer_node_enabled:
+        unsupported.append("moisture_buffer_node_enabled")
+    if unsupported:
+        raise NotImplementedError(
+            f"IVP solver does not yet model {', '.join(unsupported)}; "
+            "use --solver fixed, or wait for Phase 2 node support"
+        )
 
 
 def _surface_equilibrium_temperature_k(
@@ -657,6 +680,7 @@ def simulate_greenhouse_unit_climate_ivp(
 ) -> GreenhouseUnitClimateIVPResult:
     """Run adaptive IVP integration for the greenhouse climate subsystem."""
 
+    _reject_unsupported_ivp_nodes(unit.parameters)
     initial_inputs = input_schedule(start_s, initial_state)
     initial_vector = pack_greenhouse_unit_climate_state(unit, initial_state, initial_inputs)
 
@@ -692,6 +716,7 @@ def simulate_greenhouse_unit_ivp(
 ) -> GreenhouseUnitIVPResult:
     """Run adaptive IVP integration for climate plus staged crop states."""
 
+    _reject_unsupported_ivp_nodes(unit.parameters)
     initial_inputs = input_schedule(start_s, initial_state)
     initial_vector = pack_greenhouse_unit_state(unit, initial_state, initial_inputs)
 
