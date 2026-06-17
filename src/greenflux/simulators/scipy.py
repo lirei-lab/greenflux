@@ -20,7 +20,11 @@ SCIPY_IVP_METHODS = frozenset(("RK23", "RK45", "DOP853", "Radau", "BDF", "LSODA"
 class ScipyIVPOptions:
     method: str = "RK45"
     relative_tolerance: float = 1e-6
-    absolute_tolerance: float = 1e-9
+    # Widening to NDArray breaks the auto-generated __eq__/__hash__ (numpy `==`
+    # returns an array; arrays are unhashable), so callers must not compare or
+    # hash ScipyIVPOptions. No caller does today, so __eq__/__hash__ are left
+    # auto-generated rather than hand-written.
+    absolute_tolerance: float | NDArray[np.float64] = 1e-9
     dense_output: bool = False
     max_step_s: float = np.inf
     first_step_s: float | None = None
@@ -31,8 +35,9 @@ class ScipyIVPOptions:
             raise ValueError(f"method must be one of {', '.join(sorted(SCIPY_IVP_METHODS))}")
         if self.relative_tolerance <= 0.0:
             raise ValueError("relative_tolerance must be positive")
-        if self.absolute_tolerance <= 0.0:
-            raise ValueError("absolute_tolerance must be positive")
+        atol = np.asarray(self.absolute_tolerance, dtype=float)
+        if not np.all(np.isfinite(atol)) or np.any(atol <= 0.0):
+            raise ValueError("absolute_tolerance values must be positive and finite")
         if self.max_step_s <= 0.0:
             raise ValueError("max_step_s must be positive")
         if self.first_step_s is not None and self.first_step_s <= 0.0:
@@ -135,6 +140,11 @@ def simulate_ivp(
         raise ValueError("initial_state must contain at least one value")
     if not np.all(np.isfinite(y0)):
         raise ValueError("initial_state values must be finite")
+    atol = np.asarray(options.absolute_tolerance, dtype=float)
+    if atol.ndim == 1 and atol.size != y0.size:
+        raise ValueError(
+            f"absolute_tolerance vector length {atol.size} must match state size {y0.size}"
+        )
     t_eval = None if t_eval_s is None else np.asarray(tuple(t_eval_s), dtype=float)
     if t_eval is not None:
         if np.any(t_eval < start_s) or np.any(t_eval > stop_s):

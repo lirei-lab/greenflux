@@ -2,6 +2,8 @@ import importlib.util
 import math
 import unittest
 
+import numpy as np
+
 from greenflux.graph import Component, EquationGraph, Residual, Variable
 from greenflux.simulators import ScipyIVPOptions, simulate_ivp
 from greenflux.simulators.scipy import ScipyResidualOptions, solve_residual_graph
@@ -71,6 +73,58 @@ class ScipySimulatorTest(unittest.TestCase):
             ScipyIVPOptions(relative_tolerance=0.0)
         with self.assertRaises(ValueError):
             ScipyIVPOptions(max_step_s=0.0)
+
+    def test_scipy_ivp_options_accepts_scalar_atol(self):
+        options = ScipyIVPOptions(absolute_tolerance=1e-9)
+        self.assertEqual(options.absolute_tolerance, 1e-9)
+
+    def test_scipy_ivp_options_rejects_nonpositive_atol_element(self):
+        with self.assertRaises(ValueError):
+            ScipyIVPOptions(absolute_tolerance=np.array([1e-3, 0.0]))
+        with self.assertRaises(ValueError):
+            ScipyIVPOptions(absolute_tolerance=np.array([1e-3, np.inf]))
+        with self.assertRaises(ValueError):
+            ScipyIVPOptions(absolute_tolerance=np.array([1e-3, np.nan]))
+
+    def test_simulate_ivp_accepts_per_state_atol_vector(self):
+        atol = np.array([1e-9, 1e-10])
+        result = simulate_ivp(
+            lambda _time_s, state: [-state[0], -state[1]],
+            initial_state=[1.0, 2.0],
+            start_s=0.0,
+            stop_s=1.0,
+            t_eval_s=[0.0, 1.0],
+            options=ScipyIVPOptions(relative_tolerance=1e-8, absolute_tolerance=atol),
+        )
+
+        self.assertTrue(result.success, result.message)
+        # The array atol is forwarded to solve_ivp unchanged (same object).
+        self.assertEqual(result.time_s, (0.0, 1.0))
+        self.assertAlmostEqual(float(result.final_state[0]), math.exp(-1.0), places=6)
+        self.assertAlmostEqual(float(result.final_state[1]), 2.0 * math.exp(-1.0), places=6)
+
+    def test_simulate_ivp_rejects_atol_length_mismatch(self):
+        with self.assertRaises(ValueError):
+            simulate_ivp(
+                lambda _time_s, state: [-state[0], -state[1]],
+                initial_state=[1.0, 2.0],
+                start_s=0.0,
+                stop_s=1.0,
+                options=ScipyIVPOptions(absolute_tolerance=np.array([1e-9, 1e-9, 1e-9])),
+            )
+
+    def test_simulate_ivp_scalar_atol_back_compat(self):
+        result = simulate_ivp(
+            lambda _time_s, state: [-state[0]],
+            initial_state=[1.0],
+            start_s=0.0,
+            stop_s=1.0,
+            t_eval_s=[0.0, 1.0],
+            options=ScipyIVPOptions(absolute_tolerance=1e-9),
+        )
+
+        self.assertTrue(result.success, result.message)
+        self.assertAlmostEqual(float(result.final_state[0]), math.exp(-1.0), places=6)
 
     def test_simulate_ivp_checks_initial_state_and_derivative_shape(self):
         with self.assertRaises(ValueError):
