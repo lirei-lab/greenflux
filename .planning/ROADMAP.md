@@ -47,7 +47,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. `unpack_*` emits a clip count when the non-negativity floor fires; the count is exposed on the IVP result and is zero on calibrated smooth windows
   5. `pytest tests/` is green; the Phase 1 `NotImplementedError` guard tests are replaced by tests asserting the nodes contribute non-zero tendencies
 
-**Plans**: TBD
+**Plans**: 4 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — Shared equations/ primitives: linear_exchange + saturation_relaxation_flux + unit tests (wave 1)
+- [ ] 02-02-PLAN.md — Explicit path routes both node fluxes through linear_exchange; add tau_sat_s parameter field (wave 2)
+- [ ] 02-03-PLAN.md — Atomic 7→9 IVP extension: node branches, smooth saturation sink, clip-count accumulator, SOLV-02 guard removal (wave 3)
+- [ ] 02-04-PLAN.md — Replace Phase-1 guard tests with nine-state / node-tendency / smooth-sink / clip-count tests; full suite green (wave 4)
 
 ### Phase 3: Parity Harness
 
@@ -99,7 +105,7 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
-| 2. Nine-State Derivative Extension | 0/TBD | Not started | - |
+| 2. Nine-State Derivative Extension | 0/4 | Planned | - |
 | 3. Parity Harness | 0/TBD | Not started | - |
 | 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |
