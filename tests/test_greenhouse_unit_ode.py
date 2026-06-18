@@ -1,7 +1,9 @@
 import unittest
 from dataclasses import replace
 
+from greenflux.constants import kelvin_to_celsius
 from greenflux.crop import StagedTomatoCropModel
+from greenflux.equations.psychrometrics import saturated_vapour_pressure, saturation_relaxation_flux
 from greenflux.equipment import RoofVent
 from greenflux.simulators import ScipyIVPOptions, simulate_fixed_step
 from greenflux.systems import (
@@ -101,8 +103,23 @@ class GreenhouseUnitODETest(unittest.TestCase):
         self.assertAlmostEqual(derivatives.co2_mg_m3_s, step.fluxes.co2_tendency_mg_m3_s)
 
     def test_full_state_derivatives_match_short_fixed_step_increment(self):
-        unit = self.isolated_unit()
-        state = self.cropless_state()
+        # Enable both nine-state nodes, with node states differing from air, so the
+        # thermal-mass and moisture-buffer states are genuinely integrated and the
+        # finite-difference parity covers all nine climate states (not inert
+        # placeholders). Explicit Euler's (next - cur)/dt is exactly the tendency
+        # and both paths share linear_exchange, so every index must match.
+        unit = GreenhouseUnit(
+            replace(
+                self.isolated_unit().parameters,
+                thermal_mass_node_enabled=True,
+                moisture_buffer_node_enabled=True,
+            )
+        )
+        state = replace(
+            self.cropless_state(),
+            thermal_mass_temperature_k=300.0,
+            moisture_buffer_vapour_pressure_pa=2000.0,
+        )
         inputs = GreenhouseUnitInputs(
             outside_temperature_k=293.15,
             outside_relative_humidity_percent=70.0,
@@ -245,71 +262,11 @@ class GreenhouseUnitODENodeGuardTest(unittest.TestCase):
         base = self.isolated_unit()
         return GreenhouseUnit(replace(base.parameters, **flag))
 
-    def test_full_state_ivp_notimplemented_for_thermal_mass_node(self):
-        unit = self._unit_with_node(thermal_mass_node_enabled=True)
-        with self.assertRaisesRegex(NotImplementedError, "thermal_mass_node_enabled"):
-            simulate_greenhouse_unit_ivp(
-                unit,
-                initial_state=self.cropless_state(),
-                input_schedule=self._schedule,
-                start_s=0.0,
-                stop_s=60.0,
-                t_eval_s=(0.0, 60.0),
-            )
-
-    def test_climate_ivp_notimplemented_for_thermal_mass_node(self):
-        unit = self._unit_with_node(thermal_mass_node_enabled=True)
-        with self.assertRaisesRegex(NotImplementedError, "thermal_mass_node_enabled"):
-            simulate_greenhouse_unit_climate_ivp(
-                unit,
-                initial_state=self.cropless_state(),
-                input_schedule=self._schedule,
-                start_s=0.0,
-                stop_s=60.0,
-                t_eval_s=(0.0, 60.0),
-            )
-
-    def test_full_state_ivp_notimplemented_for_moisture_buffer_node(self):
-        unit = self._unit_with_node(moisture_buffer_node_enabled=True)
-        with self.assertRaisesRegex(NotImplementedError, "moisture_buffer_node_enabled"):
-            simulate_greenhouse_unit_ivp(
-                unit,
-                initial_state=self.cropless_state(),
-                input_schedule=self._schedule,
-                start_s=0.0,
-                stop_s=60.0,
-                t_eval_s=(0.0, 60.0),
-            )
-
-    def test_climate_ivp_notimplemented_for_moisture_buffer_node(self):
-        unit = self._unit_with_node(moisture_buffer_node_enabled=True)
-        with self.assertRaisesRegex(NotImplementedError, "moisture_buffer_node_enabled"):
-            simulate_greenhouse_unit_climate_ivp(
-                unit,
-                initial_state=self.cropless_state(),
-                input_schedule=self._schedule,
-                start_s=0.0,
-                stop_s=60.0,
-                t_eval_s=(0.0, 60.0),
-            )
-
-    def test_notimplemented_message_directs_to_solver_fixed(self):
-        unit = self._unit_with_node(thermal_mass_node_enabled=True)
-        with self.assertRaisesRegex(NotImplementedError, "--solver fixed"):
-            simulate_greenhouse_unit_ivp(
-                unit,
-                initial_state=self.cropless_state(),
-                input_schedule=self._schedule,
-                start_s=0.0,
-                stop_s=60.0,
-                t_eval_s=(0.0, 60.0),
-            )
-
-    def test_default_flags_do_not_raise_notimplemented(self):
+    def test_default_flags_run_proceeds(self):
+        # The Phase-1 guard is gone: a default-flags IVP run simply proceeds.
         unit = self.isolated_unit()
         self.assertFalse(unit.parameters.thermal_mass_node_enabled)
         self.assertFalse(unit.parameters.moisture_buffer_node_enabled)
-        # Both flags False (default): the guard must not raise; the run proceeds.
         result = simulate_greenhouse_unit_ivp(
             unit,
             initial_state=self.cropless_state(),
@@ -319,6 +276,117 @@ class GreenhouseUnitODENodeGuardTest(unittest.TestCase):
             t_eval_s=(0.0, 60.0),
         )
         self.assertTrue(result.ivp_result.success, result.ivp_result.message)
+
+    def test_climate_state_names_has_nine_entries(self):
+        # SC-1 / DERIV-04: the climate vector is nine entries in the documented order.
+        self.assertEqual(len(GREENHOUSE_UNIT_CLIMATE_STATE_NAMES), 9)
+        self.assertEqual(GREENHOUSE_UNIT_CLIMATE_STATE_NAMES[7], "thermal_mass_temperature_k")
+        self.assertEqual(GREENHOUSE_UNIT_CLIMATE_STATE_NAMES[8], "moisture_buffer_vapour_pressure_pa")
+
+    def test_climate_pack_unpack_round_trips_node_states(self):
+        # SC-1: explicit node-state values round-trip; None values seed from air.
+        unit = self.isolated_unit()
+        inputs = self._schedule(0.0, None)
+        state = replace(
+            self.cropless_state(),
+            thermal_mass_temperature_k=305.0,
+            moisture_buffer_vapour_pressure_pa=2100.0,
+        )
+        vector = pack_greenhouse_unit_climate_state(unit, state, inputs)
+        self.assertEqual(len(vector), 9)
+        unpacked = unpack_greenhouse_unit_climate_state(vector, template_state=state)
+        self.assertAlmostEqual(unpacked.thermal_mass_temperature_k, 305.0)
+        self.assertAlmostEqual(unpacked.moisture_buffer_vapour_pressure_pa, 2100.0)
+        # When the node fields are None, pack seeds index 7 from air T, index 8 from air vp.
+        bare = self.cropless_state()
+        seeded = pack_greenhouse_unit_climate_state(unit, bare, inputs)
+        self.assertAlmostEqual(seeded[7], bare.air_temperature_k)
+        self.assertAlmostEqual(seeded[8], bare.vapour_pressure_pa)
+
+    def test_thermal_mass_node_contributes_non_zero_tendency(self):
+        # SC-2 / DERIV-01: with the thermal-mass node enabled and a mass temperature
+        # differing from air, the derivative carries a non-zero tendency.
+        unit = self._unit_with_node(thermal_mass_node_enabled=True)
+        state = replace(self.cropless_state(), thermal_mass_temperature_k=305.0)
+        derivatives = greenhouse_unit_climate_derivatives(unit, state, self._schedule(0.0, state))
+        self.assertNotEqual(derivatives.thermal_mass_temperature_k_s, 0.0)
+
+    def test_moisture_buffer_node_contributes_non_zero_tendency(self):
+        # SC-2 / DERIV-02: with the moisture-buffer node enabled and a buffer vapour
+        # pressure differing from air, the derivative carries a non-zero tendency.
+        unit = self._unit_with_node(moisture_buffer_node_enabled=True)
+        state = replace(self.cropless_state(), moisture_buffer_vapour_pressure_pa=2200.0)
+        derivatives = greenhouse_unit_climate_derivatives(unit, state, self._schedule(0.0, state))
+        self.assertNotEqual(derivatives.moisture_buffer_vapour_pressure_pa_s, 0.0)
+
+    def test_vapour_tendency_includes_smooth_saturation_sink(self):
+        # SC-3 / DERIV-03: the smooth saturation sink subtracts (vp - svp)/tau_sat_s
+        # from the vapour tendency above saturation. Two units differing ONLY in
+        # tau_sat_s isolate the sink (the non-sink terms are identical).
+        air_t_k = self.cropless_state().air_temperature_k
+        svp = saturated_vapour_pressure(kelvin_to_celsius(air_t_k))
+        excess_pa = 500.0
+        supersat = replace(self.cropless_state(), vapour_pressure_pa=svp + excess_pa)
+        unit_fast = self._unit_with_node(tau_sat_s=30.0)
+        unit_slow = self._unit_with_node(tau_sat_s=60.0)
+        d_fast = greenhouse_unit_climate_derivatives(unit_fast, supersat, self._schedule(0.0, supersat))
+        d_slow = greenhouse_unit_climate_derivatives(unit_slow, supersat, self._schedule(0.0, supersat))
+        # Slower relaxation removes less => higher (less negative) tendency.
+        self.assertGreater(d_slow.vapour_pressure_pa_s, d_fast.vapour_pressure_pa_s)
+        expected = saturation_relaxation_flux(svp + excess_pa, svp, 30.0) - saturation_relaxation_flux(
+            svp + excess_pa, svp, 60.0
+        )
+        self.assertAlmostEqual(d_slow.vapour_pressure_pa_s - d_fast.vapour_pressure_pa_s, expected, places=6)
+
+    def test_no_hard_min_in_derivative_for_supersaturation(self):
+        # SC-3: the sink is C0-continuous and linear in supersaturation (not a hard
+        # min() clamp on the state). Its contribution grows proportionally with the
+        # supersaturation excess — isolated via the tau_sat_s difference.
+        air_t_k = self.cropless_state().air_temperature_k
+        svp = saturated_vapour_pressure(kelvin_to_celsius(air_t_k))
+        unit_fast = self._unit_with_node(tau_sat_s=30.0)
+        unit_slow = self._unit_with_node(tau_sat_s=60.0)
+        contributions = {}
+        for excess in (100.0, 200.0, 400.0):
+            s = replace(self.cropless_state(), vapour_pressure_pa=svp + excess)
+            d_fast = greenhouse_unit_climate_derivatives(unit_fast, s, self._schedule(0.0, s))
+            d_slow = greenhouse_unit_climate_derivatives(unit_slow, s, self._schedule(0.0, s))
+            contributions[excess] = d_slow.vapour_pressure_pa_s - d_fast.vapour_pressure_pa_s
+        self.assertGreater(contributions[100.0], 0.0)
+        self.assertAlmostEqual(contributions[200.0] / contributions[100.0], 2.0, places=6)
+        self.assertAlmostEqual(contributions[400.0] / contributions[100.0], 4.0, places=6)
+
+    def test_ivp_result_exposes_clip_count_zero_on_smooth_window(self):
+        # SC-4 / DERIV-05: with both nodes enabled on a smooth window the run succeeds
+        # and every per-state clip-event count is zero.
+        unit = GreenhouseUnit(
+            replace(
+                self.isolated_unit().parameters,
+                thermal_mass_node_enabled=True,
+                moisture_buffer_node_enabled=True,
+            )
+        )
+        result = simulate_greenhouse_unit_ivp(
+            unit,
+            initial_state=self.cropless_state(),
+            input_schedule=self._schedule,
+            start_s=0.0,
+            stop_s=60.0,
+            t_eval_s=(0.0, 60.0),
+        )
+        self.assertTrue(result.ivp_result.success, result.ivp_result.message)
+        self.assertEqual(result.vapour_pressure_clipping_event_count, 0)
+        self.assertEqual(result.co2_clipping_event_count, 0)
+        self.assertEqual(result.local_co2_clipping_event_count, 0)
+        climate = simulate_greenhouse_unit_climate_ivp(
+            unit,
+            initial_state=self.cropless_state(),
+            input_schedule=self._schedule,
+            start_s=0.0,
+            stop_s=60.0,
+            t_eval_s=(0.0, 60.0),
+        )
+        self.assertEqual(climate.vapour_pressure_clipping_event_count, 0)
 
 
 if __name__ == "__main__":
