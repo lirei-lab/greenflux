@@ -534,6 +534,25 @@ def heat_flow_per_area(
     return heat_transfer_coefficient_w_m2_k * (wall_temperature_k - fluid_temperature_k)
 
 
+def linear_exchange(
+    *,
+    coefficient: float,
+    driver: float,
+    local: float,
+) -> float:
+    """Linear driving-force exchange flux ``coefficient * (driver - local)``.
+
+    Positive when ``driver`` exceeds ``local`` — a source *into* the local node.
+    Units follow the coefficient: a W/m^2/K coefficient yields a W/m^2 heat
+    flux, a kg/m^2/s/Pa coefficient yields a kg/m^2/s vapour flux. No capacity
+    division happens here (that stays in each caller's assembly, D-02), so the
+    explicit fixed-step path and the IVP derivative share this one formula and
+    cannot drift (D-01).
+    """
+
+    return coefficient * (driver - local)
+
+
 def heat_flows_per_area(
     *,
     heat_transfer_coefficients_w_m2_k: float | Sequence[float],
@@ -587,6 +606,7 @@ __all__ = [
     "heat_flow_per_area",
     "heat_flows_per_area",
     "ideal_fluid_temperatures",
+    "linear_exchange",
     "martin_2010",
     "mass_flow_dependence_coefficient",
     "mass_flow_dependence_heat_transfer_per_area",
