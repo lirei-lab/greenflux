@@ -125,6 +125,10 @@ class GreenhouseUnitParameters:
     moisture_buffer_node_enabled: bool = False
     moisture_buffer_capacity_kg_m2_pa: float = 5.0e-5
     moisture_buffer_air_exchange_kg_m2_s_pa: float = 2.0e-8
+    # Saturation-relaxation time constant (s) for the IVP smooth condensation
+    # sink (Plan 03). Calibratable physics, not a solver knob — Phase 5 Optuna can
+    # tune it and it can differ HPS vs LED. The explicit path keeps its hard min().
+    tau_sat_s: float = 60.0
     lighting_par_umol_j: float = 2.3
     co2_capacity_m: float = 4.0
     co2_ventilation_exchange_multiplier: float = 1.0
