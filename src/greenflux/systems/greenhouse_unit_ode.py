@@ -15,7 +15,12 @@ from greenflux.equipment.humidity import CondensationSurface
 from greenflux.flows.canopy_transpiration import canopy_transpiration
 from greenflux.flows.heat_and_vapour import ventilation_heat_and_vapour
 from greenflux.flows.mass_transfer import co2_ventilation2_flow, vapour_condensation_flow
-from greenflux.equations.psychrometrics import saturated_vapour_pressure, water_vapour_pressure
+from greenflux.equations.fluid_heat_transfer import linear_exchange
+from greenflux.equations.psychrometrics import (
+    saturated_vapour_pressure,
+    saturation_relaxation_flux,
+    water_vapour_pressure,
+)
 from greenflux.simulators.scipy import ScipyIVPOptions, ScipyIVPResult, simulate_ivp
 from greenflux.systems.greenhouse_unit import (
     GreenhouseUnit,
@@ -34,6 +39,8 @@ GREENHOUSE_UNIT_CLIMATE_STATE_NAMES = (
     "cover_temperature_k",
     "screen_temperature_k",
     "floor_temperature_k",
+    "thermal_mass_temperature_k",
+    "moisture_buffer_vapour_pressure_pa",
 )
 
 GreenhouseUnitClimateInputSchedule = Callable[[float, GreenhouseUnitState], GreenhouseUnitInputs]
@@ -50,6 +57,8 @@ class GreenhouseUnitClimateDerivatives:
     cover_temperature_k_s: float
     screen_temperature_k_s: float
     floor_temperature_k_s: float
+    thermal_mass_temperature_k_s: float
+    moisture_buffer_vapour_pressure_pa_s: float
 
     @property
     def values(self) -> tuple[float, ...]:
@@ -61,6 +70,8 @@ class GreenhouseUnitClimateDerivatives:
             self.cover_temperature_k_s,
             self.screen_temperature_k_s,
             self.floor_temperature_k_s,
+            self.thermal_mass_temperature_k_s,
+            self.moisture_buffer_vapour_pressure_pa_s,
         )
 
 
@@ -70,6 +81,12 @@ class GreenhouseUnitClimateIVPResult:
 
     ivp_result: ScipyIVPResult
     states: tuple[GreenhouseUnitState, ...]
+    # Per-state non-negativity clip-event counts: how many reported output points
+    # the unpack_* floor fired on for each floored state (vapour/co2/local_co2).
+    # Zero on calibrated smooth windows (DERIV-05). Surfaced for WIRE-04 (Phase 4).
+    vapour_pressure_clipping_event_count: int = 0
+    co2_clipping_event_count: int = 0
+    local_co2_clipping_event_count: int = 0
 
     @property
     def time_s(self) -> tuple[float, ...]:
@@ -100,6 +117,10 @@ class GreenhouseUnitIVPResult:
     ivp_result: ScipyIVPResult
     states: tuple[GreenhouseUnitState, ...]
     state_names: tuple[str, ...]
+    # Per-state non-negativity clip-event counts (see GreenhouseUnitClimateIVPResult).
+    vapour_pressure_clipping_event_count: int = 0
+    co2_clipping_event_count: int = 0
+    local_co2_clipping_event_count: int = 0
 
     @property
     def time_s(self) -> tuple[float, ...]:
@@ -115,28 +136,6 @@ class _GreenhouseUnitDerivativeContext:
     climate: GreenhouseUnitClimateDerivatives
     crop_rates: TomatoCropRates
     fruit_rates: FruitDevelopmentRates
-
-
-def _reject_unsupported_ivp_nodes(parameters: GreenhouseUnitParameters) -> None:
-    """Fail-fast guard: reject IVP runs on nodes the derivative does not yet model.
-
-    The adaptive 7-state climate derivative does not integrate the thermal-mass
-    (floor/soil) node or the moisture-buffer node. Enabling either and running the
-    IVP path today would silently drop that physics. Raise a loud, actionable
-    NotImplementedError BEFORE integration instead (SOLV-02, D-04/D-05/D-06). These
-    guards are removed atomically in Phase 2 when the nine-state derivative lands.
-    """
-
-    unsupported = []
-    if parameters.thermal_mass_node_enabled:
-        unsupported.append("thermal_mass_node_enabled")
-    if parameters.moisture_buffer_node_enabled:
-        unsupported.append("moisture_buffer_node_enabled")
-    if unsupported:
-        raise NotImplementedError(
-            f"IVP solver does not yet model {', '.join(unsupported)}; "
-            "use --solver fixed, or wait for Phase 2 node support"
-        )
 
 
 def _surface_equilibrium_temperature_k(
@@ -241,6 +240,15 @@ def pack_greenhouse_unit_climate_state(
             air_temperature_k=state.air_temperature_k,
             outside_temperature_k=inputs.outside_temperature_k,
         ),
+        # Seed the two node states from the air values when unset (mirrors the
+        # explicit None-defaults), guaranteeing parity at t0 and a well-defined
+        # non-zero tendency once the nodes are enabled.
+        state.thermal_mass_temperature_k
+        if state.thermal_mass_temperature_k is not None
+        else state.air_temperature_k,
+        state.moisture_buffer_vapour_pressure_pa
+        if state.moisture_buffer_vapour_pressure_pa is not None
+        else state.vapour_pressure_pa,
     )
 
 
@@ -263,6 +271,11 @@ def unpack_greenhouse_unit_climate_state(
         cover_temperature_k=values[4],
         screen_temperature_k=values[5],
         floor_temperature_k=values[6],
+        # Passed through unfloored, like the other temperature fields and the
+        # moisture-buffer vapour pressure (the non-negativity floor at indices
+        # 1-3 is deliberately not extended to the new node states).
+        thermal_mass_temperature_k=values[7],
+        moisture_buffer_vapour_pressure_pa=values[8],
     )
 
 
@@ -345,6 +358,8 @@ def unpack_greenhouse_unit_state(
         cover_temperature_k=climate_state.cover_temperature_k,
         screen_temperature_k=climate_state.screen_temperature_k,
         floor_temperature_k=climate_state.floor_temperature_k,
+        thermal_mass_temperature_k=climate_state.thermal_mass_temperature_k,
+        moisture_buffer_vapour_pressure_pa=climate_state.moisture_buffer_vapour_pressure_pa,
         crop=TomatoStagedCropState(
             buffer_mg_m2=max(0.0, values[offset]),
             leaf_mg_m2=max(0.0, values[offset + 1]),
@@ -467,6 +482,23 @@ def _greenhouse_unit_derivative_context(
         else None
     )
     fogging = p.fogging_system.output(inputs.fogging_control) if p.fogging_system is not None else None
+    if p.thermal_mass_node_enabled:
+        thermal_mass_temperature_k = (
+            state.thermal_mass_temperature_k
+            if state.thermal_mass_temperature_k is not None
+            else state.air_temperature_k
+        )
+        # Same shared primitive the explicit path calls (Plan 02) so the two paths cannot drift.
+        thermal_mass_air_heat_w_m2 = linear_exchange(coefficient=p.thermal_mass_air_heat_exchange_w_m2_k, driver=thermal_mass_temperature_k, local=state.air_temperature_k)
+        # Solar absorption is a SOURCE into the mass (carried here for parity, not part of the shared helper).
+        thermal_mass_net_w_m2 = (
+            -thermal_mass_air_heat_w_m2
+            + p.thermal_mass_solar_absorption_fraction * solar.floor_global_w_m2
+        )
+        thermal_mass_temperature_k_s = thermal_mass_net_w_m2 / p.thermal_mass_heat_capacity_j_m2_k
+    else:
+        thermal_mass_air_heat_w_m2 = 0.0
+        thermal_mass_temperature_k_s = 0.0
     sensible_w = p.floor_area_m2 * (
         inputs.heating_power_w_m2
         + lighting_heat_w_m2
@@ -475,6 +507,7 @@ def _greenhouse_unit_derivative_context(
         + solar.air_global_w_m2
         - envelope_loss_w_m2
         + canopy_air_term_w_m2
+        + thermal_mass_air_heat_w_m2
     ) - ventilation.heat_flow_w
     air_temperature_k_s = sensible_w / air.heat_capacity_j_k
 
@@ -529,6 +562,18 @@ def _greenhouse_unit_derivative_context(
             exposure_fraction=inputs.floor_condensation_exposure_fraction,
         )
     )
+    if p.moisture_buffer_node_enabled:
+        moisture_buffer_vapour_pressure_pa = (
+            state.moisture_buffer_vapour_pressure_pa
+            if state.moisture_buffer_vapour_pressure_pa is not None
+            else state.vapour_pressure_pa
+        )
+        # Vapour flux from the buffer to the air: positive humidifies the air (shared primitive).
+        moisture_buffer_air_flux_kg_m2_s = linear_exchange(coefficient=p.moisture_buffer_air_exchange_kg_m2_s_pa, driver=moisture_buffer_vapour_pressure_pa, local=state.vapour_pressure_pa)
+        moisture_buffer_vapour_pressure_pa_s = -moisture_buffer_air_flux_kg_m2_s / p.moisture_buffer_capacity_kg_m2_pa
+    else:
+        moisture_buffer_air_flux_kg_m2_s = 0.0
+        moisture_buffer_vapour_pressure_pa_s = 0.0
     vapour_net_kg_s = (
         p.floor_area_m2
         * (
@@ -536,10 +581,17 @@ def _greenhouse_unit_derivative_context(
             + (fogging.vapour_added_kg_m2_s if fogging is not None else 0.0)
             + crop_transpiration.e_kg_m2_s
             - total_vapour_sink_kg_m2_s
+            + moisture_buffer_air_flux_kg_m2_s
         )
         - ventilation.vapour_mass_flow_kg_s
     )
     vapour_pressure_pa_s = vapour_net_kg_s * p.vapour_capacity_pa_s_kg / p.floor_area_m2
+    # Smooth, C0-continuous condensation sink replacing the explicit path's hard
+    # min(vp, svp): subtract a positive removal rate above saturation so the
+    # adaptive step controller does not stall on the saturation crossing (DERIV-03).
+    # Uses the SAME saturated_vapour_pressure source as the explicit path for parity.
+    saturation_vapour_pressure_pa = saturated_vapour_pressure(kelvin_to_celsius(state.air_temperature_k))
+    vapour_pressure_pa_s -= saturation_relaxation_flux(state.vapour_pressure_pa, saturation_vapour_pressure_pa, p.tau_sat_s)
 
     co2_ventilation_exchange = ventilation.total_air_exchange_rate_m3_m2_s * p.co2_ventilation_exchange_multiplier
     co2_vent_mg_m2_s = co2_ventilation2_flow(
@@ -593,6 +645,8 @@ def _greenhouse_unit_derivative_context(
                 air_temperature_k=state.air_temperature_k,
                 outside_temperature_k=inputs.outside_temperature_k,
             ),
+            thermal_mass_temperature_k_s=thermal_mass_temperature_k_s,
+            moisture_buffer_vapour_pressure_pa_s=moisture_buffer_vapour_pressure_pa_s,
         ),
         crop_rates=crop_rates,
         fruit_rates=fruit_rates,
@@ -668,6 +722,24 @@ def greenhouse_unit_state_derivatives(
     )
 
 
+def _climate_clip_event_counts(raw_states: np.ndarray) -> tuple[int, int, int]:
+    """Count non-negativity floor events per floored climate state at output points.
+
+    The ``unpack_*`` floor fires on exactly three indices — ``vapour_pressure_pa``
+    (1), ``co2_mg_m3`` (2), ``local_co2_mg_m3`` (3). A clip occurred at a reported
+    point when the raw integrated value for that index is below zero before the
+    floor. Recomputing from the raw ``solve_ivp`` output keeps ``unpack_*`` pure —
+    no clamp inside the derivative and no module-level mutable state (DERIV-05).
+    Returns ``(vapour, co2, local_co2)`` counts; all zero on calibrated smooth windows.
+    """
+
+    return (
+        int(np.count_nonzero(raw_states[1] < 0.0)),
+        int(np.count_nonzero(raw_states[2] < 0.0)),
+        int(np.count_nonzero(raw_states[3] < 0.0)),
+    )
+
+
 def simulate_greenhouse_unit_climate_ivp(
     unit: GreenhouseUnit,
     *,
@@ -680,7 +752,6 @@ def simulate_greenhouse_unit_climate_ivp(
 ) -> GreenhouseUnitClimateIVPResult:
     """Run adaptive IVP integration for the greenhouse climate subsystem."""
 
-    _reject_unsupported_ivp_nodes(unit.parameters)
     initial_inputs = input_schedule(start_s, initial_state)
     initial_vector = pack_greenhouse_unit_climate_state(unit, initial_state, initial_inputs)
 
@@ -701,7 +772,14 @@ def simulate_greenhouse_unit_climate_ivp(
         unpack_greenhouse_unit_climate_state(ivp_result.states[:, index], template_state=initial_state)
         for index in range(ivp_result.states.shape[1])
     )
-    return GreenhouseUnitClimateIVPResult(ivp_result=ivp_result, states=states)
+    vapour_clips, co2_clips, local_co2_clips = _climate_clip_event_counts(ivp_result.states)
+    return GreenhouseUnitClimateIVPResult(
+        ivp_result=ivp_result,
+        states=states,
+        vapour_pressure_clipping_event_count=vapour_clips,
+        co2_clipping_event_count=co2_clips,
+        local_co2_clipping_event_count=local_co2_clips,
+    )
 
 
 def simulate_greenhouse_unit_ivp(
@@ -716,7 +794,6 @@ def simulate_greenhouse_unit_ivp(
 ) -> GreenhouseUnitIVPResult:
     """Run adaptive IVP integration for climate plus staged crop states."""
 
-    _reject_unsupported_ivp_nodes(unit.parameters)
     initial_inputs = input_schedule(start_s, initial_state)
     initial_vector = pack_greenhouse_unit_state(unit, initial_state, initial_inputs)
 
@@ -737,10 +814,14 @@ def simulate_greenhouse_unit_ivp(
         unpack_greenhouse_unit_state(unit, ivp_result.states[:, index], template_state=initial_state)
         for index in range(ivp_result.states.shape[1])
     )
+    vapour_clips, co2_clips, local_co2_clips = _climate_clip_event_counts(ivp_result.states)
     return GreenhouseUnitIVPResult(
         ivp_result=ivp_result,
         states=states,
         state_names=greenhouse_unit_state_names(unit),
+        vapour_pressure_clipping_event_count=vapour_clips,
+        co2_clipping_event_count=co2_clips,
+        local_co2_clipping_event_count=local_co2_clips,
     )
 
 
