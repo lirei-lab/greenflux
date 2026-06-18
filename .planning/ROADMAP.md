@@ -115,7 +115,7 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
-| 2. Nine-State Derivative Extension | 4/4 | Complete   | 2026-06-18 |
+| 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 0/TBD | Not started | - |
 | 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |
