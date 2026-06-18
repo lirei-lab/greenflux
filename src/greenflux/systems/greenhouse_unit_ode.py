@@ -25,7 +25,6 @@ from greenflux.simulators.scipy import ScipyIVPOptions, ScipyIVPResult, simulate
 from greenflux.systems.greenhouse_unit import (
     GreenhouseUnit,
     GreenhouseUnitInputs,
-    GreenhouseUnitParameters,
     GreenhouseUnitState,
     solve_canopy_equilibrium,
 )
