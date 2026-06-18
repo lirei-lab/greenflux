@@ -48,11 +48,21 @@ Decimal phases appear between their surrounding integers in numeric order.
   5. `pytest tests/` is green; the Phase 1 `NotImplementedError` guard tests are replaced by tests asserting the nodes contribute non-zero tendencies
 
 **Plans**: 4 plans
-
 Plans:
+**Wave 1**
+
 - [ ] 02-01-PLAN.md — Shared equations/ primitives: linear_exchange + saturation_relaxation_flux + unit tests (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 02-02-PLAN.md — Explicit path routes both node fluxes through linear_exchange; add tau_sat_s parameter field (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 02-03-PLAN.md — Atomic 7→9 IVP extension: node branches, smooth saturation sink, clip-count accumulator, SOLV-02 guard removal (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 02-04-PLAN.md — Replace Phase-1 guard tests with nine-state / node-tendency / smooth-sink / clip-count tests; full suite green (wave 4)
 
 ### Phase 3: Parity Harness
