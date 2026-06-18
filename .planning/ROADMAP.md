@@ -55,7 +55,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 02-02-PLAN.md — Explicit path routes both node fluxes through linear_exchange; add tau_sat_s parameter field (wave 2)
+- [x] 02-02-PLAN.md — Explicit path routes both node fluxes through linear_exchange; add tau_sat_s parameter field (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
@@ -115,7 +115,7 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
-| 2. Nine-State Derivative Extension | 1/4 | In Progress|  |
+| 2. Nine-State Derivative Extension | 2/4 | In Progress|  |
 | 3. Parity Harness | 0/TBD | Not started | - |
 | 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |
