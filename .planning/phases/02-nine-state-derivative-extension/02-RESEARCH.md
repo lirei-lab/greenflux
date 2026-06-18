@@ -443,7 +443,7 @@ IVP instead does (in the derivative): `vp_pa_s -= saturation_relaxation_flux(vp,
 | A3 | The two new states need their own atol entries only if a caller passes a 9-vector; scalar-atol callers are unaffected (Phase-1 SOLV-01) | Standard Stack | Low — verified scalar back-compat in Phase 1 |
 | A4 | `tau_sat_s = 60.0` s default is physically reasonable for the smooth sink | Pattern 2 | Medium — value is calibratable; Phase 3 PAR-04 audits it. Tagged [ASSUMED] from CONTEXT discretion, not measured |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Should the IVP also seed/track the `+ thermal_mass_solar_absorption_fraction · solar.floor_global_w_m2`
    source term?**
@@ -452,6 +452,9 @@ IVP instead does (in the derivative): `vp_pa_s -= saturation_relaxation_flux(vp,
      `thermal_mass_temperature_k_s` for parity. Not a separate primitive (it's a source, not an exchange).
    - Recommendation: include it in the derivative's thermal-mass tendency exactly as the explicit path does;
      it is NOT part of the shared `linear_exchange` helper (single-responsibility, D-02).
+   - **RESOLVED (2026-06-18):** Adopted in plan 02-03 Task 2 — the thermal-mass solar-absorption source term
+     is carried into the derivative's `thermal_mass_temperature_k_s` tendency outside the shared
+     `linear_exchange` helper, exactly per the recommendation.
 
 2. **Where exactly does the clip count attach for Phase-4 consumption?**
    - What we know: `_greenhouse_unit_numerical_diagnostics` (`runs.py:803`) reads fixed-step fluxes today.
@@ -459,6 +462,10 @@ IVP instead does (in the derivative): `vp_pa_s -= saturation_relaxation_flux(vp,
      result dataclass; WIRE-04 (Phase 4) reads it into `numerical_diagnostics`.
    - Recommendation: add `vapour_pressure_clipping_event_count: int` (or similar) to
      `GreenhouseUnitClimateIVPResult` / `GreenhouseUnitIVPResult`; do not modify `runs.py` this phase.
+   - **RESOLVED (2026-06-18):** Adopted (and broadened) in plan 02-03 Task 3 — per-state clip counts
+     (`vapour_pressure_clipping_event_count`, `co2_clipping_event_count`, `local_co2_clipping_event_count`)
+     are added to the `ode.py` IVP result dataclasses via a closure-captured accumulator; `runs.py` is
+     untouched this phase (WIRE-04, Phase 4).
 
 ## Environment Availability
 
