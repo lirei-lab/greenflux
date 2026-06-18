@@ -21,6 +21,7 @@ from greenflux.crop.state import TomatoStagedCropState
 from greenflux.flows.heat_and_vapour import ventilation_heat_and_vapour
 from greenflux.flows.mass_transfer import co2_ventilation2_flow
 from greenflux.flows.canopy_transpiration import canopy_transpiration
+from greenflux.equations.fluid_heat_transfer import linear_exchange
 from greenflux.equations.psychrometrics import saturated_vapour_pressure, water_vapour_pressure
 from greenflux.components.solar import SolarModel, SolarModelParameters
 
@@ -367,9 +368,7 @@ class GreenhouseUnit:
                 if state.thermal_mass_temperature_k is not None
                 else state.air_temperature_k
             )
-            thermal_mass_air_heat_w_m2 = p.thermal_mass_air_heat_exchange_w_m2_k * (
-                thermal_mass_temperature_k - state.air_temperature_k
-            )
+            thermal_mass_air_heat_w_m2 = linear_exchange(coefficient=p.thermal_mass_air_heat_exchange_w_m2_k, driver=thermal_mass_temperature_k, local=state.air_temperature_k)
             thermal_mass_net_w_m2 = (
                 -thermal_mass_air_heat_w_m2
                 + p.thermal_mass_solar_absorption_fraction * solar.floor_global_w_m2
@@ -453,9 +452,7 @@ class GreenhouseUnit:
                 else state.vapour_pressure_pa
             )
             # Vapour flux from the buffer to the air: positive humidifies the air.
-            moisture_buffer_air_flux_kg_m2_s = p.moisture_buffer_air_exchange_kg_m2_s_pa * (
-                moisture_buffer_vapour_pressure_pa - state.vapour_pressure_pa
-            )
+            moisture_buffer_air_flux_kg_m2_s = linear_exchange(coefficient=p.moisture_buffer_air_exchange_kg_m2_s_pa, driver=moisture_buffer_vapour_pressure_pa, local=state.vapour_pressure_pa)
             next_moisture_buffer_vapour_pressure_pa = (
                 moisture_buffer_vapour_pressure_pa
                 - dt_s * moisture_buffer_air_flux_kg_m2_s / p.moisture_buffer_capacity_kg_m2_pa
