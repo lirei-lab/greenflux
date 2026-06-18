@@ -14,9 +14,9 @@ Requirements for this milestone. Each maps to a roadmap phase.
 
 ### Derivative Physics
 
-- [ ] **DERIV-01**: The ODE derivative integrates the thermal-mass node — `thermal_mass_temperature_k` state plus `thermal_mass_air_heat_w_m2` in the sensible tendency — matching the explicit form
-- [ ] **DERIV-02**: The ODE derivative integrates the moisture-buffer node — `moisture_buffer_vapour_pressure_pa` state plus `moisture_buffer_air_flux_kg_m2_s` in the vapour tendency — matching the explicit form
-- [ ] **DERIV-03**: Supersaturation is capped in the derivative via a smooth relaxation sink (`(vp − svp(T)) / tau_sat_s`, default 60 s), not a hard `min()`, so the adaptive step controller does not stall
+- [x] **DERIV-01**: The ODE derivative integrates the thermal-mass node — `thermal_mass_temperature_k` state plus `thermal_mass_air_heat_w_m2` in the sensible tendency — matching the explicit form
+- [x] **DERIV-02**: The ODE derivative integrates the moisture-buffer node — `moisture_buffer_vapour_pressure_pa` state plus `moisture_buffer_air_flux_kg_m2_s` in the vapour tendency — matching the explicit form
+- [x] **DERIV-03**: Supersaturation is capped in the derivative via a smooth relaxation sink (`(vp − svp(T)) / tau_sat_s`, default 60 s), not a hard `min()`, so the adaptive step controller does not stall
 - [ ] **DERIV-04**: The climate state vector is extended to nine states atomically across all five `greenhouse_unit_ode.py` locations (state names, derivatives dataclass, pack, unpack, derivative-context); the SOLV-02 guards are removed in the same change
 - [ ] **DERIV-05**: `unpack_*` applies the non-negativity floor only at reported time points and accumulates a clip count — no clamps inside the derivative
 
@@ -70,9 +70,9 @@ Which phases cover which requirements. Finalized during roadmap creation.
 |-------------|-------|--------|
 | SOLV-01 | Phase 1 | Complete |
 | SOLV-02 | Phase 1 | Complete |
-| DERIV-01 | Phase 2 | Pending |
-| DERIV-02 | Phase 2 | Pending |
-| DERIV-03 | Phase 2 | Pending |
+| DERIV-01 | Phase 2 | Complete |
+| DERIV-02 | Phase 2 | Complete |
+| DERIV-03 | Phase 2 | Complete |
 | DERIV-04 | Phase 2 | Pending |
 | DERIV-05 | Phase 2 | Pending |
 | PAR-01 | Phase 3 | Pending |

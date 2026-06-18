@@ -51,7 +51,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 Plans:
 **Wave 1**
 
-- [ ] 02-01-PLAN.md — Shared equations/ primitives: linear_exchange + saturation_relaxation_flux + unit tests (wave 1)
+- [x] 02-01-PLAN.md — Shared equations/ primitives: linear_exchange + saturation_relaxation_flux + unit tests (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -115,7 +115,7 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
-| 2. Nine-State Derivative Extension | 0/4 | Planned | - |
+| 2. Nine-State Derivative Extension | 1/4 | In Progress|  |
 | 3. Parity Harness | 0/TBD | Not started | - |
 | 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |
