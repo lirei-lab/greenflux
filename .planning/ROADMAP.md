@@ -82,7 +82,7 @@ Plans:
 
 **Wave 1**
 
-- [ ] 03-01-PLAN.md — Shared parity harness: one forcing closure + fine-step gold-standard driver + IVP runner + pinned windows (D-06) + `slow` marker registration (wave 1)
+- [x] 03-01-PLAN.md — Shared parity harness: one forcing closure + fine-step gold-standard driver + IVP runner + pinned windows (D-06) + `slow` marker registration (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -129,6 +129,6 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
-| 3. Parity Harness | 0/3 | Not started | - |
+| 3. Parity Harness | 1/3 | In Progress|  |
 | 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |

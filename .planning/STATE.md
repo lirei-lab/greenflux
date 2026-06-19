@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 3 context gathered
-last_updated: "2026-06-19T16:27:54.802Z"
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-06-19T17:29:57.273Z"
 last_activity: 2026-06-19 -- Phase 03 planning complete
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 9
+  completed_plans: 7
   percent: 40
 ---
 
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-06-15)
 
 **Core value:** The IVP/ODE path reproduces the explicit-step physics correctly (parity-verified) so the adaptive solver delivers validated climate accuracy without fixed-step artifacts
-**Current focus:** Phase 02 — nine-state-derivative-extension
+**Current focus:** Phase 03 — parity-harness
 
 ## Current Position
 
 Phase: 3
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-06-19 -- Phase 03 planning complete
+Plan: 1 of 3 complete (03-01); next 03-02
+Status: Executing
+Last activity: 2026-06-19 -- Phase 03 Plan 01 complete (parity harness spine + pinned windows)
 
-Progress: [█████░░░░░] 50%
+Progress: [████████░░] 78%
 
 ## Performance Metrics
 
@@ -59,6 +59,7 @@ Progress: [█████░░░░░] 50%
 | Phase 02 P02 | 8 min | 2 tasks | 1 files |
 | Phase 02 P03 | 22 min | 3 tasks | 1 files |
 | Phase 02 P04 | 12 min | 2 tasks | 1 files |
+| Phase 03 P01 | ~3h | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -80,7 +81,8 @@ None yet.
 
 ### Blockers/Concerns
 
-- Phase 3 window selection: must identify smooth, non-clipping 24 h and 72 h windows before writing parity test fixtures (use `diagnose_project_clipping_stress.py`)
+- RESOLVED (03-01): smooth 24 h/72 h + high-humidity windows pinned for HPS and LED in `tests/_parity_harness.py` PINNED_WINDOWS, confirmed clip-free + parity-tight at dt=1
+- NOTE (03-01): the parity gold standard must hold the crop FIXED (climate-only) to match the climate-only IVP; using full `unit.step` diverges CO2/vapour. See `_climate_stepper`.
 - Phase 5 IVP trial cost: estimated 5–15 s/trial; confirm before setting Optuna trial budget
 
 ## Deferred Items
@@ -92,6 +94,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-06-19T15:50:14.843Z
-Stopped at: Phase 3 context gathered
-Resume file: .planning/phases/03-parity-harness/03-CONTEXT.md
+Last session: 2026-06-19T17:29:57.267Z
+Stopped at: Completed 03-01-PLAN.md
+Resume file: None
