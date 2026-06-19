@@ -77,7 +77,20 @@ Plans:
   3. Clip and conservation counts are zero on both paths for both smooth parity windows — a non-zero count on either path causes the test to fail
   4. The saturation-sink audit on a high-humidity stress window confirms RH never materially exceeds 100% and the total excess vapour removed by the relaxation sink matches the explicit path's supersaturation clip integral within 5%
 
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+
+**Wave 1**
+
+- [ ] 03-01-PLAN.md — Shared parity harness: one forcing closure + fine-step gold-standard driver + IVP runner + pinned windows (D-06) + `slow` marker registration (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 03-02-PLAN.md — 24 h per-state parity gate (PAR-01) + zero-clip/conservation assertion (PAR-03) + gold-standard convergence sanity, HPS + LED (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 03-03-PLAN.md — 72 h multi-day parity ×3 (PAR-02, slow) + PAR-04 saturation-sink audit (RH guard + 5% integral match), HPS + LED (wave 3)
 
 ### Phase 4: Replay and Project-Run Wiring
 
@@ -116,6 +129,6 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
-| 3. Parity Harness | 0/TBD | Not started | - |
+| 3. Parity Harness | 0/3 | Not started | - |
 | 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |
