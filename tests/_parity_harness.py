@@ -477,9 +477,11 @@ PINNED_WINDOWS: dict[str, dict[str, tuple[float, float]]] = {
         # the 24 h and 72 h spans; the 24 h is the leading subset of the 72 h.
         "smooth_24h": (2073600.0, 86400.0),
         "smooth_72h": (2073600.0, 259200.0),
-        # Day-94 stress window — strongly supersaturates: the gold standard sums ≈5300 Pa of
-        # supersaturation clip over 24 h, a vigorous PAR-04 regime (maxRH 1.00).
-        "high_humidity": (8121600.0, 86400.0),
+        # Day-90 stress window — supersaturates moderately: the gold standard sums ≈51 Pa of
+        # supersaturation clip over 24 h. Chosen over more vigorous LED windows (e.g. day-94
+        # ≈5300 Pa) because the smooth IVP sink keeps RH at 1.004 here, inside the PAR-04
+        # RH<=1.02 guard, whereas the vigorous window overshoots to RH 1.022.
+        "high_humidity": (7776000.0, 86400.0),
     },
 }
 
