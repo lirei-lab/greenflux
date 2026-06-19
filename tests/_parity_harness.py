@@ -29,11 +29,19 @@ Reproduce the PINNED_WINDOWS discovery (requires ``data/raw/greenlight_led_hps``
     for inst in ("HPS", "LED"):
         records = h._load_records(inst)
         print(inst, "span_days", records[-1].time_s / 86400.0)
+        # high-humidity (PAR-04) candidates ranked by measured RH:
         print(inst, "humidity", [(w.start_s, w.max_indoor_relative_humidity_percent)
                                   for w in select_high_humidity_windows(records, period_days=1.0, top_n=5)])
-        # smoothness of a candidate: zero supersaturation over the gold standard
-        print(inst, "smooth?", h._supersaturation_sum(*h._dual_paths(inst, start_s=S, duration_s=86400.0)[1:2], ))
+        # confirm a pinned window is smooth: zero supersaturation over the crop-fixed gold standard
+        start_s, duration_s = h._pinned_window(inst, "smooth_24h")
+        _ivp, gold, _w, _t = h._dual_paths(inst, start_s=start_s, duration_s=duration_s)
+        print(inst, "smooth_24h supersat_pa", h._supersaturation_sum(gold))  # expect 0.0
     PY
+
+The full discovery was a day-aligned scan over every window start, ranking candidates by
+minimum total clip under the crop-fixed gold standard (coarse dt=300 to screen, then dt=1
+to confirm), selecting the least-humid smooth 24 h / 72 h spans and the most strongly
+supersaturating high-humidity windows.
 """
 
 from __future__ import annotations
@@ -49,9 +57,7 @@ from greenflux.constants import (
     celsius_to_kelvin,
     co2_ppm_to_mg_m3,
 )
-from greenflux.equations.psychrometrics import saturated_vapour_pressure, water_vapour_pressure
 from greenflux.equipment.heating import PipeHeatingNetwork
-from greenflux.flows.mass_transfer import vapour_condensation_flow
 from greenflux.io.calibration_data import CalibrationClimateRecord, load_greenlight_raw_records
 from greenflux.projects.builder import build_greenhouse_unit, initial_greenhouse_unit_state
 from greenflux.projects.store import load_project
@@ -196,42 +202,28 @@ def _pipe_heating_w_m2(
     return max(0.0, heat_flux_w_m2)
 
 
-def _cover_condensation_kg_m2_s(
-    project: object, record: CalibrationClimateRecord, vapour_pressure_air_pa: float
-) -> float:
-    """External cover-condensation vapour sink (kg/m2/s) mirroring the replay shape.
-
-    Evaluated at the record's measured indoor vapour pressure (record-only forcing).
-    """
-    outside_temperature_c = _req(record.outside_temperature_c, "outside temperature")
-    air_temperature_c = _req(record.indoor_temperature_c, "indoor temperature")
-    cover_temperature_c = 0.65 * outside_temperature_c + 0.35 * air_temperature_c
-    surface_vapour_pressure_pa = saturated_vapour_pressure(cover_temperature_c)
-    heat_exchange_coefficient_w_m2_k = 2.8 + 1.2 * max(0.0, record.wind_speed_m_s or 0.0)
-    flow_kg_s = vapour_condensation_flow(
-        floor_area_m2=project.geometry.floor_area_m2,
-        vapour_pressure_air_pa=vapour_pressure_air_pa,
-        vapour_pressure_surface_pa=surface_vapour_pressure_pa,
-        heat_exchange_coefficient_w_m2_k=heat_exchange_coefficient_w_m2_k,
-    )
-    return flow_kg_s / project.geometry.floor_area_m2
-
-
 def _interval_inputs(
     project: object, *, inventory: object, lighting_power_w_m2: float, record: CalibrationClimateRecord
 ) -> GreenhouseUnitInputs:
     """One piecewise-constant ``GreenhouseUnitInputs`` for a record interval.
 
     Mirrors the SHAPE of the replay's per-record inputs builder harness-locally (D-03 —
-    the replay internals are neither imported nor modified). State-dependent terms
-    (pipe heating, cover condensation) are evaluated at the record's measured indoor
-    climate so the forcing is record-only and identical for both integration paths.
+    the replay internals are neither imported nor modified). The state-dependent pipe
+    heating is evaluated at the record's measured indoor temperature so the forcing is
+    record-only and identical for both integration paths.
+
+    Deviation from the replay shape: NO external ``vapour_sink_kg_m2_s`` (cover
+    condensation) is injected. The committed project.json enables dynamic cover/screen/
+    floor condensation as internal states, so an external condensation sink would
+    double-count moisture removal — it over-dries the air (driving vapour pressure onto
+    its non-negativity floor) and prevents the high-humidity window from ever
+    supersaturating, which PAR-04 requires. Letting the unit's internal condensation
+    govern moisture keeps the smooth windows non-clipping AND lets genuinely humid windows
+    cross saturation.
     """
     indoor_temperature_c = _req(record.indoor_temperature_c, "indoor temperature")
+    _req(record.indoor_relative_humidity_percent, "indoor RH")  # presence guard for window validity
     air_temperature_k = celsius_to_kelvin(indoor_temperature_c)
-    indoor_vapour_pressure_pa = water_vapour_pressure(
-        indoor_temperature_c, _req(record.indoor_relative_humidity_percent, "indoor RH")
-    )
     vents = _defined(record.vent_lee_percent, record.vent_wind_percent)
     roof_opening = _fraction(mean(vents) / 100.0) if vents else 0.0
     screen_closure = _fraction(
@@ -243,7 +235,6 @@ def _interval_inputs(
     )
     co2_signal = 1.0 if record.co2_injection == 1.0 else 0.0
     co2_injection_mg_m2_s = inventory.co2_source.dose(1.0).co2_flow_mg_m2_s * co2_signal
-    vapour_sink_kg_m2_s = _cover_condensation_kg_m2_s(project, record, indoor_vapour_pressure_pa)
     return GreenhouseUnitInputs(
         outside_temperature_k=celsius_to_kelvin(_req(record.outside_temperature_c, "outside temperature")),
         outside_relative_humidity_percent=_req(record.outside_relative_humidity_percent, "outside RH"),
@@ -255,7 +246,6 @@ def _interval_inputs(
         heating_power_w_m2=heating_power_w_m2,
         lighting_power_w_m2=lighting_power_w_m2 * lighting_fraction,
         co2_injection_mg_m2_s=co2_injection_mg_m2_s,
-        vapour_sink_kg_m2_s=vapour_sink_kg_m2_s,
         cover_condensation_exposure_fraction=1.0 - screen_closure * project.envelope.screen_heat_loss_reduction,
     )
 
@@ -292,20 +282,45 @@ def _shared_schedule(
     return schedule
 
 
+def _climate_stepper(unit: GreenhouseUnit, fixed_crop):
+    """Explicit CLIMATE-ONLY stepper: advance the nine climate states via ``unit.step`` but
+    hold the crop fixed at ``fixed_crop`` (the initial template).
+
+    This is what makes the gold standard a faithful reference for the climate-only IVP.
+    ``simulate_greenhouse_unit_climate_ivp`` integrates only the nine climate states and
+    keeps the crop at the initial template throughout (``unpack_*`` reuses it). The full
+    ``unit.step``, however, ALSO advances the staged crop every step — its evolving
+    photosynthesis (CO2 uptake) and transpiration (vapour source) then drift the CO2 and
+    vapour states away from the crop-fixed IVP over multi-hour windows (≈285 mg/m3 CO2,
+    ≈29 Pa vapour at 24 h — far outside tolerance), even though the per-step climate
+    tendencies match. Resetting the crop to the initial template after each step removes
+    that crop-coupling mismatch, so the gold standard and the IVP integrate the SAME
+    nine-state climate ODE and parity collapses to numerical (≈0.4 mg/m3 CO2 at 24 h).
+    """
+    def stepper(state, inputs, dt_s, time_s):
+        step = unit.step(state, inputs, dt_s=dt_s, time_s=time_s)
+        return replace(step, state=replace(step.state, crop=fixed_crop))
+
+    return stepper
+
+
 def _gold_standard(
     unit: GreenhouseUnit,
     initial: GreenhouseUnitState,
     schedule: Callable[[float, GreenhouseUnitState], GreenhouseUnitInputs],
     records: Sequence[CalibrationClimateRecord],
 ):
-    """Explicit fine-step gold standard at ``dt = interval/300`` (= 1 s on the 300 s grid).
+    """Explicit fine-step CLIMATE gold standard at ``dt = interval/300`` (= 1 s on the 300 s grid).
 
-    The flat 1 s run reproduces ``integration_substeps=300`` because the shared closure
-    is piecewise-constant per interval. Returns the ``SimulationResult``.
+    Uses the crop-fixed ``_climate_stepper`` so the reference integrates the SAME nine-state
+    climate subsystem the IVP does (crop held at the initial template). The flat 1 s run
+    reproduces ``integration_substeps=300`` because the shared closure is piecewise-constant
+    per interval. Returns the ``SimulationResult`` whose ``.steps()`` still expose the full
+    ``GreenhouseUnitFluxes`` (including the ``*_clipping_*`` diagnostics read by PAR-03).
     """
     interval_s = records[1].time_s - records[0].time_s
     return simulate_fixed_step(
-        unit,
+        _climate_stepper(unit, initial.crop),
         initial_state=initial,
         input_schedule=schedule,
         start_s=records[0].time_s,
@@ -430,9 +445,43 @@ def _dual_paths(installation: str, *, start_s: float, duration_s: float):
 
 
 # ---------------------------------------------------------------------------
-# Pinned windows (discovered offline — populated in Task 3).
+# Pinned windows (start_s, duration_s), discovered offline (D-06).
+#
+# Provenance: discovered 2026-06-19 with ``tests/_discover_windows.py`` (a day-aligned
+# scan over the full 112-day Bleiswijk record list, smoothness screened against the
+# crop-fixed explicit gold standard) and confirmed at the gold-standard sub-step
+# (dt = interval/300 = 1 s) with ``tests/_confirm_dt1.py``. "Smooth" = the explicit gold
+# standard over the window sums EXACTLY zero ``vapour_pressure_supersaturation_clipping_pa``,
+# ``vapour_pressure_clipping_pa`` and ``co2_clipping_mg_m3`` (and the IVP clip-event counts
+# are zero); the runtime guard ``_assert_non_clipping`` re-asserts this so dataset/
+# calibration drift fails loudly. Coarse dt=300 screening over-reports supersaturation by
+# single-Euler-step overshoot, so every pin was re-confirmed at dt=1.
+#
+# At dt=1 the IVP tracks the gold standard far inside the locked tolerances on these
+# windows, e.g. HPS 72 h: air 2.0e-3 K, vapour 0.39 Pa, CO2 0.39 mg/m3, thermal-mass
+# 5.6e-5 K, moisture-buffer 0.02 Pa (TOL_72H = air 0.15, vp 15, CO2 15, tm 0.3, mb 15).
 # ---------------------------------------------------------------------------
-PINNED_WINDOWS: dict[str, dict[str, tuple[float, float]]] = {}
+PINNED_WINDOWS: dict[str, dict[str, tuple[float, float]]] = {
+    "HPS": {
+        # Day-67 window; gold standard sums zero clip over both spans (maxRH ≈ 0.79 / 0.88).
+        # The 72 h begins at the 24 h start — smoothness holds for the longer span.
+        "smooth_24h": (5788800.0, 86400.0),
+        "smooth_72h": (5788800.0, 259200.0),
+        # Day-77 stress window — deliberately NON-smooth: the gold standard sums ≈45 Pa of
+        # supersaturation clip over 24 h (maxRH reaches 1.00), exercising PAR-04's sink regime.
+        "high_humidity": (6652800.0, 86400.0),
+    },
+    "LED": {
+        # Day-24 window; the least-humid 3-day span found that stays sub-saturation at dt=1
+        # (LED runs humid, maxRH ≈ 0.93, so smooth 72 h spans are rare). Zero clip over both
+        # the 24 h and 72 h spans; the 24 h is the leading subset of the 72 h.
+        "smooth_24h": (2073600.0, 86400.0),
+        "smooth_72h": (2073600.0, 259200.0),
+        # Day-94 stress window — strongly supersaturates: the gold standard sums ≈5300 Pa of
+        # supersaturation clip over 24 h, a vigorous PAR-04 regime (maxRH 1.00).
+        "high_humidity": (8121600.0, 86400.0),
+    },
+}
 
 
 def _pinned_window(installation: str, kind: str) -> tuple[float, float]:
