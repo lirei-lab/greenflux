@@ -70,3 +70,13 @@ greenflux = ["resources/modelica_examples/*.txt"]
 Homepage = "https://github.com/lirei-lab/greenflux"
 Repository = "https://github.com/lirei-lab/greenflux.git"
 Issues = "https://github.com/lirei-lab/greenflux/issues"
+
+# Introduced in Phase 3 (parity harness): the FIRST pytest config block in the repo.
+# It registers the `slow` marker so the long-running 72 h IVP-vs-explicit parity gate
+# is never emitted as a PytestUnknownMarkWarning and never silently skipped. Selection
+# is done at the command line (`-m "not slow"` for the fast default, `-m slow` / full run
+# for the 72 h gate) — deliberately NO `addopts` excludes `slow` by default.
+[tool.pytest.ini_options]
+markers = [
+    "slow: long-running parity windows (72 h); opt-in via -m slow",
+]
