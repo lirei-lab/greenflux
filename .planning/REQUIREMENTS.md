@@ -23,9 +23,9 @@ Requirements for this milestone. Each maps to a roadmap phase.
 ### Parity Verification
 
 - [x] **PAR-01**: An automated test verifies the IVP path agrees with a fine-step (≤1 s) explicit gold standard on a 24 h smooth window across all nine states within tight per-state tolerances
-- [ ] **PAR-02**: The parity test includes a 72 h multi-day window (relaxed tolerances) to catch slow drift the 24 h window misses
+- [x] **PAR-02**: The parity test includes a 72 h multi-day window (relaxed tolerances) to catch slow drift the 24 h window misses
 - [x] **PAR-03**: The parity test asserts clip/conservation counts are zero on both paths for the smooth windows
-- [ ] **PAR-04**: The smooth saturation sink is audited against a high-humidity stress window — `tau_sat_s` chosen so RH never materially exceeds 100% and VP parity holds
+- [x] **PAR-04**: The smooth saturation sink is audited against a high-humidity stress window — `tau_sat_s` chosen so RH never materially exceeds 100% and VP parity holds
 
 ### Path Wiring
 
@@ -76,9 +76,9 @@ Which phases cover which requirements. Finalized during roadmap creation.
 | DERIV-04 | Phase 2 | Complete |
 | DERIV-05 | Phase 2 | Complete |
 | PAR-01 | Phase 3 | Complete |
-| PAR-02 | Phase 3 | Pending |
+| PAR-02 | Phase 3 | Complete |
 | PAR-03 | Phase 3 | Complete |
-| PAR-04 | Phase 3 | Pending |
+| PAR-04 | Phase 3 | Complete |
 | WIRE-01 | Phase 4 | Pending |
 | WIRE-02 | Phase 4 | Pending |
 | WIRE-03 | Phase 4 | Pending |

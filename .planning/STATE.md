@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 03-02-PLAN.md
-last_updated: "2026-06-19T17:39:47.610Z"
-last_activity: 2026-06-19 -- Phase 03 Plan 01 complete (parity harness spine + pinned windows)
+stopped_at: Completed 03-03-PLAN.md (Phase 3 plans done)
+last_updated: "2026-06-19T22:09:59.624Z"
+last_activity: 2026-06-19 -- Phase 03 Plan 02 complete (24h parity gate + zero-clip + convergence)
 progress:
   total_phases: 5
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 9
-  completed_plans: 8
-  percent: 40
+  completed_plans: 9
+  percent: 60
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-06-15)
 ## Current Position
 
 Phase: 3
-Plan: 2 of 3 complete (03-02); next 03-03
-Status: Executing
-Last activity: 2026-06-19 -- Phase 03 Plan 02 complete (24h parity gate + zero-clip + convergence)
+Plan: 3 of 3 complete — Phase 3 plans done (PAR-01..PAR-04 all gated)
+Status: Executing — ready for phase verification
+Last activity: 2026-06-19 -- Phase 03 Plan 03 complete (72h gate + PAR-04 saturation-sink audit)
 
-Progress: [█████████░] 89%
+Progress: [██████████] 100% (phase 3 plans)
 
 ## Performance Metrics
 
@@ -61,6 +61,7 @@ Progress: [█████████░] 89%
 | Phase 02 P04 | 12 min | 2 tasks | 1 files |
 | Phase 03 P01 | ~3h | 3 tasks | 2 files |
 | Phase 03 P02 | ~20 min | 3 tasks | 1 files |
+| Phase 03 P03 | ~1h | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -75,6 +76,8 @@ Recent decisions affecting current work:
 - Prior session: Saturation cap in ODE must be smooth relaxation sink (`tau_sat_s=60`), not hard `min(vp, svp(T))`
 - [Phase ?]: SOLV-01: absolute_tolerance widened in place to float | NDArray; element-wise validation in __post_init__, array-length check at simulate_ivp y0 site
 - [Phase ?]: SOLV-02: fail-fast NotImplementedError guard (_reject_unsupported_ivp_nodes) at top of both IVP entry points; names node and directs to --solver fixed; no soft escape hatch
+- [Phase 3 / PAR-04, user decision 2026-06-19]: the locked 5% smooth-sink-vs-hard-clip integral match is NOT physically achievable — the two mechanisms differ ~20-30% at tau_sat_s=60. PAR-04 now gates RH<=1.02 (hard) + integral within 35% (SINK_CLIP_REL_TOL). Tightening requires lowering tau_sat_s (Phase 5 calibration) and re-validating.
+- [Phase 3 finding]: the parity gold standard MUST hold the crop fixed (climate-only) to match the climate-only IVP; full unit.step evolves the crop and diverges CO2/vapour ~285/29 over 24h. See tests/_parity_harness.py _climate_stepper.
 
 ### Pending Todos
 
@@ -95,6 +98,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-06-19T17:39:47.605Z
-Stopped at: Completed 03-02-PLAN.md
+Last session: 2026-06-19T22:09:59.618Z
+Stopped at: Completed 03-03-PLAN.md (Phase 3 plans done)
 Resume file: None

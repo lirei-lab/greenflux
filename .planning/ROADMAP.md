@@ -15,7 +15,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Solver API Foundation** - Per-state atol API extension and NotImplementedError guards that make the current silent physics drop loud (completed 2026-06-16)
 - [x] **Phase 2: Nine-State Derivative Extension** - Atomic five-location extension of `greenhouse_unit_ode.py` to carry thermal-mass, moisture-buffer, smooth saturation sink, and clip diagnostics (completed 2026-06-18)
-- [ ] **Phase 3: Parity Harness** - Hard correctness gate: automated 24 h + 72 h parity tests against fine-step explicit gold standard; blocks all downstream work
+- [x] **Phase 3: Parity Harness** - Hard correctness gate: automated 24 h + 72 h parity tests against fine-step explicit gold standard; blocks all downstream work (completed 2026-06-19)
 - [ ] **Phase 4: Replay and Project-Run Wiring** - IVP path wired into `simulate_greenlight_open_loop` and `project-run`; CO2 setpoint controller in input schedule; conservation diagnostics present
 - [ ] **Phase 5: Recalibration and Promotion** - Multi-period Optuna recalibration through IVP path, accuracy gain measurement, and IVP promoted to recommended default
 
@@ -90,7 +90,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 03-03-PLAN.md — 72 h multi-day parity ×3 (PAR-02, slow) + PAR-04 saturation-sink audit (RH guard + 5% integral match), HPS + LED (wave 3)
+- [x] 03-03-PLAN.md — 72 h multi-day parity ×3 (PAR-02, slow) + PAR-04 saturation-sink audit (RH guard + 5% integral match), HPS + LED (wave 3)
 
 ### Phase 4: Replay and Project-Run Wiring
 
@@ -129,6 +129,6 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
-| 3. Parity Harness | 2/3 | In Progress|  |
+| 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
 | 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |
