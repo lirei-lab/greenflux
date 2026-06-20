@@ -249,6 +249,13 @@ def simulate_project_greenhouse_unit(
                 "co2": ivp.co2_clipping_event_count,
                 "local_co2": ivp.local_co2_clipping_event_count,
                 "moisture_buffer": ivp.moisture_buffer_clipping_event_count,
+                # D-05 / WR-01: honest IVP supersaturation HARD-clip count. The IVP
+                # path absorbs supersaturation through the smooth saturation-relaxation
+                # sink (DERIV-03), never a hard clip, so unpack_* has no supersaturation
+                # floor — the structural count is zero. Threaded explicitly so the bare
+                # numerical_diagnostics key reads from the IVP accumulator (like the
+                # other three keys) instead of the fixed-step Euler re-clip flux.
+                "supersaturation": 0,
             },
         },
     )

@@ -840,12 +840,20 @@ def _greenhouse_unit_numerical_diagnostics(
         vapour_pressure_clipping_pa = int(clip_event_counts["vapour_pressure"])
         co2_clipping_mg_m3 = int(clip_event_counts["co2"])
         moisture_buffer_clipping_pa = int(clip_event_counts["moisture_buffer"])
+        # WR-01 / D-05: source the supersaturation bare key from the IVP accumulator
+        # too (structurally ~0 — the smooth relaxation sink absorbs supersaturation on
+        # the IVP path, so there is no hard clip to count). NEVER the recomputed
+        # diagnostic unit.step Euler re-clip, which over-reports on humid windows the
+        # events the adaptive solve never produced.
+        supersaturation_clipping_pa = int(clip_event_counts["supersaturation"])
     else:
         vapour_pressure_clipping_pa = vapour_pressure_clipping_event_count
         co2_clipping_mg_m3 = co2_clipping_event_count
         # The fixed path has no moisture-buffer clip source -> explicit numeric zero
         # (never absent). D-05 / DERIV-05.
         moisture_buffer_clipping_pa = 0
+        # Fixed path: the honest hard-clip count is the per-step Euler re-clip flux count.
+        supersaturation_clipping_pa = supersaturation_clipping_event_count
 
     return {
         "step_count": len(vapour),
@@ -860,9 +868,11 @@ def _greenhouse_unit_numerical_diagnostics(
         "co2_clipping_max_mg_m3": max(co2, default=0.0),
         # Four bare-named WIRE-04 keys (always present; integer event counts).
         "vapour_pressure_clipping_pa": vapour_pressure_clipping_pa,
-        # D-05: honest hard-clip count (~0 on IVP; the smooth sink absorbs it).
-        # Never the relaxation-sink integral. Same semantics on both paths.
-        "vapour_pressure_supersaturation_clipping_pa": supersaturation_clipping_event_count,
+        # D-05 / WR-01: honest hard-clip count (~0 on IVP; the smooth sink absorbs it).
+        # Never the relaxation-sink integral, and never the fixed-step Euler re-clip on
+        # the IVP path. Sourced from the IVP accumulator (clip_event_counts) on the IVP
+        # path and from the fixed-step fluxes on the fixed path. Same semantics on both.
+        "vapour_pressure_supersaturation_clipping_pa": supersaturation_clipping_pa,
         "co2_clipping_mg_m3": co2_clipping_mg_m3,
         "moisture_buffer_clipping_pa": moisture_buffer_clipping_pa,
     }
