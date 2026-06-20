@@ -1,6 +1,3 @@
-# Local Codex/git bootstrap state
-.git-local/
-
 # Python
 .venv/
 __pycache__/

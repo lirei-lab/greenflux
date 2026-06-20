@@ -14,7 +14,7 @@ GreenFlux is a modular Python greenhouse simulator (`greenflux` package, `greenf
 - **Compatibility**: the explicit fixed-step path must remain functional and deterministic (dataset generation depends on it) even after IVP becomes the default.
 - **Correctness bar**: IVP must pass an explicit-vs-fine-step parity test before any accuracy or default-promotion claims.
 - **Quality**: every change keeps the test suite green (`pytest` via `dev` extra) and follows the repo conventions (frozen dataclasses, kw-only flux fns, `*_clipping_*` conservation diagnostics, no silent `max(0.0, …)` guards).
-- **Process**: planning artifacts track to `.git-local`; commits end with the project's `Co-Authored-By` trailer.
+- **Process**: planning artifacts track to git (standard `.git`); commits end with the project's `Co-Authored-By` trailer.
 
 <!-- GSD:project-end -->
 
