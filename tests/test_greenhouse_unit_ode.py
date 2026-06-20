@@ -1,6 +1,8 @@
 import unittest
 from dataclasses import replace
 
+import numpy as np
+
 from greenflux.constants import kelvin_to_celsius
 from greenflux.crop import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import saturated_vapour_pressure, saturation_relaxation_flux
@@ -22,6 +24,7 @@ from greenflux.systems import (
     unpack_greenhouse_unit_climate_state,
     unpack_greenhouse_unit_state,
 )
+from greenflux.systems.greenhouse_unit_ode import _climate_clip_event_counts
 
 
 class GreenhouseUnitODETest(unittest.TestCase):
@@ -378,6 +381,9 @@ class GreenhouseUnitODENodeGuardTest(unittest.TestCase):
         self.assertEqual(result.vapour_pressure_clipping_event_count, 0)
         self.assertEqual(result.co2_clipping_event_count, 0)
         self.assertEqual(result.local_co2_clipping_event_count, 0)
+        # WIRE-04 / D-04: the moisture-buffer (index 8) clip count is also zero on
+        # the smooth window and exposed on the full-state IVP result.
+        self.assertEqual(result.moisture_buffer_clipping_event_count, 0)
         climate = simulate_greenhouse_unit_climate_ivp(
             unit,
             initial_state=self.cropless_state(),
@@ -387,6 +393,35 @@ class GreenhouseUnitODENodeGuardTest(unittest.TestCase):
             t_eval_s=(0.0, 60.0),
         )
         self.assertEqual(climate.vapour_pressure_clipping_event_count, 0)
+        self.assertEqual(climate.moisture_buffer_clipping_event_count, 0)
+
+    def test_climate_clip_event_counts_counts_moisture_buffer_index_8(self):
+        # WIRE-04 / D-04: _climate_clip_event_counts returns a 4-tuple whose fourth
+        # element counts negative index-8 (moisture_buffer_vapour_pressure_pa) output
+        # points, post-hoc from raw solve_ivp output (no mutable accumulator).
+        raw_states = np.zeros((len(GREENHOUSE_UNIT_CLIMATE_STATE_NAMES), 4))
+        # Two negative index-8 points, one negative index-1 point.
+        raw_states[8, 0] = -3.0
+        raw_states[8, 2] = -1.0
+        raw_states[1, 1] = -2.0
+        counts = _climate_clip_event_counts(raw_states)
+        self.assertEqual(len(counts), 4)
+        vapour, co2, local_co2, moisture_buffer = counts
+        self.assertEqual(vapour, 1)
+        self.assertEqual(co2, 0)
+        self.assertEqual(local_co2, 0)
+        self.assertEqual(moisture_buffer, 2)
+
+    def test_unpack_floors_negative_moisture_buffer_index_8(self):
+        # WIRE-04 / D-04: a negative reported index-8 value is floored to 0.0 at
+        # output (mirroring indices 1-3); index 7 (a temperature) stays unfloored.
+        template = self.cropless_state()
+        vector = list(pack_greenhouse_unit_climate_state(self.isolated_unit(), template, self._schedule(0.0, template)))
+        vector[8] = -5.0  # moisture_buffer_vapour_pressure_pa goes negative
+        vector[7] = 250.0  # thermal_mass_temperature_k (a temperature) stays as-is
+        unpacked = unpack_greenhouse_unit_climate_state(vector, template_state=template)
+        self.assertEqual(unpacked.moisture_buffer_vapour_pressure_pa, 0.0)
+        self.assertAlmostEqual(unpacked.thermal_mass_temperature_k, 250.0)
 
 
 if __name__ == "__main__":
