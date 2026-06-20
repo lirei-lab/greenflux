@@ -731,9 +731,14 @@ class GreenLightOpenLoopIVPTest(unittest.TestCase):
         # must be set in the input schedule, never inside the derivative context.
         source = inspect.getsource(greenlight_validation)
         self.assertIn("_co2_setpoint_dose_mg_m2_s(", source)
+        # The IVP path feeds the SAME per-interval input-schedule closure to the
+        # adaptive solver, and that closure is where the dose helper is called —
+        # so the controller runs in the input schedule, not the derivative.
         ivp_branch = source.split("ivp_options is not None")[-1]
-        self.assertIn("_co2_setpoint_dose_mg_m2_s(", ivp_branch)
+        self.assertIn("input_schedule=_interval_inputs", ivp_branch)
         self.assertIn("simulate_greenhouse_unit_ivp(", ivp_branch)
+        closure_body = source.split("def _interval_inputs(")[-1].split("\n        if ivp_options")[0]
+        self.assertIn("_co2_setpoint_dose_mg_m2_s(", closure_body)
         # The dose helper lives in the analysis module (input schedule), never in
         # the ODE derivative context module.
         ode_source = inspect.getsource(

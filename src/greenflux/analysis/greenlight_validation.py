@@ -45,7 +45,9 @@ from greenflux.projects.schema import (
     SiteDefinition,
     VentilationDefinition,
 )
+from greenflux.simulators.scipy import ScipyIVPOptions
 from greenflux.systems.greenhouse_unit import GreenhouseUnitFluxes, GreenhouseUnitInputs, GreenhouseUnitState
+from greenflux.systems.greenhouse_unit_ode import simulate_greenhouse_unit_ivp
 
 
 GREENLIGHT_FLOOR_AREA_M2 = 144.0
@@ -219,6 +221,15 @@ class GreenLightValidationResult:
     condensation_multiplier: float
     samples: tuple[GreenLightSimulationSample, ...]
     metrics: dict[str, RegressionMetrics]
+    # IVP-path diagnostics (empty/zero on the explicit fixed-step path). Per-interval
+    # solve_ivp statuses (status == -1 means a solver step failed, SC-2) and the
+    # accumulated non-negativity clip-event counts from each interval's unpack_*
+    # accumulator (D-03/D-04; the moisture-buffer count comes from Plan 04-02).
+    ivp_solve_statuses: tuple[int, ...] = ()
+    ivp_vapour_pressure_clipping_event_count: int = 0
+    ivp_co2_clipping_event_count: int = 0
+    ivp_local_co2_clipping_event_count: int = 0
+    ivp_moisture_buffer_clipping_event_count: int = 0
 
     def assessment(self) -> str:
         temp = self.metrics["air_temperature_c"].rmse
@@ -500,6 +511,7 @@ def simulate_greenlight_open_loop(
     co2_injection_override_mg_m2_s: tuple[float, ...] | None = None,
     co2_setpoint_gain_mg_m2_s_per_ppm: float = 0.0,
     co2_setpoint_capacity_mg_m2_s: float | None = None,
+    ivp_options: ScipyIVPOptions | None = None,
 ) -> GreenLightValidationResult:
     if len(records) < 2:
         raise ValueError("at least two records are required")
@@ -551,6 +563,12 @@ def simulate_greenlight_open_loop(
     setpoint_dose_cap_mg_m2_s = co2_setpoint_capacity_mg_m2_s
     if co2_setpoint_gain_mg_m2_s_per_ppm > 0.0 and setpoint_dose_cap_mg_m2_s is None:
         setpoint_dose_cap_mg_m2_s = project.equipment_inventory().co2_source.dose(1.0).co2_flow_mg_m2_s
+    # Per-interval IVP accumulators (stay zero/empty on the explicit path).
+    ivp_solve_statuses: list[int] = []
+    ivp_vapour_clips = 0
+    ivp_co2_clips = 0
+    ivp_local_co2_clips = 0
+    ivp_moisture_buffer_clips = 0
     for index, record in enumerate(records[:-1]):
         next_record = records[index + 1]
         dt_s = next_record.time_s - record.time_s
@@ -574,14 +592,17 @@ def simulate_greenlight_open_loop(
         # the record interval, so inputs are recomputed per sub-step but the only
         # things that move are the state-driven flows. With integration_substeps=1
         # this is identical to a single dt_s Euler step.
-        sub_dt_s = dt_s / integration_substeps
-        inputs = None
-        step = None
-        for sub_index in range(integration_substeps):
+        # Per-interval forcing is piecewise-constant; only state-driven flows move.
+        # The dose is computed from the LIVE state the integrator passes in, so the
+        # CO2 setpoint controller is continuous and open-loop to the derivative —
+        # set in the input schedule, never inside _greenhouse_unit_derivative_context
+        # (WIRE-02, D-01). Both the explicit substep loop and the IVP closure build
+        # inputs identically through this one function.
+        def _interval_inputs(time_s: float, current_state: GreenhouseUnitState) -> GreenhouseUnitInputs:
             inputs = _inputs_from_record(
                 project,
                 record,
-                state,
+                current_state,
                 pipe_heat_transfer_multiplier=pipe_heat_transfer_multiplier,
                 ventilation_opening_scale=ventilation_opening_scale,
                 co2_injection_duty_factor=co2_injection_duty_factor,
@@ -592,19 +613,58 @@ def simulate_greenlight_open_loop(
             # Experimental CO2 dosing-forcing overrides (diagnostic for the
             # measured-CO2 inversion). #2: replay a reconstructed injection flux;
             # #3: dose toward the measured CO2 setpoint with a proportional
-            # controller, re-evaluated per sub-step against the live state.
+            # controller, re-evaluated against the live state via the shared helper.
             if co2_injection_override_mg_m2_s is not None:
                 inputs = replace(inputs, co2_injection_mg_m2_s=max(0.0, co2_injection_override_mg_m2_s[index]))
             elif co2_setpoint_gain_mg_m2_s_per_ppm > 0.0 and next_record.indoor_co2_ppm is not None:
                 dose = _co2_setpoint_dose_mg_m2_s(
                     gain_mg_m2_s_per_ppm=co2_setpoint_gain_mg_m2_s_per_ppm,
                     setpoint_co2_ppm=next_record.indoor_co2_ppm,
-                    current_co2_mg_m3=state.co2_mg_m3,
+                    current_co2_mg_m3=current_state.co2_mg_m3,
                     capacity_mg_m2_s=setpoint_dose_cap_mg_m2_s,
                 )
                 inputs = replace(inputs, co2_injection_mg_m2_s=dose)
-            step = unit.step(state, inputs, dt_s=sub_dt_s, time_s=record.time_s + sub_index * sub_dt_s)
-            state = step.state
+            return inputs
+
+        if ivp_options is not None:
+            # WIRE-01 / D-02: one solve_ivp call per record interval, forcing held
+            # constant per interval, full nine-state derivative. max_step_s = dt_s
+            # keeps the step controller honest within the interval. Sample at the
+            # interval end so the cadence (one sample per record) matches the
+            # explicit path and the metrics format is identical (SC-1).
+            prev_state = state
+            ivp = simulate_greenhouse_unit_ivp(
+                unit,
+                initial_state=state,
+                input_schedule=_interval_inputs,
+                start_s=record.time_s,
+                stop_s=next_record.time_s,
+                t_eval_s=(next_record.time_s,),
+                options=replace(ivp_options, max_step_s=dt_s),
+            )
+            state = ivp.final_state
+            ivp_solve_statuses.append(ivp.ivp_result.status)
+            ivp_vapour_clips += ivp.vapour_pressure_clipping_event_count
+            ivp_co2_clips += ivp.co2_clipping_event_count
+            ivp_local_co2_clips += ivp.local_co2_clipping_event_count
+            ivp_moisture_buffer_clips += ivp.moisture_buffer_clipping_event_count
+            # Recompute interval fluxes via one diagnostic unit.step (builder.py
+            # pattern) so _sample_from_state is called unchanged (SC-1).
+            inputs = _interval_inputs(record.time_s, prev_state)
+            step = unit.step(prev_state, inputs, dt_s=dt_s, time_s=record.time_s)
+        else:
+            # Explicit fixed-step path (the deterministic dataset generator —
+            # byte-for-byte unchanged, Pitfall 6). Sub-step the interval so the
+            # stiff, state-dependent condensation and pipe-heating terms re-evaluate
+            # against the evolving state. With integration_substeps=1 this is a
+            # single dt_s Euler step.
+            sub_dt_s = dt_s / integration_substeps
+            inputs = None
+            step = None
+            for sub_index in range(integration_substeps):
+                inputs = _interval_inputs(record.time_s + sub_index * sub_dt_s, state)
+                step = unit.step(state, inputs, dt_s=sub_dt_s, time_s=record.time_s + sub_index * sub_dt_s)
+                state = step.state
         samples.append(
             _sample_from_state(
                 next_record,
@@ -644,6 +704,11 @@ def simulate_greenlight_open_loop(
         condensation_multiplier=condensation_multiplier,
         samples=tuple(samples),
         metrics=metrics,
+        ivp_solve_statuses=tuple(ivp_solve_statuses),
+        ivp_vapour_pressure_clipping_event_count=ivp_vapour_clips,
+        ivp_co2_clipping_event_count=ivp_co2_clips,
+        ivp_local_co2_clipping_event_count=ivp_local_co2_clips,
+        ivp_moisture_buffer_clipping_event_count=ivp_moisture_buffer_clips,
     )
 
 
