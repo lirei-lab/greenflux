@@ -114,7 +114,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 04-03-PLAN.md — IVP replay option on `simulate_greenlight_open_loop` (per-interval solve_ivp + CO2 closure + same-format metrics) (WIRE-01, WIRE-02) (wave 2)
+- [x] 04-03-PLAN.md — IVP replay option on `simulate_greenlight_open_loop` (per-interval solve_ivp + CO2 closure + same-format metrics) (WIRE-01, WIRE-02) (wave 2)
 - [ ] 04-04-PLAN.md — project-run wiring: two CSV buffer columns + four bare `numerical_diagnostics` keys sourced from the IVP accumulator (WIRE-03, WIRE-04 / D-03, D-05, D-06) (wave 2)
 
 ### Phase 5: Recalibration and Promotion
@@ -141,5 +141,5 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
-| 4. Replay and Project-Run Wiring | 2/4 | In progress | - |
+| 4. Replay and Project-Run Wiring | 3/4 | In progress | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |
