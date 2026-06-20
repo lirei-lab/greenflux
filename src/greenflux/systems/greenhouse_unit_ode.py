@@ -81,11 +81,13 @@ class GreenhouseUnitClimateIVPResult:
     ivp_result: ScipyIVPResult
     states: tuple[GreenhouseUnitState, ...]
     # Per-state non-negativity clip-event counts: how many reported output points
-    # the unpack_* floor fired on for each floored state (vapour/co2/local_co2).
-    # Zero on calibrated smooth windows (DERIV-05). Surfaced for WIRE-04 (Phase 4).
+    # the unpack_* floor fired on for each floored state (vapour/co2/local_co2/
+    # moisture_buffer). Zero on calibrated smooth windows (DERIV-05). Surfaced for
+    # WIRE-04 (Phase 4).
     vapour_pressure_clipping_event_count: int = 0
     co2_clipping_event_count: int = 0
     local_co2_clipping_event_count: int = 0
+    moisture_buffer_clipping_event_count: int = 0
 
     @property
     def time_s(self) -> tuple[float, ...]:
@@ -120,6 +122,7 @@ class GreenhouseUnitIVPResult:
     vapour_pressure_clipping_event_count: int = 0
     co2_clipping_event_count: int = 0
     local_co2_clipping_event_count: int = 0
+    moisture_buffer_clipping_event_count: int = 0
 
     @property
     def time_s(self) -> tuple[float, ...]:
@@ -270,11 +273,14 @@ def unpack_greenhouse_unit_climate_state(
         cover_temperature_k=values[4],
         screen_temperature_k=values[5],
         floor_temperature_k=values[6],
-        # Passed through unfloored, like the other temperature fields and the
-        # moisture-buffer vapour pressure (the non-negativity floor at indices
-        # 1-3 is deliberately not extended to the new node states).
+        # Index 7 (thermal_mass_temperature_k) is a temperature and stays unfloored,
+        # like the other temperature fields. Index 8 (moisture_buffer_vapour_pressure_pa)
+        # is a vapour pressure — physically non-negative — so it is floored at the
+        # reported output point, mirroring the concentration/vapour indices 1-3. The
+        # floor fires only at output; the event is counted post-hoc by
+        # _climate_clip_event_counts (no clamp inside the derivative — DERIV-05 / D-04).
         thermal_mass_temperature_k=values[7],
-        moisture_buffer_vapour_pressure_pa=values[8],
+        moisture_buffer_vapour_pressure_pa=max(0.0, values[8]),
     )
 
 
@@ -721,21 +727,25 @@ def greenhouse_unit_state_derivatives(
     )
 
 
-def _climate_clip_event_counts(raw_states: np.ndarray) -> tuple[int, int, int]:
+def _climate_clip_event_counts(raw_states: np.ndarray) -> tuple[int, int, int, int]:
     """Count non-negativity floor events per floored climate state at output points.
 
-    The ``unpack_*`` floor fires on exactly three indices — ``vapour_pressure_pa``
-    (1), ``co2_mg_m3`` (2), ``local_co2_mg_m3`` (3). A clip occurred at a reported
-    point when the raw integrated value for that index is below zero before the
-    floor. Recomputing from the raw ``solve_ivp`` output keeps ``unpack_*`` pure —
-    no clamp inside the derivative and no module-level mutable state (DERIV-05).
-    Returns ``(vapour, co2, local_co2)`` counts; all zero on calibrated smooth windows.
+    The ``unpack_*`` floor fires on the three concentration/vapour indices —
+    ``vapour_pressure_pa`` (1), ``co2_mg_m3`` (2), ``local_co2_mg_m3`` (3) — plus the
+    moisture-buffer node ``moisture_buffer_vapour_pressure_pa`` (8), a vapour pressure
+    that is physically non-negative (D-04). A clip occurred at a reported point when the
+    raw integrated value for that index is below zero before the floor. Recomputing from
+    the raw ``solve_ivp`` output keeps ``unpack_*`` pure — no clamp inside the derivative
+    and no module-level mutable state (DERIV-05). Index 7 (``thermal_mass_temperature_k``,
+    a temperature) is NOT floored and is not counted. Returns
+    ``(vapour, co2, local_co2, moisture_buffer)`` counts; all zero on calibrated smooth windows.
     """
 
     return (
         int(np.count_nonzero(raw_states[1] < 0.0)),
         int(np.count_nonzero(raw_states[2] < 0.0)),
         int(np.count_nonzero(raw_states[3] < 0.0)),
+        int(np.count_nonzero(raw_states[8] < 0.0)),
     )
 
 
@@ -771,13 +781,16 @@ def simulate_greenhouse_unit_climate_ivp(
         unpack_greenhouse_unit_climate_state(ivp_result.states[:, index], template_state=initial_state)
         for index in range(ivp_result.states.shape[1])
     )
-    vapour_clips, co2_clips, local_co2_clips = _climate_clip_event_counts(ivp_result.states)
+    vapour_clips, co2_clips, local_co2_clips, moisture_buffer_clips = _climate_clip_event_counts(
+        ivp_result.states
+    )
     return GreenhouseUnitClimateIVPResult(
         ivp_result=ivp_result,
         states=states,
         vapour_pressure_clipping_event_count=vapour_clips,
         co2_clipping_event_count=co2_clips,
         local_co2_clipping_event_count=local_co2_clips,
+        moisture_buffer_clipping_event_count=moisture_buffer_clips,
     )
 
 
@@ -813,7 +826,9 @@ def simulate_greenhouse_unit_ivp(
         unpack_greenhouse_unit_state(unit, ivp_result.states[:, index], template_state=initial_state)
         for index in range(ivp_result.states.shape[1])
     )
-    vapour_clips, co2_clips, local_co2_clips = _climate_clip_event_counts(ivp_result.states)
+    vapour_clips, co2_clips, local_co2_clips, moisture_buffer_clips = _climate_clip_event_counts(
+        ivp_result.states
+    )
     return GreenhouseUnitIVPResult(
         ivp_result=ivp_result,
         states=states,
@@ -821,6 +836,7 @@ def simulate_greenhouse_unit_ivp(
         vapour_pressure_clipping_event_count=vapour_clips,
         co2_clipping_event_count=co2_clips,
         local_co2_clipping_event_count=local_co2_clips,
+        moisture_buffer_clipping_event_count=moisture_buffer_clips,
     )
 
 
