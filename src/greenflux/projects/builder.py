@@ -239,7 +239,18 @@ def simulate_project_greenhouse_unit(
         ivp.states,
         input_schedule=input_schedule,
         times_s=ivp.time_s,
-        diagnostics={"solver_diagnostics": _greenhouse_unit_ivp_solver_diagnostics(ivp, options=options)},
+        diagnostics={
+            "solver_diagnostics": _greenhouse_unit_ivp_solver_diagnostics(ivp, options=options),
+            # D-03: the real per-interval clip-event counts from the IVP accumulator
+            # (not the recomputed diagnostic unit.step). Routed into the summary's
+            # four bare numerical_diagnostics keys (WIRE-04).
+            "clip_event_counts": {
+                "vapour_pressure": ivp.vapour_pressure_clipping_event_count,
+                "co2": ivp.co2_clipping_event_count,
+                "local_co2": ivp.local_co2_clipping_event_count,
+                "moisture_buffer": ivp.moisture_buffer_clipping_event_count,
+            },
+        },
     )
 
 

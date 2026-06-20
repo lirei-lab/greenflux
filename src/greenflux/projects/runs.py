@@ -726,6 +726,8 @@ def _write_greenhouse_unit_timeseries(
                 "vapour_pressure_clipping_pa",
                 "vapour_pressure_supersaturation_clipping_pa",
                 "co2_clipping_mg_m3",
+                "thermal_mass_temperature_k",
+                "moisture_buffer_vapour_pressure_pa",
             )
         )
         for record in result.records:
@@ -759,6 +761,8 @@ def _write_greenhouse_unit_timeseries(
                     fluxes.vapour_pressure_clipping_pa if fluxes is not None else "",
                     fluxes.vapour_pressure_supersaturation_clipping_pa if fluxes is not None else "",
                     fluxes.co2_clipping_mg_m3 if fluxes is not None else "",
+                    state.thermal_mass_temperature_k if state.thermal_mass_temperature_k is not None else "",
+                    state.moisture_buffer_vapour_pressure_pa if state.moisture_buffer_vapour_pressure_pa is not None else "",
                 )
             )
 
