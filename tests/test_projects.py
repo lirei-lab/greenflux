@@ -733,6 +733,60 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertEqual(summary["solver_diagnostics"]["method"], "RK45")
             self.assertGreater(summary["solver_diagnostics"]["evaluation_count"], 0)
             self.assertEqual(len(run.result.records), 3)
+            # WIRE-04: all four bare keys present with explicit numeric event counts.
+            diagnostics = summary["numerical_diagnostics"]
+            for key in (
+                "vapour_pressure_clipping_pa",
+                "vapour_pressure_supersaturation_clipping_pa",
+                "co2_clipping_mg_m3",
+                "moisture_buffer_clipping_pa",
+            ):
+                self.assertIn(key, diagnostics)
+                self.assertIsInstance(diagnostics[key], int)
+                self.assertGreaterEqual(diagnostics[key], 0)
+            # Existing keys preserved (back-compat).
+            self.assertEqual(diagnostics["vapour_pressure_clipping_event_count"], 0)
+            # D-03: IVP bare counts equal the per-interval accumulator counts.
+            clip_counts = run.result.diagnostics["clip_event_counts"]
+            self.assertEqual(diagnostics["vapour_pressure_clipping_pa"], clip_counts["vapour_pressure"])
+            self.assertEqual(diagnostics["co2_clipping_mg_m3"], clip_counts["co2"])
+            self.assertEqual(diagnostics["moisture_buffer_clipping_pa"], clip_counts["moisture_buffer"])
+
+    def test_project_run_summary_emits_four_bare_keys_on_fixed_solver(self):
+        project = replace(
+            _project_with_buffer_nodes(),
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=600.0, dt_s=300.0),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=300.0, timestamp=None, source="measured", temperature_c=5.5, relative_humidity_percent=79.0),
+                WeatherRecord(time_s=600.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(project)
+            run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="fixed_keys",
+                weather=dataset,
+            )
+
+            diagnostics = json.loads(run.paths.summary_json.read_text(encoding="utf-8"))["numerical_diagnostics"]
+            for key in (
+                "vapour_pressure_clipping_pa",
+                "vapour_pressure_supersaturation_clipping_pa",
+                "co2_clipping_mg_m3",
+                "moisture_buffer_clipping_pa",
+            ):
+                self.assertIn(key, diagnostics)
+                self.assertIsInstance(diagnostics[key], int)
+                self.assertGreaterEqual(diagnostics[key], 0)
+            # Existing keys preserved on the fixed path too.
+            self.assertEqual(diagnostics["vapour_pressure_clipping_event_count"], 0)
+            self.assertIn("co2_clipping_event_count", diagnostics)
 
     def test_project_run_compares_agc_resources_when_available(self):
         project = replace(
