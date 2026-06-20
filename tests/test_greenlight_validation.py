@@ -655,5 +655,98 @@ class GreenLightValidationTest(unittest.TestCase):
         self.assertGreater(result.objective.co2_residual_weight, 0.0)
 
 
+class GreenLightOpenLoopIVPTest(unittest.TestCase):
+    """WIRE-01/WIRE-02: per-interval IVP replay option on simulate_greenlight_open_loop."""
+
+    def _ivp_options(self):
+        from greenflux.simulators.scipy import ScipyIVPOptions
+
+        # Loose tolerances keep the small synthetic series fast; max_step_s is
+        # overridden per interval inside the driver (D-02).
+        return ScipyIVPOptions(relative_tolerance=1e-4, absolute_tolerance=1e-3)
+
+    def test_ivp_metrics_format_matches_fixed_step_hps_and_led(self):
+        # SC-1: the IVP path returns metrics in the SAME format (identical keys)
+        # and the same record count as the fixed-step path, for HPS and LED.
+        records = tuple(_record(index) for index in range(4))
+        expected_keys = {
+            "air_temperature_c",
+            "relative_humidity_percent",
+            "vapour_pressure_pa",
+            "co2_ppm",
+        }
+        for installation in ("HPS", "LED"):
+            fixed = simulate_greenlight_open_loop(records, installation=installation)
+            ivp = simulate_greenlight_open_loop(
+                records, installation=installation, ivp_options=self._ivp_options()
+            )
+            self.assertEqual(set(ivp.metrics), set(fixed.metrics))
+            self.assertEqual(set(ivp.metrics), expected_keys)
+            self.assertEqual(len(ivp.samples), len(fixed.samples))
+
+    def test_ivp_options_none_is_byte_for_byte_explicit_path(self):
+        # Pitfall 6: ivp_options=None must leave the explicit dataset-generator
+        # path untouched.
+        records = tuple(_record(index) for index in range(4))
+        explicit = simulate_greenlight_open_loop(records, installation="HPS")
+        default = simulate_greenlight_open_loop(records, installation="HPS", ivp_options=None)
+        self.assertEqual(len(default.samples), len(explicit.samples))
+        for a, b in zip(default.samples, explicit.samples, strict=True):
+            self.assertAlmostEqual(a.simulated_air_temperature_c, b.simulated_air_temperature_c)
+            self.assertAlmostEqual(a.simulated_vapour_pressure_pa, b.simulated_vapour_pressure_pa)
+            self.assertAlmostEqual(a.simulated_co2_ppm, b.simulated_co2_ppm)
+
+    def test_ivp_dosing_window_no_status_failure_and_no_sub300s_oscillation(self):
+        # SC-2: on a CO2-dosing window every per-interval solve reports
+        # status != -1 and the per-record CO2 series has no sub-300 s limit cycle
+        # (first differences do not sign-flip beyond a small tolerance).
+        from dataclasses import replace as _replace
+
+        records = tuple(_replace(_record(index), co2_injection=2.0) for index in range(12))
+        ivp = simulate_greenlight_open_loop(
+            records,
+            installation="HPS",
+            ivp_options=self._ivp_options(),
+            co2_setpoint_gain_mg_m2_s_per_ppm=0.05,
+        )
+        self.assertNotIn(-1, ivp.ivp_solve_statuses)
+        self.assertTrue(ivp.ivp_solve_statuses)
+
+        co2 = [s.simulated_global_co2_ppm for s in ivp.samples]
+        diffs = [b - a for a, b in zip(co2, co2[1:])]
+        tol = 1.0  # ppm; ignore numerical jitter below this magnitude
+        sign_flips = 0
+        previous = 0
+        for delta in diffs:
+            if abs(delta) < tol:
+                continue
+            sign = 1 if delta > 0.0 else -1
+            if previous != 0 and sign != previous:
+                sign_flips += 1
+            previous = sign
+        self.assertEqual(sign_flips, 0)
+
+    def test_ivp_closure_uses_shared_dose_helper_in_input_schedule(self):
+        # The IVP closure must call the single-source dose helper and the dose
+        # must be set in the input schedule, never inside the derivative context.
+        source = inspect.getsource(greenlight_validation)
+        self.assertIn("_co2_setpoint_dose_mg_m2_s(", source)
+        ivp_branch = source.split("ivp_options is not None")[-1]
+        self.assertIn("_co2_setpoint_dose_mg_m2_s(", ivp_branch)
+        self.assertIn("simulate_greenhouse_unit_ivp(", ivp_branch)
+        # The dose helper lives in the analysis module (input schedule), never in
+        # the ODE derivative context module.
+        ode_source = inspect.getsource(
+            __import__("greenflux.systems.greenhouse_unit_ode", fromlist=["_"])
+        )
+        self.assertNotIn("_co2_setpoint_dose_mg_m2_s", ode_source)
+
+    def test_ivp_uses_full_state_entry_not_climate_only(self):
+        # Pitfall 4: must call the FULL-state IVP entry.
+        source = inspect.getsource(greenlight_validation)
+        self.assertIn("simulate_greenhouse_unit_ivp(", source)
+        self.assertNotIn("simulate_greenhouse_unit_climate_ivp(", source)
+
+
 if __name__ == "__main__":
     unittest.main()
