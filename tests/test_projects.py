@@ -95,6 +95,24 @@ def _project() -> GreenhouseProject:
     )
 
 
+def _project_with_buffer_nodes() -> GreenhouseProject:
+    """A project with the thermal-mass and moisture-buffer nodes enabled.
+
+    Exercises the two new IVP buffer-state CSV columns (D-06) and the
+    moisture-buffer clip accumulator routing (D-03/D-04).
+    """
+
+    base = _project()
+    return replace(
+        base,
+        crop=replace(
+            base.crop,
+            thermal_mass_node_enabled=True,
+            moisture_buffer_node_enabled=True,
+        ),
+    )
+
+
 def _calibration_record(index: int) -> CalibrationClimateRecord:
     return CalibrationClimateRecord(
         time_s=300.0 * index,
@@ -574,6 +592,95 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertIn("resources/resource_statistics.json", run.paths.summary_json.read_text(encoding="utf-8"))
             self.assertEqual(len(run.result.records), 3)
             self.assertEqual(run.paths.figures, ())
+
+    def test_ivp_simulation_result_carries_clip_event_counts(self):
+        project = replace(
+            _project_with_buffer_nodes(),
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=120.0, dt_s=60.0),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=60.0, timestamp=None, source="measured", temperature_c=5.5, relative_humidity_percent=79.0),
+                WeatherRecord(time_s=120.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+            )
+        )
+
+        ivp = simulate_project_greenhouse_unit(project, case_name="weather_case", weather=dataset, solver="ivp")
+
+        clip_counts = ivp.diagnostics["clip_event_counts"]
+        for key in ("vapour_pressure", "co2", "local_co2", "moisture_buffer"):
+            self.assertIn(key, clip_counts)
+            self.assertIsInstance(clip_counts[key], int)
+            self.assertGreaterEqual(clip_counts[key], 0)
+
+    def test_project_run_ivp_writes_buffer_columns(self):
+        project = replace(
+            _project_with_buffer_nodes(),
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+                WeatherRecord(time_s=1800.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=76.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(project)
+            run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="ivp_columns",
+                weather=dataset,
+                solver="ivp",
+            )
+
+            lines = run.paths.timeseries_csv.read_text(encoding="utf-8").splitlines()
+            header = lines[0]
+            # Additive header: existing substrings preserved.
+            self.assertIn("crop_transpiration_kg_m2_s", header)
+            self.assertIn("vapour_pressure_clipping_pa", header)
+            # New buffer columns present for the IVP solver.
+            self.assertIn("thermal_mass_temperature_k", header)
+            self.assertIn("moisture_buffer_vapour_pressure_pa", header)
+
+            columns = header.split(",")
+            thermal_index = columns.index("thermal_mass_temperature_k")
+            moisture_index = columns.index("moisture_buffer_vapour_pressure_pa")
+            # Both nodes enabled -> populated (non-blank) on a later row.
+            last_row = lines[-1].split(",")
+            self.assertNotEqual(last_row[thermal_index], "")
+            self.assertNotEqual(last_row[moisture_index], "")
+            self.assertGreater(float(last_row[thermal_index]), 0.0)
+
+    def test_project_run_fixed_writes_buffer_columns(self):
+        project = replace(
+            _project_with_buffer_nodes(),
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+                WeatherRecord(time_s=1800.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=76.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(project)
+            run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="fixed_columns",
+                weather=dataset,
+            )
+
+            header = run.paths.timeseries_csv.read_text(encoding="utf-8").splitlines()[0]
+            # Shared writer -> both solvers carry the columns (D-06, stable schema).
+            self.assertIn("thermal_mass_temperature_k", header)
+            self.assertIn("moisture_buffer_vapour_pressure_pa", header)
 
     def test_project_run_initial_state_uses_first_measured_record(self):
         controls = CalibrationControlDataset(
