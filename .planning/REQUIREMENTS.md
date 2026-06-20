@@ -31,8 +31,8 @@ Requirements for this milestone. Each maps to a roadmap phase.
 
 - [x] **WIRE-01**: `simulate_greenlight_open_loop` accepts an IVP option and integrates each record interval through the adaptive solver, on both HPS and LED Bleiswijk
 - [x] **WIRE-02**: The CO2 setpoint-tracking dosing controller runs in the IVP input-schedule closure (continuous, open-loop to the derivative), reproducing the explicit controller
-- [ ] **WIRE-03**: `greenflux project-run --solver ivp` carries full node physics and writes the two new buffer-state columns to the timeseries CSV
-- [ ] **WIRE-04**: The IVP path reports conservation/clipping diagnostics in `numerical_diagnostics` with explicit zero counts (never absent keys)
+- [x] **WIRE-03**: `greenflux project-run --solver ivp` carries full node physics and writes the two new buffer-state columns to the timeseries CSV
+- [x] **WIRE-04**: The IVP path reports conservation/clipping diagnostics in `numerical_diagnostics` with explicit zero counts (never absent keys)
 
 ### Recalibration & Promotion
 
@@ -81,8 +81,8 @@ Which phases cover which requirements. Finalized during roadmap creation.
 | PAR-04 | Phase 3 | Complete |
 | WIRE-01 | Phase 4 | Complete |
 | WIRE-02 | Phase 4 | Complete |
-| WIRE-03 | Phase 4 | Pending |
-| WIRE-04 | Phase 4 | Pending |
+| WIRE-03 | Phase 4 | Complete |
+| WIRE-04 | Phase 4 | Complete |
 | CAL-01 | Phase 5 | Pending |
 | CAL-02 | Phase 5 | Pending |
 | CAL-03 | Phase 5 | Pending |

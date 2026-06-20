@@ -16,7 +16,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Solver API Foundation** - Per-state atol API extension and NotImplementedError guards that make the current silent physics drop loud (completed 2026-06-16)
 - [x] **Phase 2: Nine-State Derivative Extension** - Atomic five-location extension of `greenhouse_unit_ode.py` to carry thermal-mass, moisture-buffer, smooth saturation sink, and clip diagnostics (completed 2026-06-18)
 - [x] **Phase 3: Parity Harness** - Hard correctness gate: automated 24 h + 72 h parity tests against fine-step explicit gold standard; blocks all downstream work (completed 2026-06-19)
-- [ ] **Phase 4: Replay and Project-Run Wiring** - IVP path wired into `simulate_greenlight_open_loop` and `project-run`; CO2 setpoint controller in input schedule; conservation diagnostics present
+- [x] **Phase 4: Replay and Project-Run Wiring** - IVP path wired into `simulate_greenlight_open_loop` and `project-run`; CO2 setpoint controller in input schedule; conservation diagnostics present (completed 2026-06-20)
 - [ ] **Phase 5: Recalibration and Promotion** - Multi-period Optuna recalibration through IVP path, accuracy gain measurement, and IVP promoted to recommended default
 
 ## Phase Details
@@ -115,7 +115,7 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 
 - [x] 04-03-PLAN.md — IVP replay option on `simulate_greenlight_open_loop` (per-interval solve_ivp + CO2 closure + same-format metrics) (WIRE-01, WIRE-02) (wave 2)
-- [ ] 04-04-PLAN.md — project-run wiring: two CSV buffer columns + four bare `numerical_diagnostics` keys sourced from the IVP accumulator (WIRE-03, WIRE-04 / D-03, D-05, D-06) (wave 2)
+- [x] 04-04-PLAN.md — project-run wiring: two CSV buffer columns + four bare `numerical_diagnostics` keys sourced from the IVP accumulator (WIRE-03, WIRE-04 / D-03, D-05, D-06) (wave 2)
 
 ### Phase 5: Recalibration and Promotion
 
@@ -141,5 +141,5 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
-| 4. Replay and Project-Run Wiring | 3/4 | In progress | - |
+| 4. Replay and Project-Run Wiring | 4/4 | Complete    | 2026-06-20 |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |

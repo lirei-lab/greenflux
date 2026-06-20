@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 04 Plan 03 complete (IVP replay option on simulate_greenlight_open_loop)
-last_updated: "2026-06-20T19:24:40.539Z"
-last_activity: 2026-06-20 -- Phase 04 Plan 03 complete (IVP replay option on simulate_greenlight_open_loop)
+stopped_at: Phase 04 complete (project-run wiring; two CSV buffer columns + four bare numerical_diagnostics keys)
+last_updated: "2026-06-20T19:40:00.000Z"
+last_activity: 2026-06-20 -- Phase 04 Plan 04 complete (WIRE-03/WIRE-04 project-run wiring); Phase 04 done
 progress:
   total_phases: 5
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 13
-  completed_plans: 12
-  percent: 75
+  completed_plans: 13
+  percent: 80
 ---
 
 # Project State
@@ -25,12 +25,12 @@ See: .planning/PROJECT.md (updated 2026-06-15)
 
 ## Current Position
 
-Phase: 04 (replay-and-project-run-wiring) — EXECUTING
-Plan: 4 of 4 (Wave 1 complete: 04-01, 04-02; Wave 2: 04-03 complete; 04-04 next)
-Status: Executing Phase 04
-Last activity: 2026-06-20 -- Phase 04 Plan 03 complete (IVP replay option on simulate_greenlight_open_loop)
+Phase: 04 (replay-and-project-run-wiring) — COMPLETE
+Plan: 4 of 4 complete (Wave 1: 04-01, 04-02; Wave 2: 04-03, 04-04) — Phase 04 done; Phase 05 next
+Status: Phase 04 complete
+Last activity: 2026-06-20 -- Phase 04 Plan 04 complete (WIRE-03/WIRE-04 project-run wiring)
 
-Progress: [██████████] 100% (phase 3 plans)
+Progress: [██████████] 100% (phase 4 plans)
 
 ## Performance Metrics
 
@@ -65,6 +65,7 @@ Progress: [██████████] 100% (phase 3 plans)
 | Phase 04 P01 | ~10 min | 1 tasks | 2 files |
 | Phase 04 P02 | ~12 min | 1 tasks | 2 files |
 | Phase 04 P03 | ~25 min | 1 tasks | 2 files |
+| Phase 04 P04 | ~9 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -83,6 +84,7 @@ Recent decisions affecting current work:
 - [Phase 3 finding]: the parity gold standard MUST hold the crop fixed (climate-only) to match the climate-only IVP; full unit.step evolves the crop and diverges CO2/vapour ~285/29 over 24h. See tests/_parity_harness.py _climate_stepper.
 - [Phase 4 / 04-01, WIRE-02 / D-01]: the CO2 setpoint-dose law is now a single in-module pure helper `_co2_setpoint_dose_mg_m2_s` in greenlight_validation.py; the explicit replay loop calls it and the Wave-2 IVP closure (04-03) MUST import the same symbol — never reimplement the law (diverging-physics anti-pattern). The helper's `max(0.0,…)` is a controller-output floor on an INPUT, not a derivative clip.
 - [Phase 4 / 04-02, WIRE-04 / D-04]: `moisture_buffer_clipping_event_count` (default 0) is now on `GreenhouseUnitClimateIVPResult` and `GreenhouseUnitIVPResult`; `_climate_clip_event_counts` returns a 4-tuple counting `raw_states[8] < 0` post-hoc; `unpack_greenhouse_unit_climate_state` floors index 8 at output (index 7 temperature stays unfloored). Plan 04-04 routes this field into the `moisture_buffer_clipping_pa` summary key. Post-hoc only — no derivative clamp, no mutable accumulator (DERIV-05).
+- [Phase 4 / 04-04, WIRE-03 / WIRE-04 / D-03 / D-05 / D-06]: `project-run` now writes `thermal_mass_temperature_k` + `moisture_buffer_vapour_pressure_pa` CSV columns for BOTH solvers (shared writer, None-guarded blank when a node is disabled). The summary `numerical_diagnostics` always emits the four bare keys `vapour_pressure_clipping_pa`, `vapour_pressure_supersaturation_clipping_pa`, `co2_clipping_mg_m3`, `moisture_buffer_clipping_pa` as integer clip-event counts (zero valid, absent never). IVP counts are threaded from the per-interval accumulator into `SimulationResult.diagnostics['clip_event_counts']` (D-03) and the aggregator branches on its presence; fixed path derives from `record.step.fluxes` with `moisture_buffer_clipping_pa = 0`. The supersaturation bare key is the honest hard-clip count (~0 on IVP), never the sink integral (D-05). Existing `*_event_count`/`*_total`/`*_max` keys preserved. Phase 04 complete.
 - [Phase 4 / 04-03, WIRE-01 / WIRE-02 / D-01 / D-02]: `simulate_greenlight_open_loop(..., ivp_options=ScipyIVPOptions(...))` now runs a per-interval full-state `simulate_greenhouse_unit_ivp` (one `solve_ivp` per record, `max_step_s=dt_s`); `ivp_options=None` keeps the explicit dataset generator byte-for-byte unchanged. Both paths share ONE `_interval_inputs(time_s, state)` closure that calls `_co2_setpoint_dose_mg_m2_s` — CO2 controller in the input schedule, never in the derivative. Interval-end state is funnelled through one diagnostic `unit.step` -> `_sample_from_state` -> `_metrics` so metrics format is identical (SC-1). Per-interval `solve_ivp` statuses + four accumulated clip counts surfaced as default-valued fields on `GreenLightValidationResult` (SC-2 reads `ivp_solve_statuses`). Used scalar `atol` on the full path (Pitfall 5); full-state entry not climate-only (Pitfall 4).
 
 ### Pending Todos
@@ -104,6 +106,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-06-20T02:17:55.009Z
-Stopped at: Phase 04 Plan 02 complete (moisture-buffer index-8 IVP clip count)
-Resume file: .planning/phases/04-replay-and-project-run-wiring/04-03-PLAN.md
+Last session: 2026-06-20T19:40:00.000Z
+Stopped at: Phase 04 complete (all 4 plans; WIRE-01..WIRE-04 done)
+Resume file: None — begin Phase 05 (Recalibration and Promotion)
