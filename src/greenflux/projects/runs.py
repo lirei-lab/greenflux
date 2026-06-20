@@ -822,17 +822,49 @@ def _greenhouse_unit_numerical_diagnostics(
         for record in result.records
         if record.step is not None
     ]
+    vapour_pressure_clipping_event_count = sum(1 for value in vapour if value > 0.0)
+    supersaturation_clipping_event_count = sum(1 for value in supersaturation if value > 0.0)
+    co2_clipping_event_count = sum(1 for value in co2 if value > 0.0)
+
+    # WIRE-04: the four bare-named keys carry integer clip-event COUNTS (A1: "explicit
+    # numeric values; zero counts valid" -> event counts). Zero is valid, absent is a
+    # WIRE-04 failure. The _pa/_mg_m3 suffix names the physical quantity whose clip
+    # events are counted, not the value's unit.
+    #
+    # D-03: on the IVP path the per-interval accumulator counts are threaded into
+    # result.diagnostics["clip_event_counts"] (builder._greenhouse_unit_ivp_to_simulation_result).
+    # Prefer them over the recomputed diagnostic unit.step fluxes (which under-report).
+    # On the fixed path no clip_event_counts sub-dict is present -> derive from fluxes.
+    clip_event_counts = result.diagnostics.get("clip_event_counts")
+    if clip_event_counts is not None:
+        vapour_pressure_clipping_pa = int(clip_event_counts["vapour_pressure"])
+        co2_clipping_mg_m3 = int(clip_event_counts["co2"])
+        moisture_buffer_clipping_pa = int(clip_event_counts["moisture_buffer"])
+    else:
+        vapour_pressure_clipping_pa = vapour_pressure_clipping_event_count
+        co2_clipping_mg_m3 = co2_clipping_event_count
+        # The fixed path has no moisture-buffer clip source -> explicit numeric zero
+        # (never absent). D-05 / DERIV-05.
+        moisture_buffer_clipping_pa = 0
+
     return {
         "step_count": len(vapour),
-        "vapour_pressure_clipping_event_count": sum(1 for value in vapour if value > 0.0),
+        "vapour_pressure_clipping_event_count": vapour_pressure_clipping_event_count,
         "vapour_pressure_clipping_total_pa": sum(vapour),
         "vapour_pressure_clipping_max_pa": max(vapour, default=0.0),
-        "vapour_pressure_supersaturation_clipping_event_count": sum(1 for value in supersaturation if value > 0.0),
+        "vapour_pressure_supersaturation_clipping_event_count": supersaturation_clipping_event_count,
         "vapour_pressure_supersaturation_clipping_total_pa": sum(supersaturation),
         "vapour_pressure_supersaturation_clipping_max_pa": max(supersaturation, default=0.0),
-        "co2_clipping_event_count": sum(1 for value in co2 if value > 0.0),
+        "co2_clipping_event_count": co2_clipping_event_count,
         "co2_clipping_total_mg_m3": sum(co2),
         "co2_clipping_max_mg_m3": max(co2, default=0.0),
+        # Four bare-named WIRE-04 keys (always present; integer event counts).
+        "vapour_pressure_clipping_pa": vapour_pressure_clipping_pa,
+        # D-05: honest hard-clip count (~0 on IVP; the smooth sink absorbs it).
+        # Never the relaxation-sink integral. Same semantics on both paths.
+        "vapour_pressure_supersaturation_clipping_pa": supersaturation_clipping_event_count,
+        "co2_clipping_mg_m3": co2_clipping_mg_m3,
+        "moisture_buffer_clipping_pa": moisture_buffer_clipping_pa,
     }
 
 
