@@ -444,6 +444,27 @@ def build_greenlight_project(installation: str = "HPS") -> GreenhouseProject:
     )
 
 
+def _co2_setpoint_dose_mg_m2_s(
+    *,
+    gain_mg_m2_s_per_ppm: float,
+    setpoint_co2_ppm: float,
+    current_co2_mg_m3: float,
+    capacity_mg_m2_s: float | None,
+) -> float:
+    """Controller-output floor on the CO2 injection INPUT (not a state-derivative clip).
+
+    Single source of truth for the setpoint-tracking dose law shared by the explicit
+    replay substep loop and the IVP input-schedule closure: a proportional dose toward
+    the measured CO2 setpoint, floored at zero (never demand removal) and optionally
+    clamped to the equipment capacity.
+    """
+    dose = gain_mg_m2_s_per_ppm * (setpoint_co2_ppm - co2_mg_m3_to_ppm(current_co2_mg_m3))
+    dose = max(0.0, dose)
+    if capacity_mg_m2_s is not None:
+        dose = min(dose, capacity_mg_m2_s)
+    return dose
+
+
 def simulate_greenlight_open_loop(
     records: tuple[CalibrationClimateRecord, ...],
     *,
@@ -575,10 +596,12 @@ def simulate_greenlight_open_loop(
             if co2_injection_override_mg_m2_s is not None:
                 inputs = replace(inputs, co2_injection_mg_m2_s=max(0.0, co2_injection_override_mg_m2_s[index]))
             elif co2_setpoint_gain_mg_m2_s_per_ppm > 0.0 and next_record.indoor_co2_ppm is not None:
-                dose = co2_setpoint_gain_mg_m2_s_per_ppm * (next_record.indoor_co2_ppm - co2_mg_m3_to_ppm(state.co2_mg_m3))
-                dose = max(0.0, dose)
-                if setpoint_dose_cap_mg_m2_s is not None:
-                    dose = min(dose, setpoint_dose_cap_mg_m2_s)
+                dose = _co2_setpoint_dose_mg_m2_s(
+                    gain_mg_m2_s_per_ppm=co2_setpoint_gain_mg_m2_s_per_ppm,
+                    setpoint_co2_ppm=next_record.indoor_co2_ppm,
+                    current_co2_mg_m3=state.co2_mg_m3,
+                    capacity_mg_m2_s=setpoint_dose_cap_mg_m2_s,
+                )
                 inputs = replace(inputs, co2_injection_mg_m2_s=dose)
             step = unit.step(state, inputs, dt_s=sub_dt_s, time_s=record.time_s + sub_index * sub_dt_s)
             state = step.state
