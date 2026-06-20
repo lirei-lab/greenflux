@@ -355,7 +355,12 @@ def write_project_greenhouse_unit_outputs(
     destination.mkdir(parents=True, exist_ok=True)
     timeseries_csv = destination / "timeseries.csv"
     summary_json = destination / "summary.json"
-    _write_greenhouse_unit_timeseries(result, timeseries_csv)
+    _write_greenhouse_unit_timeseries(
+        result,
+        timeseries_csv,
+        thermal_mass_node_enabled=project.crop.thermal_mass_node_enabled,
+        moisture_buffer_node_enabled=project.crop.moisture_buffer_node_enabled,
+    )
     resource_paths = _write_project_resource_outputs(
         project,
         case_name=case_name,
@@ -696,6 +701,9 @@ def _load_measured_resource_records(
 def _write_greenhouse_unit_timeseries(
     result: SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep],
     path: Path,
+    *,
+    thermal_mass_node_enabled: bool = True,
+    moisture_buffer_node_enabled: bool = True,
 ) -> None:
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
@@ -761,8 +769,17 @@ def _write_greenhouse_unit_timeseries(
                     fluxes.vapour_pressure_clipping_pa if fluxes is not None else "",
                     fluxes.vapour_pressure_supersaturation_clipping_pa if fluxes is not None else "",
                     fluxes.co2_clipping_mg_m3 if fluxes is not None else "",
-                    state.thermal_mass_temperature_k if state.thermal_mass_temperature_k is not None else "",
-                    state.moisture_buffer_vapour_pressure_pa if state.moisture_buffer_vapour_pressure_pa is not None else "",
+                    # WR-02 / D-06: blank when the node is disabled, for BOTH solvers.
+                    # The fixed path returns None when disabled; the IVP pack/unpack
+                    # seeds/returns concrete air-value floats even when disabled, so the
+                    # node-enabled config (not the state field being None) is the
+                    # solver-agnostic gate that keeps the CSV schema solver-independent.
+                    state.thermal_mass_temperature_k
+                    if (thermal_mass_node_enabled and state.thermal_mass_temperature_k is not None)
+                    else "",
+                    state.moisture_buffer_vapour_pressure_pa
+                    if (moisture_buffer_node_enabled and state.moisture_buffer_vapour_pressure_pa is not None)
+                    else "",
                 )
             )
 
