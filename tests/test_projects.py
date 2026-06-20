@@ -788,6 +788,122 @@ class GreenhouseProjectTest(unittest.TestCase):
             self.assertEqual(diagnostics["vapour_pressure_clipping_event_count"], 0)
             self.assertIn("co2_clipping_event_count", diagnostics)
 
+    def test_ivp_diagnostics_carry_supersaturation_clip_count(self):
+        # WR-01 / D-05: the IVP per-interval accumulator must surface an explicit
+        # supersaturation hard-clip count in clip_event_counts, structurally ~0
+        # because the smooth saturation-relaxation sink (DERIV-03) replaces the
+        # hard clip on the IVP path. Never the fixed-step Euler re-clip.
+        project = replace(
+            _project_with_buffer_nodes(),
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=95.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=95.0),
+                WeatherRecord(time_s=1800.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=95.0),
+            )
+        )
+
+        ivp = simulate_project_greenhouse_unit(project, case_name="weather_case", weather=dataset, solver="ivp")
+
+        clip_counts = ivp.diagnostics["clip_event_counts"]
+        self.assertIn("supersaturation", clip_counts)
+        self.assertIsInstance(clip_counts["supersaturation"], int)
+        self.assertGreaterEqual(clip_counts["supersaturation"], 0)
+        # The IVP path uses the smooth relaxation sink, never the hard clip ->
+        # the honest accumulator count is structurally zero.
+        self.assertEqual(clip_counts["supersaturation"], 0)
+
+    def test_project_run_ivp_supersaturation_bare_key_from_accumulator_not_euler_reclip(self):
+        # WR-01 / D-05: on the IVP path vapour_pressure_supersaturation_clipping_pa
+        # must be sourced from the IVP accumulator (clip_event_counts["supersaturation"]),
+        # NOT from the diagnostic fixed-step Euler re-clip flux. On a humid window the
+        # diagnostic Euler step re-clips supersaturation every interval, so sourcing
+        # from fluxes would report a positive count; the honest IVP count is ~0.
+        project = replace(
+            _project_with_buffer_nodes(),
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=95.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=95.0),
+                WeatherRecord(time_s=1800.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=95.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(project)
+            run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="ivp_supersat",
+                weather=dataset,
+                solver="ivp",
+            )
+
+            diagnostics = json.loads(run.paths.summary_json.read_text(encoding="utf-8"))["numerical_diagnostics"]
+            clip_counts = run.result.diagnostics["clip_event_counts"]
+            bare = diagnostics["vapour_pressure_supersaturation_clipping_pa"]
+            self.assertIsInstance(bare, int)
+            self.assertGreaterEqual(bare, 0)
+            # Honest IVP-accumulator value, NOT the fixed-step Euler re-clip count.
+            self.assertEqual(bare, clip_counts["supersaturation"])
+            # The fixed-step Euler re-clip count (from the recomputed diagnostic
+            # unit.step fluxes) is what the old code wrongly reported here. On this
+            # humid window it is positive; the honest IVP bare key must differ.
+            euler_reclip_count = diagnostics["vapour_pressure_supersaturation_clipping_event_count"]
+            self.assertGreater(euler_reclip_count, 0)
+            self.assertNotEqual(bare, euler_reclip_count)
+
+    def test_project_run_ivp_blanks_buffer_columns_when_nodes_disabled(self):
+        # WR-02 / D-06: when the thermal-mass and moisture-buffer nodes are DISABLED,
+        # both buffer CSV columns must be blank on the IVP path, mirroring the fixed
+        # path. The IVP pack/unpack seeds/returns air-value floats even when disabled,
+        # so without a solver-agnostic gate the IVP cells would be non-blank garbage.
+        project = replace(
+            _project(),  # both buffer nodes disabled (CropDefinition defaults)
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=1800.0, dt_s=900.0),),
+        )
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(time_s=0.0, timestamp=None, source="measured", temperature_c=5.0, relative_humidity_percent=80.0),
+                WeatherRecord(time_s=900.0, timestamp=None, source="measured", temperature_c=6.0, relative_humidity_percent=78.0),
+                WeatherRecord(time_s=1800.0, timestamp=None, source="measured", temperature_c=7.0, relative_humidity_percent=76.0),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = ProjectStore(directory).save(project)
+            ivp_run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="ivp_disabled",
+                weather=dataset,
+                solver="ivp",
+            )
+            fixed_run = run_project_greenhouse_unit_case(
+                project_path,
+                case_name="weather_case",
+                run_id="fixed_disabled",
+                weather=dataset,
+            )
+
+            def _column_cells(run, name):
+                lines = run.paths.timeseries_csv.read_text(encoding="utf-8").splitlines()
+                columns = lines[0].split(",")
+                index = columns.index(name)
+                return [row.split(",")[index] for row in lines[1:]]
+
+            for name in ("thermal_mass_temperature_k", "moisture_buffer_vapour_pressure_pa"):
+                ivp_cells = _column_cells(ivp_run, name)
+                fixed_cells = _column_cells(fixed_run, name)
+                # Fixed path blanks them when disabled; the IVP path must match.
+                self.assertTrue(all(cell == "" for cell in fixed_cells), f"fixed {name}: {fixed_cells}")
+                self.assertTrue(all(cell == "" for cell in ivp_cells), f"ivp {name}: {ivp_cells}")
+                self.assertEqual(ivp_cells, fixed_cells)
+
     def test_project_run_compares_agc_resources_when_available(self):
         project = replace(
             _project(),
