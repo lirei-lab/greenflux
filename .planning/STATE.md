@@ -5,13 +5,13 @@ milestone_name: milestone
 status: executing
 stopped_at: Phase 4 context gathered
 last_updated: "2026-06-20T19:24:40.539Z"
-last_activity: 2026-06-20 -- Phase 04 Plan 01 complete (shared CO2 dose helper)
+last_activity: 2026-06-20 -- Phase 04 Plan 02 complete (moisture-buffer index-8 IVP clip count)
 progress:
   total_phases: 5
   completed_phases: 3
   total_plans: 13
-  completed_plans: 10
-  percent: 65
+  completed_plans: 11
+  percent: 70
 ---
 
 # Project State
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-06-15)
 ## Current Position
 
 Phase: 04 (replay-and-project-run-wiring) — EXECUTING
-Plan: 2 of 4 (Wave 1: 04-01 complete; 04-02 next)
+Plan: 3 of 4 (Wave 1 complete: 04-01, 04-02; Wave 2: 04-03, 04-04 next)
 Status: Executing Phase 04
-Last activity: 2026-06-20 -- Phase 04 Plan 01 complete (shared CO2 dose helper)
+Last activity: 2026-06-20 -- Phase 04 Plan 02 complete (moisture-buffer index-8 IVP clip count)
 
 Progress: [██████████] 100% (phase 3 plans)
 
@@ -63,6 +63,7 @@ Progress: [██████████] 100% (phase 3 plans)
 | Phase 03 P02 | ~20 min | 3 tasks | 1 files |
 | Phase 03 P03 | ~1h | 2 tasks | 2 files |
 | Phase 04 P01 | ~10 min | 1 tasks | 2 files |
+| Phase 04 P02 | ~12 min | 1 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -80,6 +81,7 @@ Recent decisions affecting current work:
 - [Phase 3 / PAR-04, user decision 2026-06-19]: the locked 5% smooth-sink-vs-hard-clip integral match is NOT physically achievable — the two mechanisms differ ~20-30% at tau_sat_s=60. PAR-04 now gates RH<=1.02 (hard) + integral within 35% (SINK_CLIP_REL_TOL). Tightening requires lowering tau_sat_s (Phase 5 calibration) and re-validating.
 - [Phase 3 finding]: the parity gold standard MUST hold the crop fixed (climate-only) to match the climate-only IVP; full unit.step evolves the crop and diverges CO2/vapour ~285/29 over 24h. See tests/_parity_harness.py _climate_stepper.
 - [Phase 4 / 04-01, WIRE-02 / D-01]: the CO2 setpoint-dose law is now a single in-module pure helper `_co2_setpoint_dose_mg_m2_s` in greenlight_validation.py; the explicit replay loop calls it and the Wave-2 IVP closure (04-03) MUST import the same symbol — never reimplement the law (diverging-physics anti-pattern). The helper's `max(0.0,…)` is a controller-output floor on an INPUT, not a derivative clip.
+- [Phase 4 / 04-02, WIRE-04 / D-04]: `moisture_buffer_clipping_event_count` (default 0) is now on `GreenhouseUnitClimateIVPResult` and `GreenhouseUnitIVPResult`; `_climate_clip_event_counts` returns a 4-tuple counting `raw_states[8] < 0` post-hoc; `unpack_greenhouse_unit_climate_state` floors index 8 at output (index 7 temperature stays unfloored). Plan 04-04 routes this field into the `moisture_buffer_clipping_pa` summary key. Post-hoc only — no derivative clamp, no mutable accumulator (DERIV-05).
 
 ### Pending Todos
 
@@ -101,5 +103,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-06-20T02:17:55.009Z
-Stopped at: Phase 4 context gathered
-Resume file: .planning/phases/04-replay-and-project-run-wiring/04-CONTEXT.md
+Stopped at: Phase 04 Plan 02 complete (moisture-buffer index-8 IVP clip count)
+Resume file: .planning/phases/04-replay-and-project-run-wiring/04-03-PLAN.md
