@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 4 context gathered
-last_updated: "2026-06-20T13:26:44.689Z"
-last_activity: 2026-06-19 -- Phase 03 Plan 03 complete (72h gate + PAR-04 saturation-sink audit)
+last_updated: "2026-06-20T19:24:40.539Z"
+last_activity: 2026-06-20 -- Phase 04 Plan 01 complete (shared CO2 dose helper)
 progress:
   total_phases: 5
   completed_phases: 3
-  total_plans: 9
-  completed_plans: 9
-  percent: 60
+  total_plans: 13
+  completed_plans: 10
+  percent: 65
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-06-15)
 
 **Core value:** The IVP/ODE path reproduces the explicit-step physics correctly (parity-verified) so the adaptive solver delivers validated climate accuracy without fixed-step artifacts
-**Current focus:** Phase 03 — parity-harness
+**Current focus:** Phase 04 — replay-and-project-run-wiring
 
 ## Current Position
 
-Phase: 3
-Plan: 3 of 3 complete — Phase 3 plans done (PAR-01..PAR-04 all gated)
-Status: Executing — ready for phase verification
-Last activity: 2026-06-19 -- Phase 03 Plan 03 complete (72h gate + PAR-04 saturation-sink audit)
+Phase: 04 (replay-and-project-run-wiring) — EXECUTING
+Plan: 2 of 4 (Wave 1: 04-01 complete; 04-02 next)
+Status: Executing Phase 04
+Last activity: 2026-06-20 -- Phase 04 Plan 01 complete (shared CO2 dose helper)
 
 Progress: [██████████] 100% (phase 3 plans)
 
@@ -62,6 +62,7 @@ Progress: [██████████] 100% (phase 3 plans)
 | Phase 03 P01 | ~3h | 3 tasks | 2 files |
 | Phase 03 P02 | ~20 min | 3 tasks | 1 files |
 | Phase 03 P03 | ~1h | 2 tasks | 2 files |
+| Phase 04 P01 | ~10 min | 1 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -78,6 +79,7 @@ Recent decisions affecting current work:
 - [Phase ?]: SOLV-02: fail-fast NotImplementedError guard (_reject_unsupported_ivp_nodes) at top of both IVP entry points; names node and directs to --solver fixed; no soft escape hatch
 - [Phase 3 / PAR-04, user decision 2026-06-19]: the locked 5% smooth-sink-vs-hard-clip integral match is NOT physically achievable — the two mechanisms differ ~20-30% at tau_sat_s=60. PAR-04 now gates RH<=1.02 (hard) + integral within 35% (SINK_CLIP_REL_TOL). Tightening requires lowering tau_sat_s (Phase 5 calibration) and re-validating.
 - [Phase 3 finding]: the parity gold standard MUST hold the crop fixed (climate-only) to match the climate-only IVP; full unit.step evolves the crop and diverges CO2/vapour ~285/29 over 24h. See tests/_parity_harness.py _climate_stepper.
+- [Phase 4 / 04-01, WIRE-02 / D-01]: the CO2 setpoint-dose law is now a single in-module pure helper `_co2_setpoint_dose_mg_m2_s` in greenlight_validation.py; the explicit replay loop calls it and the Wave-2 IVP closure (04-03) MUST import the same symbol — never reimplement the law (diverging-physics anti-pattern). The helper's `max(0.0,…)` is a controller-output floor on an INPUT, not a derivative clip.
 
 ### Pending Todos
 
