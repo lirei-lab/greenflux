@@ -1,12 +1,16 @@
 from dataclasses import replace
 from datetime import datetime, timedelta
+import inspect
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from greenflux.constants import co2_ppm_to_mg_m3
+from greenflux.constants import co2_mg_m3_to_ppm, co2_ppm_to_mg_m3
+from greenflux.analysis import greenlight_validation
 from greenflux.analysis.greenlight_validation import (
+    _co2_setpoint_dose_mg_m2_s,
     GreenLightCalibrationParameters,
     GreenLightCalibrationObjective,
     GreenLightHumidityControlCommand,
@@ -130,6 +134,64 @@ class GreenLightValidationTest(unittest.TestCase):
         mean_binary = sum(s.simulated_co2_ppm for s in binary.samples) / len(binary.samples)
         mean_setpoint = sum(s.simulated_co2_ppm for s in setpoint.samples) / len(setpoint.samples)
         self.assertGreater(mean_setpoint, mean_binary)
+
+    def test_co2_setpoint_dose_helper_matches_inline_law(self):
+        # The helper must reproduce max(0.0, gain*(setpoint - ppm(current))).
+        gain = 0.05
+        setpoint_ppm = 800.0
+        current_mg_m3 = co2_ppm_to_mg_m3(650.0)
+        expected = max(0.0, gain * (setpoint_ppm - co2_mg_m3_to_ppm(current_mg_m3)))
+        dose = _co2_setpoint_dose_mg_m2_s(
+            gain_mg_m2_s_per_ppm=gain,
+            setpoint_co2_ppm=setpoint_ppm,
+            current_co2_mg_m3=current_mg_m3,
+            capacity_mg_m2_s=None,
+        )
+        self.assertAlmostEqual(dose, expected)
+        self.assertAlmostEqual(dose, gain * (800.0 - 650.0))
+
+    def test_co2_setpoint_dose_helper_clamps_to_capacity(self):
+        gain = 1.0
+        setpoint_ppm = 1000.0
+        current_mg_m3 = co2_ppm_to_mg_m3(400.0)
+        capacity = 5.0
+        dose = _co2_setpoint_dose_mg_m2_s(
+            gain_mg_m2_s_per_ppm=gain,
+            setpoint_co2_ppm=setpoint_ppm,
+            current_co2_mg_m3=current_mg_m3,
+            capacity_mg_m2_s=capacity,
+        )
+        # Uncapped term is 600 mg/m2/s; capacity clamps it to 5.0.
+        self.assertEqual(dose, capacity)
+
+    def test_co2_setpoint_dose_helper_floors_negative_to_zero(self):
+        # Current ppm above setpoint => proportional term negative => floored 0.0.
+        dose = _co2_setpoint_dose_mg_m2_s(
+            gain_mg_m2_s_per_ppm=0.05,
+            setpoint_co2_ppm=400.0,
+            current_co2_mg_m3=co2_ppm_to_mg_m3(900.0),
+            capacity_mg_m2_s=10.0,
+        )
+        self.assertEqual(dose, 0.0)
+
+    def test_co2_setpoint_dose_is_single_source_of_truth(self):
+        # The explicit substep loop must route through the shared helper and not
+        # carry a second inline dose computation in the dosing branch.
+        source = inspect.getsource(greenlight_validation)
+        self.assertIn("_co2_setpoint_dose_mg_m2_s(", source)
+        # The dosing branch calls the helper, so the inline three-line law
+        # (proportional term then `max(0.0, dose)`) must no longer be present.
+        self.assertNotIn(
+            "dose = co2_setpoint_gain_mg_m2_s_per_ppm * (",
+            source,
+        )
+        # Exactly one definition of the helper, and at least one call site.
+        self.assertEqual(
+            len(re.findall(r"def _co2_setpoint_dose_mg_m2_s\(", source)), 1
+        )
+        self.assertGreaterEqual(
+            len(re.findall(r"_co2_setpoint_dose_mg_m2_s\(", source)), 2
+        )
 
     def test_canopy_node_project_threads_into_replay(self):
         from dataclasses import replace
