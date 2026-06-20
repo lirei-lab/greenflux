@@ -1,8 +1,8 @@
 ---
 phase: 4
 slug: replay-and-project-run-wiring
-status: draft
-nyquist_compliant: false
+status: approved
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-06-20
 ---
@@ -11,6 +11,7 @@ created: 2026-06-20
 
 > Per-phase validation contract for feedback sampling during execution.
 > Detailed signal/observation mapping lives in `04-RESEARCH.md` § "Validation Architecture".
+> Every task in the four plans carries an `<automated>` verify — Nyquist Dimension 8 is satisfied.
 
 ---
 
@@ -19,44 +20,47 @@ created: 2026-06-20
 | Property | Value |
 |----------|-------|
 | **Framework** | pytest (>=7, `dev` extra) |
-| **Config file** | `pyproject.toml` (`[tool.pytest]` if present) / none |
-| **Quick run command** | `uv run pytest tests/ -x -q` |
-| **Full suite command** | `uv run pytest` |
-| **Estimated runtime** | ~ TBD by planner (parity + replay metrics tests dominate) |
+| **Config file** | `pyproject.toml` |
+| **Quick run command** | `uv run --extra dev --extra simulation --extra data python -m pytest -q <scoped -k>` |
+| **Full suite command** | `uv run --extra dev --extra simulation --extra data python -m pytest -q` |
+| **Estimated runtime** | quick `-k` selections ~seconds; full suite dominated by parity + replay tests |
 
-> IVP paths require the `simulation` extra (`scipy`). Ensure `uv pip install -e ".[simulation,dev,data]"` (or `.[all]`) is available before running IVP replay / project-run tests.
+> IVP paths require the `simulation` extra (`scipy`) and replay/project-run tests need `data`. Use `--extra dev --extra simulation --extra data` (or `.[all]`) so IVP tests are collectable.
 
 ---
 
 ## Sampling Rate
 
-- **After every task commit:** Run `uv run pytest tests/ -x -q` (scoped to the touched module's tests where faster)
-- **After every plan wave:** Run `uv run pytest`
-- **Before `/gsd-verify-work`:** Full suite must be green AND the Phase-3 parity gate must stay green
-- **Max feedback latency:** TBD (planner to set per the suite runtime)
+- **After every task commit:** Run that task's scoped `<automated>` command (below)
+- **After every plan wave:** Run the full suite `uv run --extra dev --extra simulation --extra data python -m pytest -q`
+- **Before `/gsd-verify-work`:** Full suite green AND the Phase-3 parity gate (`tests/test_ivp_parity.py`) stays green — the milestone's core value
+- **Max feedback latency:** scoped `-k` run < ~30 s per task; full suite per wave
 
 ---
 
 ## Per-Task Verification Map
 
-> Populated by the executor as tasks are created. One row per task; every task must map to an automated command or a Wave 0 dependency.
-
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 4-01-01 | 01 | 1 | WIRE-02 | — | N/A | unit | `uv run pytest tests/ -k co2_dose` | ❌ W0 | ⬜ pending |
+| 4-01-01 | 01 | 1 | WIRE-02 | — | N/A | unit | `pytest tests/test_greenlight_validation.py -k "co2_setpoint or co2_dose"` | ✅ (extend) | ⬜ pending |
+| 4-02-01 | 02 | 1 | WIRE-04 | T-04-04 | keys never absent | unit | `pytest tests/test_greenhouse_unit_ode.py -k "clip or moisture_buffer or unpack"` | ✅ (extend) | ⬜ pending |
+| 4-03-01 | 03 | 2 | WIRE-01, WIRE-02 | — | N/A | integration | `pytest tests/test_greenlight_validation.py -k "ivp or co2_setpoint or open_loop"` | ✅ (extend) | ⬜ pending |
+| 4-04-01 | 04 | 2 | WIRE-03 | — | N/A | integration | `pytest tests/test_projects.py -k "ivp or timeseries or writes_results or columns"` | ✅ (extend) | ⬜ pending |
+| 4-04-02 | 04 | 2 | WIRE-04 | T-04-04 / T-04-05 | keys present + accumulator-sourced | integration | `pytest tests/test_projects.py -k "diagnostics or ivp_solver or summary"` | ✅ (extend) | ⬜ pending |
 
-*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+*All commands prefixed `uv run --extra dev --extra simulation --extra data python -m pytest -q`. Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] Tests asserting metrics-format equality between fixed-step and IVP replay on HPS + LED (SC-1 / WIRE-01)
-- [ ] Test asserting the four `numerical_diagnostics` keys are present with numeric values on the IVP path (SC-4 / WIRE-04)
-- [ ] Test asserting the two buffer columns appear in the project-run timeseries CSV (SC-3 / WIRE-03)
-- [ ] Test/guard that the shared CO2 dose helper is the single source for both the explicit substep loop and the IVP closure (D-01 / WIRE-02)
+Tests are added inline by each TDD task (the test files already exist; tasks extend them), so there is no separate Wave-0 scaffolding plan. The observable signals each task must add:
 
-*Final list resolved by the planner against `04-RESEARCH.md` § Validation Architecture and existing test coverage.*
+- [ ] Metrics-format equality between fixed-step and IVP replay on HPS + LED (SC-1 / WIRE-01) — task 4-03-01
+- [ ] Shared CO2 dose helper is the single source for both the explicit substep loop and the IVP closure (D-01 / WIRE-02) — task 4-01-01; no `status=-1` and bounded sub-300 s CO2 delta on dosing windows — task 4-03-01
+- [ ] Moisture-buffer (state 8) non-negativity count on the IVP path (D-04 / WIRE-04) — task 4-02-01
+- [ ] Two buffer columns present in the project-run timeseries CSV (SC-3 / WIRE-03) — task 4-04-01
+- [ ] All four `numerical_diagnostics` keys present with numeric values, IVP-sourced from the accumulator (SC-4 / WIRE-04) — task 4-04-02
 
 ---
 
@@ -64,19 +68,19 @@ created: 2026-06-20
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| CO2 trajectory not oscillating at sub-300 s frequency on dosing windows | WIRE-02 / SC-2 | Frequency-domain qualitative check on the IVP CO2 series | Prefer an automated assertion (no `status=-1`; bounded step-to-step CO2 delta on dosing windows); fall back to visual inspection if no clean automated signal exists |
+| CO2 trajectory not oscillating at sub-300 s frequency on dosing windows | WIRE-02 / SC-2 | Frequency-domain qualitative check | Plan 04-03 converts this to an automated assertion (no `solve_ivp` `status=-1`; bounded step-to-step CO2 delta on dosing windows); visual inspection only if the automated signal is inconclusive |
 
-*Planner should convert as much of SC-2 as possible into an automated assertion (no `solve_ivp` `status=-1`; sub-300 s oscillation bound) rather than leaving it manual.*
+*Target: no purely-manual verifications — SC-2 is automated in 04-03.*
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency target set
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify (no Wave-0 gaps — test files exist, tasks extend them)
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references (none — inline TDD tasks)
+- [x] No watch-mode flags
+- [x] Feedback latency target set (scoped `-k` < ~30 s/task)
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-06-20

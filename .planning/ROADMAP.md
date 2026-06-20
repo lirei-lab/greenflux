@@ -104,7 +104,18 @@ Plans:
   3. `greenflux project-run --solver ivp` completes without error and writes a timeseries CSV containing `thermal_mass_temperature_k` and `moisture_buffer_vapour_pressure_pa` columns alongside the existing climate states
   4. The project-run summary JSON `numerical_diagnostics` block contains `vapour_pressure_clipping_pa`, `vapour_pressure_supersaturation_clipping_pa`, `co2_clipping_mg_m3`, and `moisture_buffer_clipping_pa` with explicit numeric values (zero counts are valid; absent keys are not)
 
-**Plans**: TBD
+**Plans**: 4 plans
+Plans:
+
+**Wave 1**
+
+- [ ] 04-01-PLAN.md — Extract the shared CO2 setpoint-dose helper; explicit loop calls it (WIRE-02 / D-01) (wave 1)
+- [ ] 04-02-PLAN.md — Moisture-buffer (state 8) non-negativity clip count + new IVP result field (WIRE-04 / D-04) (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 04-03-PLAN.md — IVP replay option on `simulate_greenlight_open_loop` (per-interval solve_ivp + CO2 closure + same-format metrics) (WIRE-01, WIRE-02) (wave 2)
+- [ ] 04-04-PLAN.md — project-run wiring: two CSV buffer columns + four bare `numerical_diagnostics` keys sourced from the IVP accumulator (WIRE-03, WIRE-04 / D-03, D-05, D-06) (wave 2)
 
 ### Phase 5: Recalibration and Promotion
 
@@ -130,5 +141,5 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | 1. Solver API Foundation | 2/2 | Complete    | 2026-06-16 |
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
-| 4. Replay and Project-Run Wiring | 0/TBD | Not started | - |
+| 4. Replay and Project-Run Wiring | 0/4 | Not started | - |
 | 5. Recalibration and Promotion | 0/TBD | Not started | - |
