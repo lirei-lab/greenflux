@@ -129,7 +129,25 @@ Plans:
   3. The 14-window audit documents the adaptive-accuracy gain vs the coarse 300 s explicit: venting-needle reduction and condensation-ringing reduction are quantified in the audit output
   4. The CLI `--solver` default is changed to `ivp` (or an equivalent promotion), `docs/numerical_solvers.md` is updated with the final IVP vs explicit benchmark, and `pytest tests/` remains green
 
-**Plans**: TBD
+**Plans**: 5 plans
+Plans:
+
+**Wave 1**
+
+- [ ] 05-01-PLAN.md — Wave-0 seam + scaffolds: thread `ivp_options` through periods/staged-Optuna/audit chain, drift comparator helper, 6 test scaffolds, trial-cost micro-benchmark (CAL-01/02/03/04) (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 05-02-PLAN.md — CAL-02 pre-recalibration drift gate: IVP-with-existing-params OOS RMSE ≤115% explicit on HPS+LED; committed artifact + blocking go/no-go (wave 2)
+
+**Wave 3** *(blocked on Wave 2 / drift gate passing)*
+
+- [ ] 05-03-PLAN.md — CAL-01 staged Optuna (≥12 periods) through IVP → separate IVP-specific param artifacts + ≤15% explicit-degradation regression (wave 3)
+- [ ] 05-04-PLAN.md — CAL-03 14-window audit: coarse-explicit (substeps=1) vs IVP venting-needle + condensation-ringing reduction deltas (wave 3, parallel to 05-03)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 05-05-PLAN.md — CAL-04 promotion: flip CLI `--solver` default to `ivp`, rewrite `docs/numerical_solvers.md` benchmark with final numbers, full suite green (wave 4)
 
 ## Progress
 
@@ -142,4 +160,4 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
 | 4. Replay and Project-Run Wiring | 4/4 | Complete    | 2026-06-20 |
-| 5. Recalibration and Promotion | 0/TBD | Not started | - |
+| 5. Recalibration and Promotion | 0/5 | Not started | - |
