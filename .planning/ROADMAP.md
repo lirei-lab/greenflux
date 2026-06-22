@@ -138,7 +138,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [ ] 05-02-PLAN.md — CAL-02 pre-recalibration drift gate: IVP-with-existing-params OOS RMSE ≤115% explicit on HPS+LED; committed artifact + blocking go/no-go (wave 2)
+- [~] 05-02-PLAN.md — CAL-02 pre-recalibration drift gate: IVP-with-existing-params OOS RMSE ≤115% explicit on HPS+LED; committed artifact + blocking go/no-go (wave 2) — Task 1 done (artifact committed, both installations within 115%); awaiting blocking go/no-go checkpoint
 
 **Wave 3** *(blocked on Wave 2 / drift gate passing)*
 

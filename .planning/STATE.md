@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 05 Plan 01 complete (shared ivp_options seam + Wave-0 scaffolds; CAL-01..04 scaffolded)
-last_updated: "2026-06-22T21:10:00.000Z"
-last_activity: 2026-06-22 -- Completed 05-01-PLAN.md
+stopped_at: Phase 05 Plan 02 Task 1 complete (CAL-02 drift gate ran; HPS+LED within 115%); awaiting blocking go/no-go checkpoint (Task 2)
+last_updated: "2026-06-22T00:00:00.000Z"
+last_activity: 2026-06-22 -- Ran 05-02 Task 1 (IVP drift gate); paused at blocking human-verify checkpoint
 progress:
   total_phases: 5
   completed_phases: 4
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-06-15)
 
 Phase: 05 (Recalibration and Promotion) — EXECUTING
 Plan: 2 of 5
-Status: Executing Phase 05 (Plan 01 complete)
-Last activity: 2026-06-22 -- Completed 05-01-PLAN.md
+Status: Executing Phase 05 — Plan 02 Task 1 done; paused at Task 2 blocking go/no-go checkpoint
+Last activity: 2026-06-22 -- Ran 05-02 Task 1 (IVP drift gate; HPS+LED within 115%)
 
-Progress: [██░░░░░░░░] 20% (1 of 5 phase-5 plans)
+Progress: [██░░░░░░░░] 20% (1 of 5 phase-5 plans complete; Plan 02 awaiting checkpoint approval)
 
 ## Performance Metrics
 
