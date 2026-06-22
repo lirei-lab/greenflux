@@ -134,7 +134,7 @@ Plans:
 
 **Wave 1**
 
-- [ ] 05-01-PLAN.md — Wave-0 seam + scaffolds: thread `ivp_options` through periods/staged-Optuna/audit chain, drift comparator helper, 6 test scaffolds, trial-cost micro-benchmark (CAL-01/02/03/04) (wave 1)
+- [x] 05-01-PLAN.md — Wave-0 seam + scaffolds: thread `ivp_options` through periods/staged-Optuna/audit chain, drift comparator helper, 6 test scaffolds, trial-cost micro-benchmark (CAL-01/02/03/04) (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
@@ -160,4 +160,4 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
 | 4. Replay and Project-Run Wiring | 4/4 | Complete    | 2026-06-20 |
-| 5. Recalibration and Promotion | 0/5 | Not started | - |
+| 5. Recalibration and Promotion | 1/5 | In progress | - |
