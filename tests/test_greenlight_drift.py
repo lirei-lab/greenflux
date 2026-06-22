@@ -1,8 +1,10 @@
 """Tests for the explicit-vs-IVP OOS drift comparator (CAL-02)."""
 
 import importlib.util
+import json
 import unittest
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import greenflux.analysis.greenlight_validation as greenlight_validation
 from greenflux.analysis.greenlight_validation import (
@@ -131,6 +133,30 @@ class GreenLightIVPDriftCheckTest(unittest.TestCase):
 
         self.assertIsInstance(result.within_115pct, bool)
         self.assertEqual(set(result.explicit_oos_rmse), set(result.ivp_oos_rmse))
+
+
+_DRIFT_ARTIFACT = Path("outputs/calibration/ivp_drift_check.json")
+
+
+class GreenLightDriftArtifactGateTest(unittest.TestCase):
+    """Real-data CAL-02 gate: assert the committed drift artifact passes 115% on both installations.
+
+    Skips when the artifact is absent so the suite stays green before the drift
+    runner (examples/run_ivp_drift_check.py) has produced and committed it.
+    """
+
+    @unittest.skipUnless(_DRIFT_ARTIFACT.is_file(), f"{_DRIFT_ARTIFACT} not present")
+    def test_committed_artifact_passes_115pct_gate_for_both_installations(self):
+        payload = json.loads(_DRIFT_ARTIFACT.read_text(encoding="utf-8"))
+        for installation in ("HPS", "LED"):
+            self.assertIn(installation, payload)
+            block = payload[installation]
+            for key in ("explicit_oos_rmse", "ivp_oos_rmse", "ratio", "within_115pct"):
+                self.assertIn(key, block)
+            self.assertTrue(
+                block["within_115pct"],
+                msg=f"{installation} drift gate failed (within_115pct false): ratio={block['ratio']}",
+            )
 
 
 if __name__ == "__main__":

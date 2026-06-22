@@ -16,6 +16,14 @@ build/
 data/raw/
 data/downloads/
 outputs/
+# CAL-02 drift gate is a committed deliverable artifact (Plan 05-02), not transient output.
+# Re-include each path segment: git cannot un-ignore a file under an excluded directory
+# unless the directory itself is first re-included.
+!outputs/
+outputs/*
+!outputs/calibration/
+outputs/calibration/*
+!outputs/calibration/ivp_drift_check.json
 projects/*/calibration/
 projects/*/results/
 

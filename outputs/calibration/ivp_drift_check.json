@@ -1,0 +1,44 @@
+{
+  "HPS": {
+    "explicit_oos_rmse": {
+      "air_temperature_c": 2.4227310125806785,
+      "co2_ppm": 424.6749339152323,
+      "relative_humidity_percent": 9.542814855645622,
+      "vapour_pressure_pa": 290.25688320963707
+    },
+    "ivp_oos_rmse": {
+      "air_temperature_c": 2.411007578303477,
+      "co2_ppm": 422.18283153204635,
+      "relative_humidity_percent": 9.516961409749074,
+      "vapour_pressure_pa": 289.5271870203477
+    },
+    "ratio": {
+      "air_temperature_c": 0.9951610664921839,
+      "co2_ppm": 0.9941317412821841,
+      "relative_humidity_percent": 0.9972907945624395,
+      "vapour_pressure_pa": 0.9974860331261728
+    },
+    "within_115pct": true
+  },
+  "LED": {
+    "explicit_oos_rmse": {
+      "air_temperature_c": 2.016374568859995,
+      "co2_ppm": 275.10845206145024,
+      "relative_humidity_percent": 7.20529870610253,
+      "vapour_pressure_pa": 256.2084913990029
+    },
+    "ivp_oos_rmse": {
+      "air_temperature_c": 2.0072030924758026,
+      "co2_ppm": 274.6373926885412,
+      "relative_humidity_percent": 7.224458608117766,
+      "vapour_pressure_pa": 255.7821292338403
+    },
+    "ratio": {
+      "air_temperature_c": 0.9954515016575627,
+      "co2_ppm": 0.9982877320948182,
+      "relative_humidity_percent": 1.0026591405570748,
+      "vapour_pressure_pa": 0.9983358780857163
+    },
+    "within_115pct": true
+  }
+}
