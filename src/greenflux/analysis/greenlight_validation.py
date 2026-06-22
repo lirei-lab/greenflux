@@ -712,6 +712,110 @@ def simulate_greenlight_open_loop(
     )
 
 
+#: CAL-02 documented drift threshold: the IVP arm's OOS mean RMSE must stay within
+#: 115% of the explicit arm's OOS mean RMSE (per Phase 5 success criterion 1).
+IVP_DRIFT_RMSE_REL_TOL = 1.15
+
+_DRIFT_VARIABLES = ("air_temperature_c", "relative_humidity_percent", "vapour_pressure_pa", "co2_ppm")
+
+
+@dataclass(frozen=True)
+class GreenLightIVPDriftCheck:
+    """OOS mean-RMSE comparison of the explicit vs IVP replay arms (CAL-02)."""
+
+    explicit_oos_rmse: dict[str, float]
+    ivp_oos_rmse: dict[str, float]
+    ratio: dict[str, float]
+    within_115pct: bool
+
+
+def _greenlight_open_loop_param_kwargs(
+    parameters: GreenLightCalibrationParameters,
+) -> dict[str, float | bool]:
+    """Map calibration parameters onto simulate_greenlight_open_loop kwargs (names match)."""
+
+    return {field: getattr(parameters, field) for field in GreenLightCalibrationParameters.__dataclass_fields__}
+
+
+def _greenlight_oos_mean_rmse(
+    oos_periods: tuple[tuple[CalibrationClimateRecord, ...], ...],
+    parameters: GreenLightCalibrationParameters,
+    *,
+    installation: str,
+    project: GreenhouseProject | None,
+    ivp_options: ScipyIVPOptions | None,
+) -> dict[str, float]:
+    """Mean reported RMSE per variable over the OOS periods for a single arm."""
+
+    series: dict[str, list[float]] = {name: [] for name in _DRIFT_VARIABLES}
+    for period in oos_periods:
+        result = simulate_greenlight_open_loop(
+            period,
+            installation=installation,
+            project=project,
+            ivp_options=ivp_options,
+            **_greenlight_open_loop_param_kwargs(parameters),
+        )
+        for name in _DRIFT_VARIABLES:
+            if name in result.metrics:
+                series[name].append(result.metrics[name].rmse)
+    return {name: mean(values) for name, values in series.items() if values}
+
+
+def greenlight_ivp_drift_check(
+    records: tuple[CalibrationClimateRecord, ...],
+    parameters: GreenLightCalibrationParameters,
+    *,
+    installation: str,
+    ivp_options: ScipyIVPOptions | None,
+    period_days: float = 1.0,
+    stride_days: float = 8.0,
+    max_periods: int = 14,
+    project: GreenhouseProject | None = None,
+) -> GreenLightIVPDriftCheck:
+    """Compare explicit vs IVP OOS mean RMSE and gate the 115% drift threshold (CAL-02).
+
+    ``period[0]`` is treated as in-sample and ``period[1:]`` as out-of-sample (the
+    ``audit_calibration_out_of_sample`` precedent). Two replay passes run over the same
+    OOS split: one explicit (``ivp_options=None``) and one with the passed ``ivp_options``.
+    The comparator only reads reported ``result.metrics[var].rmse`` values — no clipping
+    guards are introduced here.
+    """
+
+    # Lazy import avoids an analysis-layer import cycle (greenlight_periods imports this module).
+    from greenflux.analysis.greenlight_periods import split_greenlight_records_into_periods
+
+    periods = split_greenlight_records_into_periods(
+        records,
+        period_days=period_days,
+        stride_days=stride_days,
+        max_periods=max_periods,
+    )
+    oos_periods = periods[1:]
+    explicit_oos_rmse = _greenlight_oos_mean_rmse(
+        oos_periods, parameters, installation=installation, project=project, ivp_options=None
+    )
+    ivp_oos_rmse = _greenlight_oos_mean_rmse(
+        oos_periods, parameters, installation=installation, project=project, ivp_options=ivp_options
+    )
+    ratio = {
+        name: (ivp_oos_rmse[name] / explicit_oos_rmse[name]) if explicit_oos_rmse[name] > 0.0 else 0.0
+        for name in explicit_oos_rmse
+        if name in ivp_oos_rmse
+    }
+    within_115pct = all(
+        ivp_oos_rmse[name] <= IVP_DRIFT_RMSE_REL_TOL * explicit_oos_rmse[name]
+        for name in explicit_oos_rmse
+        if name in ivp_oos_rmse
+    )
+    return GreenLightIVPDriftCheck(
+        explicit_oos_rmse=explicit_oos_rmse,
+        ivp_oos_rmse=ivp_oos_rmse,
+        ratio=ratio,
+        within_115pct=within_115pct,
+    )
+
+
 def _project_with_greenlight_calibration(
     project: GreenhouseProject,
     *,
@@ -2560,9 +2664,11 @@ def _metrics_payload(regime_metrics: dict[str, dict[str, RegressionMetrics]]) ->
 __all__ = [
     "GREENLIGHT_CO2_CAPACITY_MG_M2_S",
     "GREENLIGHT_FLOOR_AREA_M2",
+    "IVP_DRIFT_RMSE_REL_TOL",
     "GreenLightCalibrationParameters",
     "GreenLightCalibrationSplitResult",
     "GreenLightCalibrationObjective",
+    "GreenLightIVPDriftCheck",
     "GreenLightReplayCalibrationResult",
     "GreenLightHumidityControlCommand",
     "GreenLightHumidityControlInferenceSample",
@@ -2573,6 +2679,7 @@ __all__ = [
     "GreenLightValidationResult",
     "GreenLightFidelityTargets",
     "build_greenlight_project",
+    "greenlight_ivp_drift_check",
     "calibrate_and_validate_greenlight",
     "calibrate_greenlight_environment",
     "calibrate_greenlight_parameters",
