@@ -16,6 +16,7 @@ from greenflux.analysis.multiperiod_calibration import (
 )
 from greenflux.analysis.optimization import OptunaOptimizationOptions
 from greenflux.io.calibration_data import CalibrationClimateRecord
+from greenflux.simulators.scipy import ScipyIVPOptions
 
 
 def _record(index: int) -> CalibrationClimateRecord:
@@ -189,6 +190,37 @@ class GreenLightMultiPeriodCalibrationTest(unittest.TestCase):
 
         self.assertEqual(result.optimizer_evaluations, 3)
         self.assertTrue(result.optimizer_backend.startswith("optuna_staged"))
+
+    def test_staged_optuna_backend_runs_through_ivp_when_installed(self):
+        if importlib.util.find_spec("optuna") is None or importlib.util.find_spec("scipy") is None:
+            self.skipTest("Optuna and scipy are required for the staged IVP calibration case")
+        records = tuple(_record(index) for index in range(7))
+        parameters = GreenLightCalibrationParameters(
+            pipe_heat_transfer_multiplier=1.0,
+            effective_envelope_u_w_m2_k=2.0,
+            ventilation_opening_scale=1.0,
+            co2_injection_duty_factor=1.0,
+            condensation_multiplier=0.0,
+        )
+
+        result = calibrate_greenlight_multi_period(
+            records,
+            parameters,
+            installation="HPS",
+            period_days=900.0 / 86400.0,
+            stride_days=900.0 / 86400.0,
+            max_periods=2,
+            rounds=0,
+            backend="optuna-staged",
+            optuna_options=OptunaOptimizationOptions(trials=1, sampler_seed=11),
+            required_regime_samples={"co2_injection_on": 1},
+            ivp_options=ScipyIVPOptions(
+                method="RK45", relative_tolerance=1e-6, absolute_tolerance=1e-9
+            ),
+        )
+
+        self.assertTrue(result.optimizer_backend.startswith("optuna_staged"))
+        self.assertIsNotNone(result.parameters)
 
     def test_optuna_space_includes_coupling_and_condensation_parameters(self):
         parameters = GreenLightCalibrationParameters(

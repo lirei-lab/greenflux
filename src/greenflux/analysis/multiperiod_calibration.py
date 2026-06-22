@@ -19,6 +19,7 @@ from greenflux.analysis.reliability import (
 )
 from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects.schema import GreenhouseProject
+from greenflux.simulators.scipy import ScipyIVPOptions
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,7 @@ def calibrate_greenlight_multi_period(
     reliability_thresholds: GreenLightReliabilityThresholds = GREENLIGHT_SHORT_REPLAY_RELIABILITY_THRESHOLDS,
     required_regime_samples: dict[str, int] | None = None,
     project: GreenhouseProject | None = None,
+    ivp_options: ScipyIVPOptions | None = None,
 ) -> GreenLightMultiPeriodCalibrationResult:
     """Calibrate existing replay parameters against multiple independent periods.
 
@@ -162,6 +164,7 @@ def calibrate_greenlight_multi_period(
         max_periods=max_periods,
         required_regime_samples=required_regime_samples,
         project=project,
+        ivp_options=ivp_options,
     )
     current_score = objective.score(current_summary)
     history: list[tuple[str, float, GreenLightCalibrationParameters]] = [("initial", current_score, current)]
@@ -181,6 +184,7 @@ def calibrate_greenlight_multi_period(
                 max_periods=max_periods,
                 required_regime_samples=required_regime_samples,
                 project=project,
+                ivp_options=ivp_options,
             ),
             _optuna_parameters(current),
             options=optuna_options or OptunaOptimizationOptions(trials=80, sampler_seed=7),
@@ -198,6 +202,7 @@ def calibrate_greenlight_multi_period(
                 stride_days=stride_days,
                 max_periods=max_periods,
                 required_regime_samples=required_regime_samples,
+                ivp_options=ivp_options,
             )
             current_score = optimizer_result.score
             history.append(("optuna", current_score, current))
@@ -223,6 +228,8 @@ def calibrate_greenlight_multi_period(
                     stride_days=stride_days,
                     max_periods=max_periods,
                     required_regime_samples=required_regime_samples,
+                    project=project,
+                    ivp_options=ivp_options,
                 ),
                 stage_parameters,
                 options=stage_options,
@@ -241,6 +248,7 @@ def calibrate_greenlight_multi_period(
                     max_periods=max_periods,
                     required_regime_samples=required_regime_samples,
                     project=project,
+                    ivp_options=ivp_options,
                 )
                 current_score = optimizer_result.score
                 history.append((f"optuna_{stage_name}", current_score, current))
@@ -261,6 +269,7 @@ def calibrate_greenlight_multi_period(
                         max_periods=max_periods,
                         required_regime_samples=required_regime_samples,
                         project=project,
+                        ivp_options=ivp_options,
                     )
                     trial_score = objective.score(trial_summary)
                     if trial_score < selected_score:
@@ -313,6 +322,7 @@ def _evaluate_parameters(
     max_periods: int | None,
     required_regime_samples: dict[str, int] | None,
     project: GreenhouseProject | None = None,
+    ivp_options: ScipyIVPOptions | None = None,
 ) -> GreenLightPeriodValidationSummary:
     return validate_greenlight_periods(
         records,
@@ -323,6 +333,7 @@ def _evaluate_parameters(
         max_periods=max_periods,
         required_regime_samples=required_regime_samples,
         project=project,
+        ivp_options=ivp_options,
     )
 
 
@@ -355,6 +366,7 @@ def _optuna_objective(
     max_periods: int | None,
     required_regime_samples: dict[str, int] | None,
     project: GreenhouseProject | None = None,
+    ivp_options: ScipyIVPOptions | None = None,
 ):
     def score(values: dict[str, float]) -> float:
         parameters = _parameters_from_trial(base_parameters, values)
@@ -367,6 +379,7 @@ def _optuna_objective(
             max_periods=max_periods,
             required_regime_samples=required_regime_samples,
             project=project,
+            ivp_options=ivp_options,
         )
         return objective.score(summary)
 

@@ -17,6 +17,7 @@ from greenflux.analysis.greenlight_validation import (
 )
 from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects.schema import GreenhouseProject
+from greenflux.simulators.scipy import ScipyIVPOptions
 
 
 DEFAULT_REQUIRED_REGIME_SAMPLES: dict[str, int] = {
@@ -212,6 +213,7 @@ def validate_greenlight_periods(
     min_duration_days: float | None = None,
     required_regime_samples: dict[str, int] | None = None,
     project: GreenhouseProject | None = None,
+    ivp_options: ScipyIVPOptions | None = None,
 ) -> GreenLightPeriodValidationSummary:
     selected_stride_days = period_days if stride_days is None else stride_days
     selected_min_samples = int(period_days * 288 * 0.9) if min_samples is None else min_samples
@@ -229,6 +231,7 @@ def validate_greenlight_periods(
             period_records,
             installation=installation,
             project=project,
+            ivp_options=ivp_options,
             pipe_heat_transfer_multiplier=parameters.pipe_heat_transfer_multiplier,
             effective_envelope_u_w_m2_k=parameters.effective_envelope_u_w_m2_k,
             ventilation_opening_scale=parameters.ventilation_opening_scale,
