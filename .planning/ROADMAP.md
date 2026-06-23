@@ -138,7 +138,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 
-- [~] 05-02-PLAN.md — CAL-02 pre-recalibration drift gate: IVP-with-existing-params OOS RMSE ≤115% explicit on HPS+LED; committed artifact + blocking go/no-go (wave 2) — Task 1 done (artifact committed, both installations within 115%); awaiting blocking go/no-go checkpoint
+- [x] 05-02-PLAN.md — CAL-02 pre-recalibration drift gate: IVP-with-existing-params OOS RMSE ≤115% explicit on HPS+LED; committed artifact + blocking go/no-go (wave 2) — COMPLETE: gate PASSED (both installations within 115%, max ratio 1.0027) and human-approved; 05-03 unblocked
 
 **Wave 3** *(blocked on Wave 2 / drift gate passing)*
 
@@ -160,4 +160,4 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
 | 4. Replay and Project-Run Wiring | 4/4 | Complete    | 2026-06-20 |
-| 5. Recalibration and Promotion | 1/5 | In progress | - |
+| 5. Recalibration and Promotion | 2/5 | In progress | - |
