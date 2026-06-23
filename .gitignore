@@ -24,6 +24,10 @@ outputs/*
 !outputs/calibration/
 outputs/calibration/*
 !outputs/calibration/ivp_drift_check.json
+# CAL-01 staged-Optuna-through-IVP deliverables (Plan 05-03), tracked like the drift gate.
+!outputs/calibration/ivp_params_hps.json
+!outputs/calibration/ivp_params_led.json
+!outputs/calibration/ivp_explicit_degradation.json
 projects/*/calibration/
 projects/*/results/
 
