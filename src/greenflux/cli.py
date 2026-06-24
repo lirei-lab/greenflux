@@ -29,7 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_run.add_argument("--output-dir", type=Path, help="override the default project-local results directory")
     project_run.add_argument("--data-root", type=Path, default=Path("data/raw"), help="root for external measured datasets")
     project_run.add_argument("--constant-controls", action="store_true", help="ignore measured actuator/control signals when available")
-    project_run.add_argument("--solver", choices=("fixed", "ivp"), default="fixed", help="integration solver for greenhouse unit runs")
+    project_run.add_argument("--solver", choices=("fixed", "ivp"), default="ivp", help="integration solver for greenhouse unit runs (ivp recommended)")
     project_run.add_argument("--ivp-method", default="RK45", help="SciPy solve_ivp method used when --solver=ivp")
     project_run.add_argument("--ivp-rtol", type=float, default=1e-6, help="relative tolerance used when --solver=ivp")
     project_run.add_argument("--ivp-atol", type=float, default=1e-9, help="absolute tolerance used when --solver=ivp")
