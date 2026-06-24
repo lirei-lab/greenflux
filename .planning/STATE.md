@@ -2,10 +2,10 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Phase 05 Plan 05 complete (CAL-04 promotion; CLI --solver default flipped fixed→ivp, docs benchmark rewritten with final recalibrated numbers, analysis import cycle fixed; full suite 482 passed + parity gate green) — Phase 05 done, milestone promotion criterion met
-last_updated: "2026-06-24T00:00:00.000Z"
-last_activity: 2026-06-24 -- Completed 05-05 (CAL-04 IVP promotion; cli default=ivp, docs rewritten, Rule-1 import-cycle fix); Phase 05 5/5 complete
+status: completed
+stopped_at: "Phase 05 Plan 05 complete (CAL-04 promotion: CLI default=ivp, docs benchmark rewritten with final recalibrated numbers, Rule-1 analysis import-cycle fix; full suite 482 passed + parity gate green). Phase 05 is 5/5 — milestone promotion criterion met."
+last_updated: "2026-06-24T13:04:49.522Z"
+last_activity: 2026-06-24
 progress:
   total_phases: 5
   completed_phases: 5
@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-06-15)
 
 ## Current Position
 
-Phase: 05 (Recalibration and Promotion) — COMPLETE
-Plan: 5 of 5 (complete)
+Phase: 5
+Plan: Not started
 Status: Phase 05 complete — Plan 05 (CAL-04 promotion) done: IVP is the recommended CLI default, docs benchmark rewritten with final recalibrated numbers, full suite + parity gate green; milestone promotion criterion met
-Last activity: 2026-06-24 -- Completed 05-05 (cli default=ivp; docs rewrite; Rule-1 analysis import-cycle fix)
+Last activity: 2026-06-24
 
 Progress: [██████████] 100% (5 of 5 phase-5 plans complete)
 
@@ -36,7 +36,7 @@ Progress: [██████████] 100% (5 of 5 phase-5 plans complete)
 
 **Velocity:**
 
-- Total plans completed: 6
+- Total plans completed: 11
 - Average duration: -
 - Total execution time: 0 hours
 
@@ -46,6 +46,7 @@ Progress: [██████████] 100% (5 of 5 phase-5 plans complete)
 |-------|-------|-------|----------|
 | 01 | 2 | - | - |
 | 02 | 4 | - | - |
+| 5 | 5 | - | - |
 
 **Recent Trend:**
 

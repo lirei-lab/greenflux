@@ -17,7 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Nine-State Derivative Extension** - Atomic five-location extension of `greenhouse_unit_ode.py` to carry thermal-mass, moisture-buffer, smooth saturation sink, and clip diagnostics (completed 2026-06-18)
 - [x] **Phase 3: Parity Harness** - Hard correctness gate: automated 24 h + 72 h parity tests against fine-step explicit gold standard; blocks all downstream work (completed 2026-06-19)
 - [x] **Phase 4: Replay and Project-Run Wiring** - IVP path wired into `simulate_greenlight_open_loop` and `project-run`; CO2 setpoint controller in input schedule; conservation diagnostics present (completed 2026-06-20)
-- [ ] **Phase 5: Recalibration and Promotion** - Multi-period Optuna recalibration through IVP path, accuracy gain measurement, and IVP promoted to recommended default
+- [x] **Phase 5: Recalibration and Promotion** - Multi-period Optuna recalibration through IVP path, accuracy gain measurement, and IVP promoted to recommended default (completed 2026-06-24)
 
 ## Phase Details
 
