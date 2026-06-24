@@ -147,7 +147,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
-- [ ] 05-05-PLAN.md — CAL-04 promotion: flip CLI `--solver` default to `ivp`, rewrite `docs/numerical_solvers.md` benchmark with final numbers, full suite green (wave 4)
+- [x] 05-05-PLAN.md — CAL-04 promotion: flip CLI `--solver` default to `ivp`, rewrite `docs/numerical_solvers.md` benchmark with final numbers, full suite green (wave 4) — COMPLETE: `cli.py` default flipped fixed→ivp (`--solver fixed` retained byte-stable), docs benchmark rewritten with final committed drift/degradation/audit numbers + reliability and diagnostic-ringing caveats; Rule-1 fix of a 05-01-introduced analysis import cycle (`greenlight_periods ↔ greenlight_validation`) via a neutral `greenlight_period_windows` module; full suite 482 passed / 1 skipped + parity gate 6 passed; `projects/` untouched
 
 ## Progress
 
@@ -160,4 +160,4 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
 | 4. Replay and Project-Run Wiring | 4/4 | Complete    | 2026-06-20 |
-| 5. Recalibration and Promotion | 4/5 | In progress | - |
+| 5. Recalibration and Promotion | 5/5 | Complete    | 2026-06-24 |

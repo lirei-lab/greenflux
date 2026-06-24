@@ -37,9 +37,9 @@ Requirements for this milestone. Each maps to a roadmap phase.
 ### Recalibration & Promotion
 
 - [x] **CAL-01**: Parameters are recalibrated through the IVP replay path via multi-period staged Optuna (≥12 periods), gated on the parity test passing
-- [ ] **CAL-02**: A pre-recalibration drift check confirms the IVP path (with existing params) tracks the explicit OOS within a documented threshold before Optuna runs
+- [x] **CAL-02**: A pre-recalibration drift check confirms the IVP path (with existing params) tracks the explicit OOS within a documented threshold before Optuna runs
 - [x] **CAL-03**: The adaptive-accuracy gain vs the coarse 300 s explicit is measured and documented (e.g. venting-needle / supersaturation reduction on the 14-window audit)
-- [ ] **CAL-04**: IVP is promoted to the recommended default (CLI default + docs updated) once recalibration completes and OOS RMSE is documented for both paths
+- [x] **CAL-04**: IVP is promoted to the recommended default (CLI default + docs updated) once recalibration completes and OOS RMSE is documented for both paths
 
 ## v2 Requirements
 
@@ -84,9 +84,9 @@ Which phases cover which requirements. Finalized during roadmap creation.
 | WIRE-03 | Phase 4 | Complete |
 | WIRE-04 | Phase 4 | Complete |
 | CAL-01 | Phase 5 | Complete (05-03) |
-| CAL-02 | Phase 5 | Pending |
+| CAL-02 | Phase 5 | Complete (05-02) |
 | CAL-03 | Phase 5 | Complete (05-04) |
-| CAL-04 | Phase 5 | Pending |
+| CAL-04 | Phase 5 | Complete (05-05) |
 
 **Coverage:**
 
