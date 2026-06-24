@@ -795,8 +795,7 @@ def greenlight_ivp_drift_check(
     guards are introduced here.
     """
 
-    # Lazy import avoids an analysis-layer import cycle (greenlight_periods imports this module).
-    from greenflux.analysis.greenlight_periods import split_greenlight_records_into_periods
+    from greenflux.analysis.greenlight_period_windows import split_greenlight_records_into_periods
 
     periods = split_greenlight_records_into_periods(
         records,

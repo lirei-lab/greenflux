@@ -15,6 +15,7 @@ from greenflux.analysis.greenlight_validation import (
     greenlight_regime_sample_counts,
     simulate_greenlight_open_loop,
 )
+from greenflux.analysis.greenlight_period_windows import split_greenlight_records_into_periods
 from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects.schema import GreenhouseProject
 from greenflux.simulators.scipy import ScipyIVPOptions
@@ -125,40 +126,6 @@ class GreenLightPeriodValidationSummary:
             "sufficient_humidity_control_inference": _period_collection_humidity_payload(self.sufficient_periods),
             "periods": [period.as_dict() for period in self.evaluated_periods],
         }
-
-
-def split_greenlight_records_into_periods(
-    records: tuple[CalibrationClimateRecord, ...],
-    *,
-    period_days: float,
-    stride_days: float | None = None,
-    max_periods: int | None = None,
-) -> tuple[tuple[CalibrationClimateRecord, ...], ...]:
-    if period_days <= 0.0:
-        raise ValueError("period_days must be positive")
-    selected_stride_days = period_days if stride_days is None else stride_days
-    if selected_stride_days <= 0.0:
-        raise ValueError("stride_days must be positive")
-    if max_periods is not None and max_periods <= 0:
-        raise ValueError("max_periods must be positive")
-    if len(records) < 3:
-        return ()
-
-    start_time_s = records[0].time_s
-    final_time_s = records[-1].time_s
-    period_s = period_days * 86400.0
-    stride_s = selected_stride_days * 86400.0
-    periods: list[tuple[CalibrationClimateRecord, ...]] = []
-    window_start = start_time_s
-    while window_start + period_s <= final_time_s + 1.0e-9:
-        window_end = window_start + period_s
-        period_records = tuple(record for record in records if window_start <= record.time_s <= window_end)
-        if len(period_records) >= 3:
-            periods.append(period_records)
-        if max_periods is not None and len(periods) >= max_periods:
-            break
-        window_start += stride_s
-    return tuple(periods)
 
 
 def greenlight_period_sufficiency(
