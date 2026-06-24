@@ -2,8 +2,6 @@ import importlib.util
 import unittest
 from pathlib import Path
 
-import pytest
-
 from greenflux.systems.examples import (
     load_example_tables,
     run_global_system_1,
@@ -47,10 +45,6 @@ class ExamplesTest(unittest.TestCase):
 
 
 class AuditOutOfSampleDeltaKeysTest(unittest.TestCase):
-    @pytest.mark.xfail(
-        reason="needle_reduction/ringing_reduction keys land with the IVP arm in Plan 05-04",
-        strict=True,
-    )
     def test_audit_payload_exposes_fixed_vs_ivp_delta_keys(self):
         if importlib.util.find_spec("scipy") is None:
             self.skipTest("scipy is required for the IVP audit arm")
@@ -73,9 +67,9 @@ class AuditOutOfSampleDeltaKeysTest(unittest.TestCase):
             )
             payload[installation] = block
 
-        # NOTE: the assertion target MUST be the not-yet-existing fixed-vs-IVP delta keys
-        # so this strict xfail stays a genuine XFAIL (not XPASS) until Plan 05-04 adds the
-        # IVP audit arm and emits needle_reduction/ringing_reduction.
+        # Plan 05-04 added the IVP audit arm: each installation block now carries the
+        # fixed-coarse-vs-IVP needle_reduction (per-variable increment-RMSE delta) and
+        # ringing_reduction (supersaturation-excess delta) keys.
         for inst in ("HPS", "LED"):
             self.assertIn("needle_reduction", payload[inst])
             self.assertIn("ringing_reduction", payload[inst])
