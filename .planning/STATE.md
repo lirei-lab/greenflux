@@ -4,7 +4,7 @@ milestone: v1.0
 milestone_name: milestone
 status: completed
 stopped_at: "Phase 05 Plan 05 complete (CAL-04 promotion: CLI default=ivp, docs benchmark rewritten with final recalibrated numbers, Rule-1 analysis import-cycle fix; full suite 482 passed + parity gate green). Phase 05 is 5/5 — milestone promotion criterion met."
-last_updated: "2026-06-24T13:04:49.522Z"
+last_updated: "2026-06-24T13:05:00.124Z"
 last_activity: 2026-06-24
 progress:
   total_phases: 5
@@ -36,7 +36,7 @@ Progress: [██████████] 100% (5 of 5 phase-5 plans complete)
 
 **Velocity:**
 
-- Total plans completed: 11
+- Total plans completed: 16
 - Average duration: -
 - Total execution time: 0 hours
 
