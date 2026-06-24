@@ -54,24 +54,34 @@ def _default_ivp_options():
     )
 
 
-def _supersaturation_excess_pa(result) -> float:
-    """Condensation-ringing diagnostic: summed vapour-pressure excess above saturation.
+def _supersaturation_ringing_pa(result) -> float:
+    """Condensation-ringing diagnostic: total supersaturation the path produced (Pa).
 
-    Reads the replay samples and sums ``max(simulated_vapour_pressure_pa -
-    saturated_vapour_pressure(simulated_air_temperature_c), 0)`` over every sample.
-    This is the supersaturation a hard saturation clip would have to remove; it is a
-    *reported diagnostic* derived from existing sample fields (no new clamp is added to
-    the physics path — anti-pattern guard / T-05-04-02). A path that rings into and out
-    of supersaturation accumulates a larger excess than one that relaxes smoothly.
+    This is symmetric across the two integrators, reading *only* existing reported
+    diagnostics (no new clamp — anti-pattern guard / T-05-04-02):
+
+    - Explicit fixed-step path: it HARD-CLIPS supersaturation each step, so the sampled
+      state never sits above saturation; the ringing it experienced is the magnitude it
+      had to remove, surfaced as
+      ``explicit_vapour_pressure_supersaturation_clipping_total_pa``.
+    - IVP path: it absorbs supersaturation through the smooth saturation-relaxation sink
+      (DERIV-03) and never hard-clips, so the supersaturation it produced shows up as the
+      residual excess above saturation in the sampled state — summed here from the
+      samples.
+
+    Summing both gives "how much supersaturation the path produced", so a larger value
+    means more condensation ringing. This is a RELATIVE comparison of a diagnostic, NOT a
+    sink/clip integral-equivalence claim (Pitfall 3).
     """
 
-    total = 0.0
+    clip_total = getattr(result, "explicit_vapour_pressure_supersaturation_clipping_total_pa", 0.0)
+    residual_excess = 0.0
     for sample in result.samples:
         saturation_pa = saturated_vapour_pressure(sample.simulated_air_temperature_c)
         excess = sample.simulated_vapour_pressure_pa - saturation_pa
         if excess > 0.0:
-            total += excess
-    return total
+            residual_excess += excess
+    return clip_total + residual_excess
 
 
 def _profile_parameters(project: GreenhouseProject) -> GreenLightCalibrationParameters:
@@ -161,7 +171,7 @@ def _evaluate_period_dynamics(
     for name in VARIABLES:
         if name in dynamic:
             row[f"needle:{name}"] = dynamic[name].increments.rmse
-    row["ringing"] = _supersaturation_excess_pa(result)
+    row["ringing"] = _supersaturation_ringing_pa(result)
     return row
 
 
@@ -422,9 +432,14 @@ def _write_ivp_audit_report(blocks: dict[str, dict[str, Any]], path: Path, *, ma
                 f"| {stats['relative_reduction_mean']:.2%} |"
             )
         lines.append("")
-        lines.append("### Condensation-ringing reduction (supersaturation excess)")
+        lines.append("### Condensation-ringing reduction (supersaturation produced)")
         lines.append("")
-        lines.append("| windows | coarse excess (Pa) | IVP excess (Pa) | abs. reduction (Pa) | rel. reduction |")
+        lines.append(
+            "Coarse = explicit hard-clip magnitude removed; IVP = residual supersaturation above "
+            "saturation (smooth relaxation sink, no hard clip). Both = total supersaturation the path produced."
+        )
+        lines.append("")
+        lines.append("| windows | coarse supersat (Pa) | IVP supersat (Pa) | abs. reduction (Pa) | rel. reduction |")
         lines.append("| ---: | ---: | ---: | ---: | ---: |")
         ringing = block.get("ringing_reduction", {})
         if ringing:

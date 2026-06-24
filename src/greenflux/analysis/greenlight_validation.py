@@ -230,6 +230,10 @@ class GreenLightValidationResult:
     ivp_co2_clipping_event_count: int = 0
     ivp_local_co2_clipping_event_count: int = 0
     ivp_moisture_buffer_clipping_event_count: int = 0
+    # Explicit fixed-step supersaturation clip magnitude summed over the replay (Pa);
+    # 0 on the IVP path (smooth saturation-relaxation sink, no hard clip). Reported
+    # *_clipping_* diagnostic for the CAL-03 condensation-ringing audit (Plan 05-04).
+    explicit_vapour_pressure_supersaturation_clipping_total_pa: float = 0.0
 
     def assessment(self) -> str:
         temp = self.metrics["air_temperature_c"].rmse
@@ -569,6 +573,13 @@ def simulate_greenlight_open_loop(
     ivp_co2_clips = 0
     ivp_local_co2_clips = 0
     ivp_moisture_buffer_clips = 0
+    # Explicit-path supersaturation diagnostic (stays 0 on the IVP path, which absorbs
+    # supersaturation through the smooth saturation-relaxation sink rather than a hard
+    # clip). This sums the per-step ``vapour_pressure_supersaturation_clipping_pa`` flux
+    # the explicit fixed-step path had to remove — a reported *_clipping_* diagnostic
+    # (NOT a new clamp), exposed so the CAL-03 audit can read the explicit arm's
+    # condensation-ringing magnitude symmetrically against the IVP arm.
+    explicit_supersaturation_clip_total_pa = 0.0
     for index, record in enumerate(records[:-1]):
         next_record = records[index + 1]
         dt_s = next_record.time_s - record.time_s
@@ -665,6 +676,7 @@ def simulate_greenlight_open_loop(
                 inputs = _interval_inputs(record.time_s + sub_index * sub_dt_s, state)
                 step = unit.step(state, inputs, dt_s=sub_dt_s, time_s=record.time_s + sub_index * sub_dt_s)
                 state = step.state
+                explicit_supersaturation_clip_total_pa += step.fluxes.vapour_pressure_supersaturation_clipping_pa
         samples.append(
             _sample_from_state(
                 next_record,
@@ -709,6 +721,7 @@ def simulate_greenlight_open_loop(
         ivp_co2_clipping_event_count=ivp_co2_clips,
         ivp_local_co2_clipping_event_count=ivp_local_co2_clips,
         ivp_moisture_buffer_clipping_event_count=ivp_moisture_buffer_clips,
+        explicit_vapour_pressure_supersaturation_clipping_total_pa=explicit_supersaturation_clip_total_pa,
     )
 
 

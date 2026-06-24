@@ -1,0 +1,150 @@
+{
+  "HPS": {
+    "arms": [
+      {
+        "label": "project_replay_cal",
+        "summary": {
+          "air_temperature_c": {
+            "in_sample": 2.0263769322809533,
+            "oos_max": 3.6063141368397447,
+            "oos_mean": 2.4115426752013613,
+            "oos_median": 2.4202536512490367
+          },
+          "co2_ppm": {
+            "in_sample": 102.310612214093,
+            "oos_max": 220.22126163417337,
+            "oos_mean": 57.37585956024384,
+            "oos_median": 45.36889269802993
+          },
+          "period_count": 14,
+          "relative_humidity_percent": {
+            "in_sample": 16.006718917083507,
+            "oos_max": 13.908430358251337,
+            "oos_mean": 8.456423803519437,
+            "oos_median": 8.380071773449865
+          },
+          "vapour_pressure_pa": {
+            "in_sample": 339.85822655489113,
+            "oos_max": 564.7756968040237,
+            "oos_mean": 304.658536530933,
+            "oos_median": 265.25416503052514
+          }
+        }
+      }
+    ],
+    "installation": "HPS",
+    "needle_reduction": {
+      "air_temperature_c": {
+        "absolute_reduction_mean": 0.15908272715623145,
+        "coarse_increment_rmse_mean": 0.5462196694772773,
+        "ivp_increment_rmse_mean": 0.38713694232104584,
+        "relative_reduction_mean": 0.2850112505302513,
+        "window_count": 14
+      },
+      "co2_ppm": {
+        "absolute_reduction_mean": 7.259720246303875,
+        "coarse_increment_rmse_mean": 44.81453384948158,
+        "ivp_increment_rmse_mean": 37.554813603177706,
+        "relative_reduction_mean": 0.21976197055269886,
+        "window_count": 14
+      },
+      "relative_humidity_percent": {
+        "absolute_reduction_mean": 6.952533756882593,
+        "coarse_increment_rmse_mean": 8.598150224230787,
+        "ivp_increment_rmse_mean": 1.6456164673481934,
+        "relative_reduction_mean": 0.604167852809398,
+        "window_count": 14
+      },
+      "vapour_pressure_pa": {
+        "absolute_reduction_mean": 123.06900277234722,
+        "coarse_increment_rmse_mean": 173.34941393802498,
+        "ivp_increment_rmse_mean": 50.28041116567777,
+        "relative_reduction_mean": 0.5059270436885971,
+        "window_count": 14
+      }
+    },
+    "period_days": 1.0,
+    "ringing_reduction": {
+      "absolute_reduction_mean": 3320.9837405448825,
+      "coarse_supersaturation_excess_pa_mean": 3403.3306824241054,
+      "ivp_supersaturation_excess_pa_mean": 82.34694187922295,
+      "relative_reduction_mean": 0.6844685898921922,
+      "window_count": 14
+    },
+    "stride_days": 8.0
+  },
+  "LED": {
+    "arms": [
+      {
+        "label": "project_replay_cal",
+        "summary": {
+          "air_temperature_c": {
+            "in_sample": 4.200976753217104,
+            "oos_max": 4.119614475715511,
+            "oos_mean": 2.0164046093577377,
+            "oos_median": 1.8956070051180678
+          },
+          "co2_ppm": {
+            "in_sample": 105.75401754906899,
+            "oos_max": 209.10825084187584,
+            "oos_mean": 81.8565980071251,
+            "oos_median": 69.43273934707007
+          },
+          "period_count": 14,
+          "relative_humidity_percent": {
+            "in_sample": 17.203695452536905,
+            "oos_max": 10.588863278013934,
+            "oos_mean": 7.4145831469773436,
+            "oos_median": 7.504539417958119
+          },
+          "vapour_pressure_pa": {
+            "in_sample": 349.25500193987483,
+            "oos_max": 480.9320692518418,
+            "oos_mean": 255.6591360694272,
+            "oos_median": 212.837343032071
+          }
+        }
+      }
+    ],
+    "installation": "LED",
+    "needle_reduction": {
+      "air_temperature_c": {
+        "absolute_reduction_mean": 0.06621359616555425,
+        "coarse_increment_rmse_mean": 0.5165272530927584,
+        "ivp_increment_rmse_mean": 0.45031365692720415,
+        "relative_reduction_mean": 0.1856767204390542,
+        "window_count": 14
+      },
+      "co2_ppm": {
+        "absolute_reduction_mean": 0.5456688073302279,
+        "coarse_increment_rmse_mean": 25.03518869739587,
+        "ivp_increment_rmse_mean": 24.489519890065644,
+        "relative_reduction_mean": 0.04048122234203584,
+        "window_count": 14
+      },
+      "relative_humidity_percent": {
+        "absolute_reduction_mean": 1.2074782336807777,
+        "coarse_increment_rmse_mean": 2.456434909286315,
+        "ivp_increment_rmse_mean": 1.2489566756055372,
+        "relative_reduction_mean": 0.4241521031168303,
+        "window_count": 14
+      },
+      "vapour_pressure_pa": {
+        "absolute_reduction_mean": 25.577281898090465,
+        "coarse_increment_rmse_mean": 74.22579742225193,
+        "ivp_increment_rmse_mean": 48.648515524161475,
+        "relative_reduction_mean": 0.3145699189863392,
+        "window_count": 14
+      }
+    },
+    "period_days": 1.0,
+    "ringing_reduction": {
+      "absolute_reduction_mean": 407.64980303994184,
+      "coarse_supersaturation_excess_pa_mean": 486.194020702415,
+      "ivp_supersaturation_excess_pa_mean": 78.54421766247314,
+      "relative_reduction_mean": 0.39294838087688416,
+      "window_count": 14
+    },
+    "stride_days": 8.0
+  }
+}

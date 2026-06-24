@@ -28,6 +28,9 @@ outputs/calibration/*
 !outputs/calibration/ivp_params_hps.json
 !outputs/calibration/ivp_params_led.json
 !outputs/calibration/ivp_explicit_degradation.json
+# CAL-03 14-window IVP-vs-coarse adaptive-accuracy audit deliverables (Plan 05-04).
+!outputs/calibration/ivp_audit_14window.json
+!outputs/calibration/ivp_audit_14window.md
 projects/*/calibration/
 projects/*/results/
 
