@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 05 Plan 03 complete (CAL-01 staged Optuna through IVP; within_15pct true both, HPS improves; human-accepted with reliability_accepted:false caveat from tight 3-trial budget) — Plans 05-04 / 05-05 next
+stopped_at: Phase 05 Plan 04 complete (CAL-03 14-window adaptive-accuracy audit; venting-needle + condensation-ringing reductions quantified for HPS+LED, human-approved; symmetric ringing metric correction applied) — Plan 05-05 (CAL-04 promotion) next
 last_updated: "2026-06-24T00:00:00.000Z"
-last_activity: 2026-06-24 -- Finalized 05-03 (recalibration artifacts committed; degradation gate green both; SUMMARY written); next is 05-04 audit + 05-05 promotion
+last_activity: 2026-06-24 -- Finalized 05-04 (audit artifacts committed; metric gate approved; SUMMARY written); next is 05-05 promotion
 progress:
   total_phases: 5
   completed_phases: 4
   total_plans: 18
-  completed_plans: 16
-  percent: 89
+  completed_plans: 17
+  percent: 94
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-06-15)
 ## Current Position
 
 Phase: 05 (Recalibration and Promotion) — EXECUTING
-Plan: 4 of 5
-Status: Executing Phase 05 — Plan 03 complete (CAL-01 recalibration; degradation gate green both, human-accepted with reliability caveat); Plans 04 (audit) + 05 (promotion) next
-Last activity: 2026-06-24 -- Finalized 05-03 (IVP-fit param sets committed; within_15pct true HPS+LED, HPS improves)
+Plan: 5 of 5
+Status: Executing Phase 05 — Plan 04 complete (CAL-03 audit; venting-needle + condensation-ringing reductions quantified both installations, human-approved); Plan 05 (CAL-04 promotion) next
+Last activity: 2026-06-24 -- Finalized 05-04 (audit artifacts committed; metric gate approved; symmetric ringing metric correction)
 
-Progress: [██████░░░░] 60% (3 of 5 phase-5 plans complete; Plan 04 audit + Plan 05 promotion remain)
+Progress: [████████░░] 80% (4 of 5 phase-5 plans complete; Plan 05 promotion remains)
 
 ## Performance Metrics
 
@@ -69,6 +69,7 @@ Progress: [██████░░░░] 60% (3 of 5 phase-5 plans complete; P
 | Phase 05 P01 | ~35 min | 3 tasks | 9 files |
 | Phase 05 P02 | ~5 min | 2 tasks | 4 files |
 | Phase 05 P03 | ~23.3 min (Optuna) + ~3 min final | 3 tasks | 6 files |
+| Phase 05 P04 | ~12 min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -91,6 +92,7 @@ Recent decisions affecting current work:
 - [Phase 5 / 05-01, CAL-01..04]: One `ivp_options: ScipyIVPOptions | None = None` knob (default None = explicit, byte-stable) is now threaded through `validate_greenlight_periods` and the staged-Optuna chain (`calibrate_greenlight_multi_period` → `_optuna_objective`/`_evaluate_parameters`) straight into the `simulate_greenlight_open_loop` seam — never fork the loop. `greenlight_ivp_drift_check`/`GreenLightIVPDriftCheck` (CAL-02) compute a `within_115pct` gate (`IVP_DRIFT_RMSE_REL_TOL=1.15`) over two replay passes on the same OOS split (period[0] in-sample, period[1:] OOS), reading reported `metrics[var].rmse` only (no new `max(0.0,…)`). `ScipyIVPOptions` is a type-only import in the analysis modules; scipy/optuna stay lazy. Two strict-xfail scaffolds (CLI default-is-`ivp`, audit `needle_reduction`/`ringing_reduction` keys) assert the FUTURE state and auto-convert at the 05-05 / 05-04 flips. `examples/measure_ivp_trial_cost.py` sizes the Optuna budget (~4.3 s for a 600-record/2-period smoke run; measure a real ≥12-period trial before 05-03).
 - [Phase 5 / 05-03, CAL-01 — GATE PASSED, human-accepted 2026-06-24]: staged TPE Optuna recalibration ran through the IVP replay path (`max_periods=12`, `trials=3` sized from the measured `seconds_per_trial=53.0` under a 25-min cap, 9 evals/installation, ~23.3 min wall-time) for HPS and LED. IVP-fit params written as SEPARATE artifacts `outputs/calibration/ivp_params_{hps,led}.json` (A4 — `projects/` untouched, `git diff --stat projects/` empty). The explicit-degradation gate `ivp_explicit_degradation.json` is `within_15pct: true` for BOTH: HPS ratios 0.83–0.98 (IVP-fit params IMPROVE the explicit path on all four variables); LED 0.975–1.043 (worst +4.3% air_temperature). CAVEAT (human-accepted "accept — document caveat, proceed"): the calibration's internal `reliability_accepted` is FALSE for both — a consequence of the tight 3-trial budget under the 25-min cap (Optuna kept baseline in several stages). CAL-01's success criterion (converged + IVP param set + ≤15% degradation) is met regardless; a larger trial budget would be needed to earn reliability acceptance. Feeds Plan 05-05 docs benchmark. The driver is `examples/recalibrate_greenlight_ivp.py` (`--skip-optuna-if-cached` re-verifies degradation from cached params without re-paying the Optuna budget); scipy/optuna stay lazy.
 - [Phase 5 / 05-02, CAL-02 — GATE PASSED, human-approved 2026-06-23]: the pre-recalibration drift gate is GREEN on BOTH installations. `outputs/calibration/ivp_drift_check.json` (committed) shows per-variable IVP/explicit OOS RMSE ratios of ~0.994–1.003 (max 1.0027, LED relative humidity), so `within_115pct` is true for HPS and LED — Assumption A1 confirmed, no systematic derivative bias. `examples/run_ivp_drift_check.py` drives the Plan-05-01 `greenlight_ivp_drift_check` (RK45, rtol 1e-6/atol 1e-9, period 1.0 d, stride 8.0 d, ≤14 periods) reading existing `measured_replay` params immutably (explicit baseline untouched, T-05-02-02 intact); exit 0 iff both pass. `tests/test_greenlight_drift.py` asserts the artifact's gate (skips if absent). This gate is the HARD go/no-go for Plan 05-03 — staged Optuna recalibration is now UNBLOCKED.
+- [Phase 5 / 05-04, CAL-03 — GATE APPROVED, human-approved 2026-06-24]: the 14-window strided OOS audit now runs a coarse 300 s explicit arm (`integration_substeps=1`) and an IVP arm (RK45, rtol 1e-6/atol 1e-9), quantifying per-variable venting-needle reduction (`dynamic_metrics().increments.rmse` coarse-minus-IVP) and condensation-ringing reduction (supersaturation coarse-minus-IVP). Approved real numbers (mean over 14 windows, relative reductions): venting-needle — HPS air_temp 28.5% / RH 60.4% / vapour 50.6% / CO2 22.0%; LED air_temp 18.6% / RH 42.4% / vapour 31.5% / CO2 4.1% (IVP reduces the needle on every variable, both installations). Condensation-ringing — HPS 68.4% (3403→82 Pa); LED 39.3% (486→79 Pa). HONESTY NOTE: the ringing metric was corrected mid-run (Rule 1) to be SYMMETRIC — it compares the explicit arm's accumulated supersaturation hard-clip magnitude (a reported `*_clipping_*` diagnostic, no new clamp) against the IVP residual excess above saturation, avoiding the hard-clip masking pitfall (Pitfall 3 / threat T-05-04-01). Diagnostic-only; explicit path byte-stable; Phase 3 parity gate re-verified green (6 passed). Artifacts `outputs/calibration/ivp_audit_14window.{json,md}` committed (`4eacfe9`, `70673b1`); `projects/` untouched. These numbers are the canonical SOURCE for Plan 05-05's `docs/numerical_solvers.md` benchmark rewrite. gsd-tools unavailable on PATH — STATE/ROADMAP/REQUIREMENTS updated by direct edit (05-02/05-03 fallback pattern).
 - [Phase 4 / 04-03, WIRE-01 / WIRE-02 / D-01 / D-02]: `simulate_greenlight_open_loop(..., ivp_options=ScipyIVPOptions(...))` now runs a per-interval full-state `simulate_greenhouse_unit_ivp` (one `solve_ivp` per record, `max_step_s=dt_s`); `ivp_options=None` keeps the explicit dataset generator byte-for-byte unchanged. Both paths share ONE `_interval_inputs(time_s, state)` closure that calls `_co2_setpoint_dose_mg_m2_s` — CO2 controller in the input schedule, never in the derivative. Interval-end state is funnelled through one diagnostic `unit.step` -> `_sample_from_state` -> `_metrics` so metrics format is identical (SC-1). Per-interval `solve_ivp` statuses + four accumulated clip counts surfaced as default-valued fields on `GreenLightValidationResult` (SC-2 reads `ivp_solve_statuses`). Used scalar `atol` on the full path (Pitfall 5); full-state entry not climate-only (Pitfall 4).
 
 ### Pending Todos
@@ -114,5 +116,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-06-24T00:00:00.000Z
-Stopped at: Phase 05 Plan 03 complete (CAL-01 recalibration; degradation gate green both, human-accepted with reliability caveat)
-Resume file: None — continue with 05-04-PLAN.md (CAL-03 14-window audit) and 05-05-PLAN.md (CAL-04 promotion)
+Stopped at: Phase 05 Plan 04 complete (CAL-03 14-window adaptive-accuracy audit; needle + ringing reductions quantified both installations, human-approved; symmetric ringing metric correction)
+Resume file: None — continue with 05-05-PLAN.md (CAL-04 promotion: flip CLI `--solver` default to `ivp`, rewrite `docs/numerical_solvers.md` with the 05-04 audit numbers, full suite green)
