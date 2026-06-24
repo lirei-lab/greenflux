@@ -1,0 +1,323 @@
+{
+  "installation": "LED",
+  "objective": {
+    "co2_increment_scale_ppm": 80.0,
+    "co2_residual_scale_mg_m2_s": 1.0,
+    "co2_scale_ppm": 350.0,
+    "co2_weight": 1.0,
+    "heat_residual_scale_w_m2": 15.0,
+    "increment_weight": 0.35,
+    "insufficient_period_penalty": 10.0,
+    "relative_humidity_increment_scale_percent": 4.0,
+    "relative_humidity_scale_percent": 20.0,
+    "relative_humidity_weight": 1.0,
+    "residual_weight": 0.25,
+    "temperature_increment_scale_c": 0.8,
+    "temperature_scale_c": 5.0,
+    "temperature_weight": 1.0,
+    "vapour_pressure_increment_scale_pa": 120.0,
+    "vapour_pressure_scale_pa": 500.0,
+    "vapour_pressure_weight": 1.0,
+    "vapour_residual_scale_kg_m2_s": 4e-06
+  },
+  "optimizer_backend": "optuna_staged+thermal_ventilation:optuna:TPESampler+co2_distribution:optuna:TPESampler+vapour_condensation:optuna:TPESampler",
+  "optimizer_evaluations": 9,
+  "optimizer_message": "Completed 3 Optuna trials",
+  "parameters": {
+    "co2_capacity_multiplier": 0.9343701248090249,
+    "co2_injection_duty_factor": 0.25550410793751693,
+    "co2_injection_timing_blend": 0.910155590904367,
+    "co2_local_exchange_rate_s": 3.270759618806277e-05,
+    "co2_local_injection_capture_fraction": 0.7014683347812554,
+    "co2_local_volume_fraction": 0.689147819887145,
+    "co2_pulse_gain": 2.760403727398244,
+    "co2_pulse_time_constant_s": 1555.0285112355243,
+    "co2_sensor_global_weight": 0.6740614317491787,
+    "co2_ventilation_loss_multiplier": 0.34921318421668535,
+    "condensation_multiplier": 0.22868509871867912,
+    "cover_condensation_air_temperature_weight": 0.09001146901390072,
+    "cover_condensation_area_fraction": 0.1956193803863182,
+    "cover_condensation_heat_exchange_base_w_m2_k": 5.85444473035923,
+    "cover_condensation_time_constant_s": 5708.105214335262,
+    "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": 2.2871172338916033,
+    "dynamic_condensation_enabled": false,
+    "effective_envelope_u_w_m2_k": 3.6856995312884244,
+    "pipe_heat_transfer_multiplier": 0.5140628221540079,
+    "vent_area_multiplier": 2.3777966501196177,
+    "vent_discharge_coefficient": 1.1845926583976218,
+    "vent_flow_resistance_coefficient": 64.61950444925205,
+    "ventilation_opening_scale": 0.7137729240172508
+  },
+  "reliability": {
+    "accepted": false,
+    "checks": [
+      {
+        "comparator": ">=",
+        "limit": 1.0,
+        "name": "evaluated_period_count",
+        "passed": true,
+        "unit": "periods",
+        "value": 12.0
+      },
+      {
+        "comparator": ">=",
+        "limit": 0.9,
+        "name": "sufficient_fraction",
+        "passed": true,
+        "unit": "fraction",
+        "value": 1.0
+      },
+      {
+        "comparator": "<=",
+        "limit": 1.0,
+        "name": "horizon_days",
+        "passed": true,
+        "unit": "d",
+        "value": 1.0
+      },
+      {
+        "comparator": ">=",
+        "limit": 0.65,
+        "name": "period_pass_fraction",
+        "passed": false,
+        "unit": "fraction",
+        "value": 0.5
+      },
+      {
+        "comparator": "<=",
+        "limit": 3.0,
+        "name": "mean_temperature_rmse",
+        "passed": true,
+        "unit": "C",
+        "value": 2.2739926323498607
+      },
+      {
+        "comparator": "<=",
+        "limit": 5.0,
+        "name": "p90_temperature_rmse",
+        "passed": true,
+        "unit": "C",
+        "value": 4.043572893254345
+      },
+      {
+        "comparator": "<=",
+        "limit": 10.0,
+        "name": "mean_relative_humidity_rmse",
+        "passed": true,
+        "unit": "pp",
+        "value": 7.968416986098883
+      },
+      {
+        "comparator": "<=",
+        "limit": 15.0,
+        "name": "p90_relative_humidity_rmse",
+        "passed": true,
+        "unit": "pp",
+        "value": 10.722633350858334
+      },
+      {
+        "comparator": "<=",
+        "limit": 400.0,
+        "name": "mean_vapour_pressure_rmse",
+        "passed": true,
+        "unit": "Pa",
+        "value": 268.4654857120533
+      },
+      {
+        "comparator": "<=",
+        "limit": 600.0,
+        "name": "p90_vapour_pressure_rmse",
+        "passed": true,
+        "unit": "Pa",
+        "value": 356.51447198130927
+      },
+      {
+        "comparator": "<=",
+        "limit": 250.0,
+        "name": "mean_co2_rmse",
+        "passed": false,
+        "unit": "ppm",
+        "value": 258.0246431281112
+      },
+      {
+        "comparator": "<=",
+        "limit": 400.0,
+        "name": "p90_co2_rmse",
+        "passed": true,
+        "unit": "ppm",
+        "value": 399.9861344644505
+      },
+      {
+        "comparator": "<=",
+        "limit": 0.8,
+        "name": "mean_temperature_increment_rmse",
+        "passed": true,
+        "unit": "C/step",
+        "value": 0.44167304544381103
+      },
+      {
+        "comparator": "<=",
+        "limit": 4.0,
+        "name": "mean_relative_humidity_increment_rmse",
+        "passed": true,
+        "unit": "pp/step",
+        "value": 1.1460211697526015
+      },
+      {
+        "comparator": "<=",
+        "limit": 120.0,
+        "name": "mean_vapour_pressure_increment_rmse",
+        "passed": true,
+        "unit": "Pa/step",
+        "value": 50.07548835163981
+      },
+      {
+        "comparator": "<=",
+        "limit": 80.0,
+        "name": "mean_co2_increment_rmse",
+        "passed": true,
+        "unit": "ppm/step",
+        "value": 44.51889198721346
+      },
+      {
+        "comparator": "<=",
+        "limit": 15.0,
+        "name": "mean_heat_residual_rms",
+        "passed": true,
+        "unit": "W m-2",
+        "value": 10.953491527006515
+      },
+      {
+        "comparator": "<=",
+        "limit": 4e-06,
+        "name": "mean_vapour_residual_rms",
+        "passed": true,
+        "unit": "kg m-2 s-1",
+        "value": 1.6691829450546604e-06
+      },
+      {
+        "comparator": "<=",
+        "limit": 1.0,
+        "name": "mean_co2_residual_rms",
+        "passed": false,
+        "unit": "mg m-2 s-1",
+        "value": 1.1518813443846883
+      },
+      {
+        "comparator": ">=",
+        "limit": 0.05,
+        "name": "minimum_final_lai",
+        "passed": true,
+        "unit": "m2 m-2",
+        "value": 1.1006728161810855
+      },
+      {
+        "comparator": "<=",
+        "limit": 8.0,
+        "name": "maximum_final_lai",
+        "passed": true,
+        "unit": "m2 m-2",
+        "value": 1.201389665763245
+      },
+      {
+        "comparator": "<=",
+        "limit": 0.35,
+        "name": "mean_transpiration",
+        "passed": true,
+        "unit": "kg m-2 h-1",
+        "value": 0.0335866023892314
+      }
+    ],
+    "decision": "not_accepted_for_scope",
+    "failed_checks": [
+      {
+        "comparator": ">=",
+        "limit": 0.65,
+        "name": "period_pass_fraction",
+        "passed": false,
+        "unit": "fraction",
+        "value": 0.5
+      },
+      {
+        "comparator": "<=",
+        "limit": 250.0,
+        "name": "mean_co2_rmse",
+        "passed": false,
+        "unit": "ppm",
+        "value": 258.0246431281112
+      },
+      {
+        "comparator": "<=",
+        "limit": 1.0,
+        "name": "mean_co2_residual_rms",
+        "passed": false,
+        "unit": "mg m-2 s-1",
+        "value": 1.1518813443846883
+      }
+    ],
+    "horizon_days": 1.0,
+    "installation": "LED",
+    "scope": "24 h measured replay ensemble, crop-coupled"
+  },
+  "score": 3.336548545429566,
+  "score_history": [
+    {
+      "parameters": {
+        "co2_capacity_multiplier": 0.9343701248090249,
+        "co2_injection_duty_factor": 0.25550410793751693,
+        "co2_injection_timing_blend": 0.910155590904367,
+        "co2_local_exchange_rate_s": 3.270759618806277e-05,
+        "co2_local_injection_capture_fraction": 0.7014683347812554,
+        "co2_local_volume_fraction": 0.689147819887145,
+        "co2_pulse_gain": 2.760403727398244,
+        "co2_pulse_time_constant_s": 1555.0285112355243,
+        "co2_sensor_global_weight": 0.6740614317491787,
+        "co2_ventilation_loss_multiplier": 0.34921318421668535,
+        "condensation_multiplier": 0.22868509871867912,
+        "cover_condensation_air_temperature_weight": 0.09001146901390072,
+        "cover_condensation_area_fraction": 0.1956193803863182,
+        "cover_condensation_heat_exchange_base_w_m2_k": 5.85444473035923,
+        "cover_condensation_time_constant_s": 5708.105214335262,
+        "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": 2.2871172338916033,
+        "dynamic_condensation_enabled": false,
+        "effective_envelope_u_w_m2_k": 4.430481446989855,
+        "pipe_heat_transfer_multiplier": 0.8877056529283894,
+        "vent_area_multiplier": 2.3857102432459563,
+        "vent_discharge_coefficient": 0.5145111579845127,
+        "vent_flow_resistance_coefficient": 107.82425308483403,
+        "ventilation_opening_scale": 0.2531571122080573
+      },
+      "score": 3.362071927412181,
+      "step": "initial"
+    },
+    {
+      "parameters": {
+        "co2_capacity_multiplier": 0.9343701248090249,
+        "co2_injection_duty_factor": 0.25550410793751693,
+        "co2_injection_timing_blend": 0.910155590904367,
+        "co2_local_exchange_rate_s": 3.270759618806277e-05,
+        "co2_local_injection_capture_fraction": 0.7014683347812554,
+        "co2_local_volume_fraction": 0.689147819887145,
+        "co2_pulse_gain": 2.760403727398244,
+        "co2_pulse_time_constant_s": 1555.0285112355243,
+        "co2_sensor_global_weight": 0.6740614317491787,
+        "co2_ventilation_loss_multiplier": 0.34921318421668535,
+        "condensation_multiplier": 0.22868509871867912,
+        "cover_condensation_air_temperature_weight": 0.09001146901390072,
+        "cover_condensation_area_fraction": 0.1956193803863182,
+        "cover_condensation_heat_exchange_base_w_m2_k": 5.85444473035923,
+        "cover_condensation_time_constant_s": 5708.105214335262,
+        "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s": 2.2871172338916033,
+        "dynamic_condensation_enabled": false,
+        "effective_envelope_u_w_m2_k": 3.6856995312884244,
+        "pipe_heat_transfer_multiplier": 0.5140628221540079,
+        "vent_area_multiplier": 2.3777966501196177,
+        "vent_discharge_coefficient": 1.1845926583976218,
+        "vent_flow_resistance_coefficient": 64.61950444925205,
+        "ventilation_opening_scale": 0.7137729240172508
+      },
+      "score": 3.336548545429566,
+      "step": "optuna_thermal_ventilation"
+    }
+  ]
+}
