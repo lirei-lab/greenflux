@@ -142,7 +142,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 / drift gate passing)*
 
-- [ ] 05-03-PLAN.md — CAL-01 staged Optuna (≥12 periods) through IVP → separate IVP-specific param artifacts + ≤15% explicit-degradation regression (wave 3)
+- [x] 05-03-PLAN.md — CAL-01 staged Optuna (≥12 periods) through IVP → separate IVP-specific param artifacts + ≤15% explicit-degradation regression (wave 3) — COMPLETE: within_15pct true on BOTH (HPS ratios 0.83–0.98 improve the explicit path; LED worst +4.3%); human-accepted with reliability_accepted:false caveat from the tight 3-trial budget
 - [ ] 05-04-PLAN.md — CAL-03 14-window audit: coarse-explicit (substeps=1) vs IVP venting-needle + condensation-ringing reduction deltas (wave 3, parallel to 05-03)
 
 **Wave 4** *(blocked on Wave 3 completion)*
@@ -160,4 +160,4 @@ Phases execute in strict dependency order: 1 → 2 → 3 (hard gate) → 4 → 5
 | 2. Nine-State Derivative Extension | 4/4 | Complete    | 2026-06-18 |
 | 3. Parity Harness | 3/3 | Complete   | 2026-06-19 |
 | 4. Replay and Project-Run Wiring | 4/4 | Complete    | 2026-06-20 |
-| 5. Recalibration and Promotion | 2/5 | In progress | - |
+| 5. Recalibration and Promotion | 3/5 | In progress | - |
