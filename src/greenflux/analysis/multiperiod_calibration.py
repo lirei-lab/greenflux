@@ -167,6 +167,12 @@ def calibrate_greenlight_multi_period(
         ivp_options=ivp_options,
     )
     current_score = objective.score(current_summary)
+    # WR-01: every appended ``current``/``selected`` parameter object is a
+    # ``GreenLightCalibrationParameters`` (``frozen=True``), so threading the live
+    # ``current`` into ``history`` and also returning it as ``result.parameters`` is
+    # alias-safe: no holder can mutate a shared instance, and the per-step values are
+    # produced by ``replace(...)`` (a fresh frozen copy) rather than in-place edits.
+    # If this container is ever made mutable, snapshot here with ``replace(current)``.
     history: list[tuple[str, float, GreenLightCalibrationParameters]] = [("initial", current_score, current)]
     optimizer_backend = "coordinate_search"
     optimizer_message = None
