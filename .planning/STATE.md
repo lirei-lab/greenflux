@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-06-15)
 Phase: 5
 Plan: Not started
 Status: Phase 05 complete — Plan 05 (CAL-04 promotion) done: IVP is the recommended CLI default, docs benchmark rewritten with final recalibrated numbers, full suite + parity gate green; milestone promotion criterion met
-Last activity: 2026-06-24
+Last activity: 2026-06-25 — Completed quick task 260625-r98: --calibration-profile flag + measured_replay_ivp profiles
 
 Progress: [██████████] 100% (5 of 5 phase-5 plans complete)
 
@@ -108,6 +108,12 @@ None yet.
 - NOTE (03-01): the parity gold standard must hold the crop FIXED (climate-only) to match the climate-only IVP; using full `unit.step` diverges CO2/vapour. See `_climate_stepper`.
 - RESOLVED (05-03): Phase 5 IVP trial cost measured at `seconds_per_trial=53.0` for a real ≥12-period trial; used to size the staged Optuna budget (`trials=3`, ~23.3 min wall-time) under the 25-min cap
 - NOTE (05-03): the recalibration's internal `reliability_accepted` is FALSE for both installations due to the tight 3-trial budget; a larger trial budget is needed to earn reliability acceptance (does not block CAL-01, whose degradation gate is green both)
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 260625-r98 | Add `--calibration-profile` flag to project-run + `measured_replay_ivp` profiles (wires the IVP-recalibrated param set into project.json behind a selectable name; `measured_replay` byte-stable) | 2026-06-25 | 999c060 | [260625-r98-add-calibration-profile-flag-to-project-](./quick/260625-r98-add-calibration-profile-flag-to-project-/) |
 
 ## Deferred Items
 
