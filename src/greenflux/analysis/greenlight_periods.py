@@ -411,6 +411,18 @@ def _aggregate_humidity_payload(
 
 
 def _percentile(values: tuple[float, ...], fraction: float) -> float:
+    """Nearest-rank percentile (no interpolation between order statistics).
+
+    WR-06: this is a *nearest-rank* estimate — ``round(fraction*(n-1))`` snaps onto a
+    single sample rather than interpolating (NumPy ``np.percentile`` default) or taking
+    the ``ceil`` upper rank. On short windows the reported ``*_p95_*`` therefore lands
+    on one of the top samples and can understate the true p95 by one order statistic,
+    a directionally-unsafe bias for a capacity/sizing diagnostic. The algorithm is left
+    unchanged deliberately: it feeds committed/validated period-sufficiency payloads,
+    and switching to interpolation/``ceil`` would alter those already-published numbers.
+    Treat the field as a nearest-rank lower estimate, not an upper-bound capacity.
+    """
+
     if not values:
         return 0.0
     if not 0.0 <= fraction <= 1.0:
