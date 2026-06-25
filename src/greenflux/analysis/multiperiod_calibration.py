@@ -202,6 +202,7 @@ def calibrate_greenlight_multi_period(
                 stride_days=stride_days,
                 max_periods=max_periods,
                 required_regime_samples=required_regime_samples,
+                project=project,
                 ivp_options=ivp_options,
             )
             current_score = optimizer_result.score
