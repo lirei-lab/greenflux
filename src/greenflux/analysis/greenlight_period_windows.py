@@ -40,6 +40,14 @@ def split_greenlight_records_into_periods(
     window_start = start_time_s
     while window_start + period_s <= final_time_s + 1.0e-9:
         window_end = window_start + period_s
+        # WR-05: bounds are inclusive on BOTH ends by design. A record landing exactly on
+        # a window boundary is therefore shared between window k (as its ``window_end``)
+        # and window k+1 (as its ``window_start``) whenever ``stride <= period`` — a
+        # 1-sample boundary overlap that very slightly inflates ``sample_count`` at the
+        # seam. Kept inclusive-both-ends intentionally: this splitter feeds committed and
+        # validated period/audit artifacts, and switching the upper bound to exclusive
+        # ``<`` would change window membership (and those published numbers). Real GreenLight
+        # replay timestamps do not land exactly on computed float boundaries in practice.
         period_records = tuple(record for record in records if window_start <= record.time_s <= window_end)
         if len(period_records) >= 3:
             periods.append(period_records)
