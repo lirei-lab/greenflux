@@ -123,6 +123,7 @@ class ProjectWorkspace:
         initial_relative_humidity_percent: float = 70.0,
         initial_co2_ppm: float = 400.0,
         plots: bool = False,
+        calibration_profile_name: str = "measured_replay",
     ) -> ProjectRunResult:
         return run_project_greenhouse_unit_case(
             self.project_path,
@@ -141,6 +142,7 @@ class ProjectWorkspace:
             initial_relative_humidity_percent=initial_relative_humidity_percent,
             initial_co2_ppm=initial_co2_ppm,
             plots=plots,
+            calibration_profile_name=calibration_profile_name,
         )
 
     def calibrate_greenlight_replay(
@@ -278,6 +280,7 @@ def run_project_greenhouse_unit_case(
     initial_relative_humidity_percent: float = 70.0,
     initial_co2_ppm: float = 400.0,
     plots: bool = False,
+    calibration_profile_name: str = "measured_replay",
 ) -> ProjectRunResult:
     """Run a project case and write project-local outputs.
 
@@ -316,6 +319,7 @@ def run_project_greenhouse_unit_case(
         data_root=data_root,
         project_root=path.parent,
         initial_state=initial_state,
+        calibration_profile_name=calibration_profile_name,
     )
     paths = write_project_greenhouse_unit_outputs(
         project,

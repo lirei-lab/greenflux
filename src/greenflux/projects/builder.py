@@ -184,6 +184,7 @@ def simulate_project_greenhouse_unit(
     data_root: str | Path = "data/raw",
     project_root: str | Path = ".",
     initial_state: GreenhouseUnitState | None = None,
+    calibration_profile_name: str = "measured_replay",
 ) -> SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep]:
     """Run a project case against real resolved weather forcing."""
 
@@ -208,7 +209,7 @@ def simulate_project_greenhouse_unit(
         controls=controls,
         project=project,
         measured_controls=control_dataset,
-        calibration_profile=_default_calibration_profile(project),
+        calibration_profile=_resolve_calibration_profile(project, calibration_profile_name),
     )
     if solver == "fixed":
         return simulate_fixed_step(
@@ -491,6 +492,28 @@ def _default_calibration_profile(project: GreenhouseProject) -> GreenhouseCalibr
         return project.calibration_profile()
     except KeyError:
         return None
+
+
+def _resolve_calibration_profile(
+    project: GreenhouseProject, name: str
+) -> GreenhouseCalibrationProfile | None:
+    """Resolve a named calibration profile.
+
+    The default name ``"measured_replay"`` preserves the lenient behaviour
+    (missing -> ``None``). An explicitly-requested name that is absent raises a
+    loud ``ValueError`` listing the available profile names rather than silently
+    falling back to ``None`` (no silent guards, per repo policy).
+    """
+
+    if name == "measured_replay":
+        return _default_calibration_profile(project)
+    try:
+        return project.calibration_profile(name)
+    except KeyError:
+        available = ", ".join(profile.name for profile in project.calibration_profiles)
+        raise ValueError(
+            f"unknown calibration profile {name!r}; available: {available}"
+        ) from None
 
 
 def _pipe_heating_proxy_w_m2(

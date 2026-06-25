@@ -48,6 +48,11 @@ def build_parser() -> argparse.ArgumentParser:
     project_run.add_argument("--roof-opening", type=float, default=0.0)
     project_run.add_argument("--screen-closure", type=float, default=0.0)
     project_run.add_argument("--outside-co2-mg-m3", type=float, default=700.0)
+    project_run.add_argument(
+        "--calibration-profile",
+        default="measured_replay",
+        help="name of the calibration profile in project.json to apply (default: measured_replay)",
+    )
     project_run.set_defaults(func=_project_run)
     return parser
 
@@ -90,6 +95,7 @@ def _project_run(args: argparse.Namespace) -> int:
         initial_relative_humidity_percent=args.initial_rh_percent,
         initial_co2_ppm=args.initial_co2_ppm,
         plots=args.plots,
+        calibration_profile_name=args.calibration_profile,
         controls=GreenhouseUnitWeatherControls(
             outside_co2_mg_m3=args.outside_co2_mg_m3,
             roof_opening=args.roof_opening,
