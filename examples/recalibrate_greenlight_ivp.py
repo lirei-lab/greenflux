@@ -103,6 +103,15 @@ def _size_trials(seconds_per_trial: float, *, budget_seconds: float = _BUDGET_SE
     of one initial baseline evaluation and up to one winner re-evaluation per stage per
     installation. Each objective evaluation costs roughly ``seconds_per_trial`` (one
     full >=12-period IVP replay).
+
+    WR-02: the returned value is a worst-case *estimate*, not a wall-time guarantee.
+    The overhead model assumes a winner re-eval at every stage, but the staged loop only
+    re-evaluates on improvement, so the real run is usually faster than projected. The
+    estimate is also only valid when ``seconds_per_trial`` was measured at the same
+    ``max_periods``/``period_days``/``stride_days`` the run uses (``measure_ivp_trial_cost``
+    and this driver both default to ``max_periods=12`` by convention, not enforcement). A
+    user-supplied ``--trials`` bypasses this sizing entirely and is bounded only by the
+    post-hoc ``budget_exceeded`` gate.
     """
 
     installations = len(INSTALLATIONS)
