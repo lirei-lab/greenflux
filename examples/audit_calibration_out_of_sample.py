@@ -120,7 +120,11 @@ def _evaluate_period(
             integration_substeps=integration_substeps,
             ivp_options=ivp_options,
         )
-    except Exception:
+    # Narrowed from bare ``Exception`` (WR-03): a dropped window must only ever be a
+    # genuine replay/solver failure (validation ``ValueError`` or a numeric solver
+    # failure surfacing as ``ArithmeticError``/``RuntimeError``), never a masked
+    # programming error such as a renamed-metric ``KeyError``.
+    except (ValueError, ArithmeticError, RuntimeError):
         return None
     return {name: result.metrics[name].rmse for name in VARIABLES if name in result.metrics}
 
@@ -165,7 +169,8 @@ def _evaluate_period_dynamics(
             ivp_options=ivp_options,
         )
         dynamic = result.dynamic_metrics()
-    except Exception:
+    # Narrowed from bare ``Exception`` (WR-03) — see ``_evaluate_period``.
+    except (ValueError, ArithmeticError, RuntimeError):
         return None
     row: dict[str, float] = {}
     for name in VARIABLES:
@@ -209,7 +214,16 @@ def _audit_arm(
         )
         for period in periods
     ]
-    return {"label": label, "summary": _summarize(rows)}
+    # WR-03: surface the drop count so a systematic solver failure shrinking the audit
+    # sample is visible in the artifact rather than silently biasing the summary. The
+    # set of *reported* (non-None) windows is unchanged.
+    dropped = sum(1 for row in rows if row is None)
+    return {
+        "label": label,
+        "summary": _summarize(rows),
+        "window_count": len(rows),
+        "dropped_window_count": dropped,
+    }
 
 
 def _relative_reduction(coarse: float, ivp: float) -> float:
@@ -268,6 +282,10 @@ def _audit_delta_arm(
         for period in periods
     ]
     paired = [(c, i) for c, i in zip(coarse_rows, ivp_rows) if c is not None and i is not None]
+    # WR-03: a window only contributes to the delta arm if BOTH passes succeeded;
+    # count the drops per arm and the unpaired total so a high failure rate is visible.
+    coarse_dropped = sum(1 for row in coarse_rows if row is None)
+    ivp_dropped = sum(1 for row in ivp_rows if row is None)
 
     needle_reduction: dict[str, Any] = {}
     for name in VARIABLES:
@@ -303,7 +321,14 @@ def _audit_delta_arm(
             "relative_reduction_mean": st.mean(_relative_reduction(c, i) for c, i in ringing_pairs),
         }
 
-    return {"needle_reduction": needle_reduction, "ringing_reduction": ringing_reduction}
+    return {
+        "needle_reduction": needle_reduction,
+        "ringing_reduction": ringing_reduction,
+        "window_count": len(periods),
+        "paired_window_count": len(paired),
+        "coarse_dropped_window_count": coarse_dropped,
+        "ivp_dropped_window_count": ivp_dropped,
+    }
 
 
 def _run_installation(
