@@ -556,6 +556,15 @@ def simulate_greenlight_open_loop(
     samples: list[GreenLightSimulationSample] = []
     co2_memory = CO2DosingMemory(pulse_gain=co2_pulse_gain, time_constant_s=co2_pulse_time_constant_s)
     co2_memory_control = 0.0
+    # WR-04: commands are keyed by exact float ``time_s`` and looked up below via
+    # ``humidity_controls_by_time.get(next_record.time_s)``. This relies on a command's
+    # ``time_s`` matching a record's ``time_s`` bit-for-bit; a non-matching float or a
+    # duplicate record timestamp silently yields no command for that step. It is safe in
+    # this codebase because schedule commands are deduped/validated (``_humidity_controls_by_time``
+    # raises on duplicate ``time_s``) and replay record timestamps are unique per period.
+    # Keying is left on exact time deliberately: switching to a step-index/tolerance match
+    # would change which command applies on edge cases and perturb committed validation
+    # numbers.
     humidity_controls_by_time = _humidity_controls_by_time(humidity_control_schedule)
     # Setpoint-tracking CO2 dosing (default off): the dataset only carries a
     # coarse binary dosing status, not the dosing flux, so binary replay produces
