@@ -114,6 +114,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 260625-r98 | Add `--calibration-profile` flag to project-run + `measured_replay_ivp` profiles (wires the IVP-recalibrated param set into project.json behind a selectable name; `measured_replay` byte-stable) | 2026-06-25 | 999c060 | [260625-r98-add-calibration-profile-flag-to-project-](./quick/260625-r98-add-calibration-profile-flag-to-project-/) |
+| fast | Remove 4 unreferenced orphan example scripts (project_management_demo, simulate_project_real_weather, validate_tomato_crop, assess_hierarchical_model); documented diagnostics kept; suite green | 2026-06-29 | 0371f8e | — |
 
 ## Deferred Items
 
