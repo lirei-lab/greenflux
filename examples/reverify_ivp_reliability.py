@@ -32,10 +32,12 @@ from greenflux.io.calibration_data import load_greenlight_raw_records
 from greenflux.projects.store import load_project
 from greenflux.simulators.scipy import ScipyIVPOptions
 
-# Validated CO2 setpoint gain (documented in docs/uncertainty_and_residual_diagnostics.md;
-# the audit/figure default). Dosing is the physical fix for the forcing-driven CO2
-# inversion, not a fitted parameter, so it is fixed rather than calibrated.
-DEFAULT_CO2_SETPOINT_GAIN_MG_M2_S_PER_PPM = 0.03
+# CO2 setpoint dosing gain is PER-INSTALLATION. HPS still benefits from dosing
+# (raw CO2 RMSE ~420 ppm -> ~96 ppm at 0.03), but LED's CO2 is already resolved by
+# the co2_distribution calibration (~230-258 ppm at gain 0), and any positive gain
+# over-doses it (monotonically worse). The single "0.03 for both" documented in
+# docs/uncertainty_and_residual_diagnostics.md is stale for the recalibrated params.
+DEFAULT_CO2_SETPOINT_GAIN_MG_M2_S_PER_PPM = {"HPS": 0.03, "LED": 0.0}
 
 _INSTALLATIONS = ("HPS", "LED")
 
@@ -108,12 +110,19 @@ def main() -> int:
     parser.add_argument("--relative-tolerance", type=float, default=1e-6)
     parser.add_argument("--absolute-tolerance", type=float, default=1e-9)
     parser.add_argument(
-        "--co2-setpoint-gain",
+        "--co2-setpoint-gain-hps",
         type=float,
-        default=DEFAULT_CO2_SETPOINT_GAIN_MG_M2_S_PER_PPM,
-        help="CO2 setpoint dosing gain applied during the reliability replay (validated default 0.03)",
+        default=DEFAULT_CO2_SETPOINT_GAIN_MG_M2_S_PER_PPM["HPS"],
+        help="CO2 setpoint dosing gain for the HPS reliability replay (default 0.03)",
+    )
+    parser.add_argument(
+        "--co2-setpoint-gain-led",
+        type=float,
+        default=DEFAULT_CO2_SETPOINT_GAIN_MG_M2_S_PER_PPM["LED"],
+        help="CO2 setpoint dosing gain for the LED reliability replay (default 0.0; LED over-doses)",
     )
     args = parser.parse_args()
+    gain_by_installation = {"HPS": args.co2_setpoint_gain_hps, "LED": args.co2_setpoint_gain_led}
 
     ivp_options = ScipyIVPOptions(
         method=args.ivp_method,
@@ -131,13 +140,13 @@ def main() -> int:
             period_days=args.period_days,
             stride_days=args.stride_days,
             max_periods=args.max_periods,
-            co2_setpoint_gain=args.co2_setpoint_gain,
+            co2_setpoint_gain=gain_by_installation[installation],
             ivp_options=ivp_options,
         )
 
     all_accepted = all(bool(block["dosed"]["accepted"]) for block in blocks.values())
     payload = {
-        "co2_setpoint_gain_mg_m2_s_per_ppm": args.co2_setpoint_gain,
+        "co2_setpoint_gain_mg_m2_s_per_ppm": gain_by_installation,
         "all_accepted": all_accepted,
         "installations": blocks,
     }
