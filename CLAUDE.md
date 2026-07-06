@@ -1,5 +1,3 @@
-<!-- GSD:project-start source:PROJECT.md -->
-
 ## Project
 
 **GreenFlux — Full-Physics Adaptive (IVP) Solver Parity**
@@ -14,11 +12,7 @@ GreenFlux is a modular Python greenhouse simulator (`greenflux` package, `greenf
 - **Compatibility**: the explicit fixed-step path must remain functional and deterministic (dataset generation depends on it) even after IVP becomes the default.
 - **Correctness bar**: IVP must pass an explicit-vs-fine-step parity test before any accuracy or default-promotion claims.
 - **Quality**: every change keeps the test suite green (`pytest` via `dev` extra) and follows the repo conventions (frozen dataclasses, kw-only flux fns, `*_clipping_*` conservation diagnostics, no silent `max(0.0, …)` guards).
-- **Process**: planning artifacts track to git (standard `.git`); commits end with the project's `Co-Authored-By` trailer.
-
-<!-- GSD:project-end -->
-
-<!-- GSD:stack-start source:codebase/STACK.md -->
+- **Process**: commits end with the project's `Co-Authored-By` trailer.
 
 ## Technology Stack
 
@@ -90,10 +84,6 @@ GreenFlux is a modular Python greenhouse simulator (`greenflux` package, `greenf
 
 - `vendor/energydatamodel/` - Unrelated third-party code, gated behind the optional `edm` extra (py>=3.12). Out of scope for the core simulator.
 
-<!-- GSD:stack-end -->
-
-<!-- GSD:conventions-start source:CONVENTIONS.md -->
-
 ## Conventions
 
 ## Naming Patterns
@@ -161,10 +151,6 @@ GreenFlux is a modular Python greenhouse simulator (`greenflux` package, `greenf
 - Public API surface is the dataclasses + step/flux functions; helpers stay
 - Respect existing package boundaries when adding code (`equations` for pure
 - New heat/vapour/CO2 exchanges must document sign (source / sink / outward
-
-<!-- GSD:conventions-end -->
-
-<!-- GSD:architecture-start source:ARCHITECTURE.md -->
 
 ## Architecture
 
@@ -275,35 +261,3 @@ GreenFlux is a modular Python greenhouse simulator (`greenflux` package, `greenf
 - Project schema: `validate()` methods on schema dataclasses raise on malformed definitions before a run starts.
 
 ## Cross-Cutting Concerns
-
-<!-- GSD:architecture-end -->
-
-<!-- GSD:skills-start source:skills/ -->
-
-## Project Skills
-
-No project skills found. Add skills to any of: `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.github/skills/`, or `.codex/skills/` with a `SKILL.md` index file.
-<!-- GSD:skills-end -->
-
-<!-- GSD:workflow-start source:GSD defaults -->
-
-## GSD Workflow Enforcement
-
-Before using Edit, Write, or other file-changing tools, start work through a GSD command so planning artifacts and execution context stay in sync.
-
-Use these entry points:
-
-- `/gsd-quick` for small fixes, doc updates, and ad-hoc tasks
-- `/gsd-debug` for investigation and bug fixing
-- `/gsd-execute-phase` for planned phase work
-
-Do not make direct repo edits outside a GSD workflow unless the user explicitly asks to bypass it.
-<!-- GSD:workflow-end -->
-
-<!-- GSD:profile-start -->
-
-## Developer Profile
-
-> Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
-> This section is managed by `generate-claude-profile` -- do not edit manually.
-<!-- GSD:profile-end -->
