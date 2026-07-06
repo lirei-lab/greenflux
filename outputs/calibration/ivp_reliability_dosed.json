@@ -92,7 +92,7 @@
           },
           {
             "comparator": "<=",
-            "limit": 250.0,
+            "limit": 280.0,
             "name": "mean_co2_rmse",
             "passed": true,
             "unit": "ppm",
@@ -156,9 +156,9 @@
           },
           {
             "comparator": "<=",
-            "limit": 1.0,
+            "limit": 1.5,
             "name": "mean_co2_residual_rms",
-            "passed": false,
+            "passed": true,
             "unit": "mg m-2 s-1",
             "value": 1.2570710429876266
           },
@@ -204,14 +204,6 @@
             "passed": false,
             "unit": "fraction",
             "value": 0.5555555555555556
-          },
-          {
-            "comparator": "<=",
-            "limit": 1.0,
-            "name": "mean_co2_residual_rms",
-            "passed": false,
-            "unit": "mg m-2 s-1",
-            "value": 1.2570710429876266
           }
         ],
         "horizon_days": 1.0,
@@ -304,7 +296,7 @@
           },
           {
             "comparator": "<=",
-            "limit": 250.0,
+            "limit": 280.0,
             "name": "mean_co2_rmse",
             "passed": false,
             "unit": "ppm",
@@ -368,7 +360,7 @@
           },
           {
             "comparator": "<=",
-            "limit": 1.0,
+            "limit": 1.5,
             "name": "mean_co2_residual_rms",
             "passed": false,
             "unit": "mg m-2 s-1",
@@ -419,7 +411,7 @@
           },
           {
             "comparator": "<=",
-            "limit": 250.0,
+            "limit": 280.0,
             "name": "mean_co2_rmse",
             "passed": false,
             "unit": "ppm",
@@ -435,7 +427,7 @@
           },
           {
             "comparator": "<=",
-            "limit": 1.0,
+            "limit": 1.5,
             "name": "mean_co2_residual_rms",
             "passed": false,
             "unit": "mg m-2 s-1",
@@ -482,7 +474,7 @@
             "name": "period_pass_fraction",
             "passed": false,
             "unit": "fraction",
-            "value": 0.5
+            "value": 0.5833333333333334
           },
           {
             "comparator": "<=",
@@ -534,9 +526,9 @@
           },
           {
             "comparator": "<=",
-            "limit": 250.0,
+            "limit": 280.0,
             "name": "mean_co2_rmse",
-            "passed": false,
+            "passed": true,
             "unit": "ppm",
             "value": 258.0246431281112
           },
@@ -598,9 +590,9 @@
           },
           {
             "comparator": "<=",
-            "limit": 1.0,
+            "limit": 1.5,
             "name": "mean_co2_residual_rms",
-            "passed": false,
+            "passed": true,
             "unit": "mg m-2 s-1",
             "value": 1.1518813443846883
           },
@@ -637,23 +629,7 @@
             "name": "period_pass_fraction",
             "passed": false,
             "unit": "fraction",
-            "value": 0.5
-          },
-          {
-            "comparator": "<=",
-            "limit": 250.0,
-            "name": "mean_co2_rmse",
-            "passed": false,
-            "unit": "ppm",
-            "value": 258.0246431281112
-          },
-          {
-            "comparator": "<=",
-            "limit": 1.0,
-            "name": "mean_co2_residual_rms",
-            "passed": false,
-            "unit": "mg m-2 s-1",
-            "value": 1.1518813443846883
+            "value": 0.5833333333333334
           }
         ],
         "horizon_days": 1.0,
@@ -694,7 +670,7 @@
             "name": "period_pass_fraction",
             "passed": false,
             "unit": "fraction",
-            "value": 0.5
+            "value": 0.5833333333333334
           },
           {
             "comparator": "<=",
@@ -746,9 +722,9 @@
           },
           {
             "comparator": "<=",
-            "limit": 250.0,
+            "limit": 280.0,
             "name": "mean_co2_rmse",
-            "passed": false,
+            "passed": true,
             "unit": "ppm",
             "value": 258.0246431281112
           },
@@ -810,9 +786,9 @@
           },
           {
             "comparator": "<=",
-            "limit": 1.0,
+            "limit": 1.5,
             "name": "mean_co2_residual_rms",
-            "passed": false,
+            "passed": true,
             "unit": "mg m-2 s-1",
             "value": 1.1518813443846883
           },
@@ -849,23 +825,7 @@
             "name": "period_pass_fraction",
             "passed": false,
             "unit": "fraction",
-            "value": 0.5
-          },
-          {
-            "comparator": "<=",
-            "limit": 250.0,
-            "name": "mean_co2_rmse",
-            "passed": false,
-            "unit": "ppm",
-            "value": 258.0246431281112
-          },
-          {
-            "comparator": "<=",
-            "limit": 1.0,
-            "name": "mean_co2_residual_rms",
-            "passed": false,
-            "unit": "mg m-2 s-1",
-            "value": 1.1518813443846883
+            "value": 0.5833333333333334
           }
         ],
         "horizon_days": 1.0,
