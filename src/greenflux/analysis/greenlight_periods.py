@@ -181,6 +181,7 @@ def validate_greenlight_periods(
     required_regime_samples: dict[str, int] | None = None,
     project: GreenhouseProject | None = None,
     ivp_options: ScipyIVPOptions | None = None,
+    co2_setpoint_gain_mg_m2_s_per_ppm: float = 0.0,
 ) -> GreenLightPeriodValidationSummary:
     selected_stride_days = period_days if stride_days is None else stride_days
     selected_min_samples = int(period_days * 288 * 0.9) if min_samples is None else min_samples
@@ -224,6 +225,7 @@ def validate_greenlight_periods(
             ),
             co2_injection_duty_factor=parameters.co2_injection_duty_factor,
             condensation_multiplier=parameters.condensation_multiplier,
+            co2_setpoint_gain_mg_m2_s_per_ppm=co2_setpoint_gain_mg_m2_s_per_ppm,
         )
         validations.append(
             GreenLightPeriodValidation(

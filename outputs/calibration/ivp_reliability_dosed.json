@@ -1,0 +1,874 @@
+{
+  "all_accepted": false,
+  "co2_setpoint_gain_mg_m2_s_per_ppm": 0.03,
+  "installations": {
+    "HPS": {
+      "co2_setpoint_gain_mg_m2_s_per_ppm": 0.03,
+      "dosed": {
+        "accepted": false,
+        "checks": [
+          {
+            "comparator": ">=",
+            "limit": 1.0,
+            "name": "evaluated_period_count",
+            "passed": true,
+            "unit": "periods",
+            "value": 12.0
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.9,
+            "name": "sufficient_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.75
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "horizon_days",
+            "passed": true,
+            "unit": "d",
+            "value": 1.0
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.65,
+            "name": "period_pass_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.5555555555555556
+          },
+          {
+            "comparator": "<=",
+            "limit": 3.0,
+            "name": "mean_temperature_rmse",
+            "passed": true,
+            "unit": "C",
+            "value": 2.2409796231325796
+          },
+          {
+            "comparator": "<=",
+            "limit": 5.0,
+            "name": "p90_temperature_rmse",
+            "passed": true,
+            "unit": "C",
+            "value": 3.2407754451185107
+          },
+          {
+            "comparator": "<=",
+            "limit": 10.0,
+            "name": "mean_relative_humidity_rmse",
+            "passed": true,
+            "unit": "pp",
+            "value": 9.75168323102867
+          },
+          {
+            "comparator": "<=",
+            "limit": 15.0,
+            "name": "p90_relative_humidity_rmse",
+            "passed": true,
+            "unit": "pp",
+            "value": 12.90587514134564
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "mean_vapour_pressure_rmse",
+            "passed": true,
+            "unit": "Pa",
+            "value": 324.14372573739007
+          },
+          {
+            "comparator": "<=",
+            "limit": 600.0,
+            "name": "p90_vapour_pressure_rmse",
+            "passed": true,
+            "unit": "Pa",
+            "value": 400.5561157590416
+          },
+          {
+            "comparator": "<=",
+            "limit": 250.0,
+            "name": "mean_co2_rmse",
+            "passed": true,
+            "unit": "ppm",
+            "value": 95.6989873888813
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "p90_co2_rmse",
+            "passed": true,
+            "unit": "ppm",
+            "value": 110.11405130303696
+          },
+          {
+            "comparator": "<=",
+            "limit": 0.8,
+            "name": "mean_temperature_increment_rmse",
+            "passed": true,
+            "unit": "C/step",
+            "value": 0.2800359684731084
+          },
+          {
+            "comparator": "<=",
+            "limit": 4.0,
+            "name": "mean_relative_humidity_increment_rmse",
+            "passed": true,
+            "unit": "pp/step",
+            "value": 1.2277644657195215
+          },
+          {
+            "comparator": "<=",
+            "limit": 120.0,
+            "name": "mean_vapour_pressure_increment_rmse",
+            "passed": true,
+            "unit": "Pa/step",
+            "value": 28.976403900808098
+          },
+          {
+            "comparator": "<=",
+            "limit": 80.0,
+            "name": "mean_co2_increment_rmse",
+            "passed": true,
+            "unit": "ppm/step",
+            "value": 47.59671216577771
+          },
+          {
+            "comparator": "<=",
+            "limit": 15.0,
+            "name": "mean_heat_residual_rms",
+            "passed": true,
+            "unit": "W m-2",
+            "value": 6.944892018133089
+          },
+          {
+            "comparator": "<=",
+            "limit": 4e-06,
+            "name": "mean_vapour_residual_rms",
+            "passed": true,
+            "unit": "kg m-2 s-1",
+            "value": 9.658801300269366e-07
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "mean_co2_residual_rms",
+            "passed": false,
+            "unit": "mg m-2 s-1",
+            "value": 1.2570710429876266
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.05,
+            "name": "minimum_final_lai",
+            "passed": true,
+            "unit": "m2 m-2",
+            "value": 1.1007576926943543
+          },
+          {
+            "comparator": "<=",
+            "limit": 8.0,
+            "name": "maximum_final_lai",
+            "passed": true,
+            "unit": "m2 m-2",
+            "value": 1.201194865046075
+          },
+          {
+            "comparator": "<=",
+            "limit": 0.35,
+            "name": "mean_transpiration",
+            "passed": true,
+            "unit": "kg m-2 h-1",
+            "value": 0.02847133661223838
+          }
+        ],
+        "decision": "not_accepted_for_scope",
+        "failed_checks": [
+          {
+            "comparator": ">=",
+            "limit": 0.9,
+            "name": "sufficient_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.75
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.65,
+            "name": "period_pass_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.5555555555555556
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "mean_co2_residual_rms",
+            "passed": false,
+            "unit": "mg m-2 s-1",
+            "value": 1.2570710429876266
+          }
+        ],
+        "horizon_days": 1.0,
+        "installation": "HPS",
+        "scope": "24 h measured replay ensemble, crop-coupled"
+      },
+      "installation": "HPS",
+      "undosed_reference": {
+        "accepted": false,
+        "checks": [
+          {
+            "comparator": ">=",
+            "limit": 1.0,
+            "name": "evaluated_period_count",
+            "passed": true,
+            "unit": "periods",
+            "value": 12.0
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.9,
+            "name": "sufficient_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.75
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "horizon_days",
+            "passed": true,
+            "unit": "d",
+            "value": 1.0
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.65,
+            "name": "period_pass_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.0
+          },
+          {
+            "comparator": "<=",
+            "limit": 3.0,
+            "name": "mean_temperature_rmse",
+            "passed": true,
+            "unit": "C",
+            "value": 2.2982338251570145
+          },
+          {
+            "comparator": "<=",
+            "limit": 5.0,
+            "name": "p90_temperature_rmse",
+            "passed": true,
+            "unit": "C",
+            "value": 3.2892447945316414
+          },
+          {
+            "comparator": "<=",
+            "limit": 10.0,
+            "name": "mean_relative_humidity_rmse",
+            "passed": true,
+            "unit": "pp",
+            "value": 9.329864310921062
+          },
+          {
+            "comparator": "<=",
+            "limit": 15.0,
+            "name": "p90_relative_humidity_rmse",
+            "passed": true,
+            "unit": "pp",
+            "value": 11.860159165972092
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "mean_vapour_pressure_rmse",
+            "passed": true,
+            "unit": "Pa",
+            "value": 316.2545655080831
+          },
+          {
+            "comparator": "<=",
+            "limit": 600.0,
+            "name": "p90_vapour_pressure_rmse",
+            "passed": true,
+            "unit": "Pa",
+            "value": 382.5346738869184
+          },
+          {
+            "comparator": "<=",
+            "limit": 250.0,
+            "name": "mean_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 421.88347855896893
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "p90_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 509.1548985151975
+          },
+          {
+            "comparator": "<=",
+            "limit": 0.8,
+            "name": "mean_temperature_increment_rmse",
+            "passed": true,
+            "unit": "C/step",
+            "value": 0.2783489706422602
+          },
+          {
+            "comparator": "<=",
+            "limit": 4.0,
+            "name": "mean_relative_humidity_increment_rmse",
+            "passed": true,
+            "unit": "pp/step",
+            "value": 1.2326582860425093
+          },
+          {
+            "comparator": "<=",
+            "limit": 120.0,
+            "name": "mean_vapour_pressure_increment_rmse",
+            "passed": true,
+            "unit": "Pa/step",
+            "value": 29.387183945704823
+          },
+          {
+            "comparator": "<=",
+            "limit": 80.0,
+            "name": "mean_co2_increment_rmse",
+            "passed": true,
+            "unit": "ppm/step",
+            "value": 65.61361575348033
+          },
+          {
+            "comparator": "<=",
+            "limit": 15.0,
+            "name": "mean_heat_residual_rms",
+            "passed": true,
+            "unit": "W m-2",
+            "value": 6.903054471928053
+          },
+          {
+            "comparator": "<=",
+            "limit": 4e-06,
+            "name": "mean_vapour_residual_rms",
+            "passed": true,
+            "unit": "kg m-2 s-1",
+            "value": 9.795727981901607e-07
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "mean_co2_residual_rms",
+            "passed": false,
+            "unit": "mg m-2 s-1",
+            "value": 1.6697780051212578
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.05,
+            "name": "minimum_final_lai",
+            "passed": true,
+            "unit": "m2 m-2",
+            "value": 1.0986015626134449
+          },
+          {
+            "comparator": "<=",
+            "limit": 8.0,
+            "name": "maximum_final_lai",
+            "passed": true,
+            "unit": "m2 m-2",
+            "value": 1.2002801675069175
+          },
+          {
+            "comparator": "<=",
+            "limit": 0.35,
+            "name": "mean_transpiration",
+            "passed": true,
+            "unit": "kg m-2 h-1",
+            "value": 0.029997374389633756
+          }
+        ],
+        "decision": "not_accepted_for_scope",
+        "failed_checks": [
+          {
+            "comparator": ">=",
+            "limit": 0.9,
+            "name": "sufficient_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.75
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.65,
+            "name": "period_pass_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.0
+          },
+          {
+            "comparator": "<=",
+            "limit": 250.0,
+            "name": "mean_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 421.88347855896893
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "p90_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 509.1548985151975
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "mean_co2_residual_rms",
+            "passed": false,
+            "unit": "mg m-2 s-1",
+            "value": 1.6697780051212578
+          }
+        ],
+        "horizon_days": 1.0,
+        "installation": "HPS",
+        "scope": "24 h measured replay ensemble, crop-coupled"
+      }
+    },
+    "LED": {
+      "co2_setpoint_gain_mg_m2_s_per_ppm": 0.03,
+      "dosed": {
+        "accepted": false,
+        "checks": [
+          {
+            "comparator": ">=",
+            "limit": 1.0,
+            "name": "evaluated_period_count",
+            "passed": true,
+            "unit": "periods",
+            "value": 12.0
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.9,
+            "name": "sufficient_fraction",
+            "passed": true,
+            "unit": "fraction",
+            "value": 1.0
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "horizon_days",
+            "passed": true,
+            "unit": "d",
+            "value": 1.0
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.65,
+            "name": "period_pass_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.0
+          },
+          {
+            "comparator": "<=",
+            "limit": 3.0,
+            "name": "mean_temperature_rmse",
+            "passed": true,
+            "unit": "C",
+            "value": 2.274022026774511
+          },
+          {
+            "comparator": "<=",
+            "limit": 5.0,
+            "name": "p90_temperature_rmse",
+            "passed": true,
+            "unit": "C",
+            "value": 4.043695257016789
+          },
+          {
+            "comparator": "<=",
+            "limit": 10.0,
+            "name": "mean_relative_humidity_rmse",
+            "passed": true,
+            "unit": "pp",
+            "value": 8.060188518814593
+          },
+          {
+            "comparator": "<=",
+            "limit": 15.0,
+            "name": "p90_relative_humidity_rmse",
+            "passed": true,
+            "unit": "pp",
+            "value": 10.477935599494236
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "mean_vapour_pressure_rmse",
+            "passed": true,
+            "unit": "Pa",
+            "value": 269.28812943875704
+          },
+          {
+            "comparator": "<=",
+            "limit": 600.0,
+            "name": "p90_vapour_pressure_rmse",
+            "passed": true,
+            "unit": "Pa",
+            "value": 408.78934524019394
+          },
+          {
+            "comparator": "<=",
+            "limit": 250.0,
+            "name": "mean_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 414.26342599270816
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "p90_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 493.6793222005908
+          },
+          {
+            "comparator": "<=",
+            "limit": 0.8,
+            "name": "mean_temperature_increment_rmse",
+            "passed": true,
+            "unit": "C/step",
+            "value": 0.4416732522487991
+          },
+          {
+            "comparator": "<=",
+            "limit": 4.0,
+            "name": "mean_relative_humidity_increment_rmse",
+            "passed": true,
+            "unit": "pp/step",
+            "value": 1.153594382298452
+          },
+          {
+            "comparator": "<=",
+            "limit": 120.0,
+            "name": "mean_vapour_pressure_increment_rmse",
+            "passed": true,
+            "unit": "Pa/step",
+            "value": 49.299835017134754
+          },
+          {
+            "comparator": "<=",
+            "limit": 80.0,
+            "name": "mean_co2_increment_rmse",
+            "passed": true,
+            "unit": "ppm/step",
+            "value": 26.31894808526665
+          },
+          {
+            "comparator": "<=",
+            "limit": 15.0,
+            "name": "mean_heat_residual_rms",
+            "passed": true,
+            "unit": "W m-2",
+            "value": 10.953496655770218
+          },
+          {
+            "comparator": "<=",
+            "limit": 4e-06,
+            "name": "mean_vapour_residual_rms",
+            "passed": true,
+            "unit": "kg m-2 s-1",
+            "value": 1.6433278339044917e-06
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "mean_co2_residual_rms",
+            "passed": true,
+            "unit": "mg m-2 s-1",
+            "value": 0.7535051243780244
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.05,
+            "name": "minimum_final_lai",
+            "passed": true,
+            "unit": "m2 m-2",
+            "value": 1.100819294179235
+          },
+          {
+            "comparator": "<=",
+            "limit": 8.0,
+            "name": "maximum_final_lai",
+            "passed": true,
+            "unit": "m2 m-2",
+            "value": 1.2017308935417383
+          },
+          {
+            "comparator": "<=",
+            "limit": 0.35,
+            "name": "mean_transpiration",
+            "passed": true,
+            "unit": "kg m-2 h-1",
+            "value": 0.03198058172180346
+          }
+        ],
+        "decision": "not_accepted_for_scope",
+        "failed_checks": [
+          {
+            "comparator": ">=",
+            "limit": 0.65,
+            "name": "period_pass_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.0
+          },
+          {
+            "comparator": "<=",
+            "limit": 250.0,
+            "name": "mean_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 414.26342599270816
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "p90_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 493.6793222005908
+          }
+        ],
+        "horizon_days": 1.0,
+        "installation": "LED",
+        "scope": "24 h measured replay ensemble, crop-coupled"
+      },
+      "installation": "LED",
+      "undosed_reference": {
+        "accepted": false,
+        "checks": [
+          {
+            "comparator": ">=",
+            "limit": 1.0,
+            "name": "evaluated_period_count",
+            "passed": true,
+            "unit": "periods",
+            "value": 12.0
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.9,
+            "name": "sufficient_fraction",
+            "passed": true,
+            "unit": "fraction",
+            "value": 1.0
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "horizon_days",
+            "passed": true,
+            "unit": "d",
+            "value": 1.0
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.65,
+            "name": "period_pass_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.5
+          },
+          {
+            "comparator": "<=",
+            "limit": 3.0,
+            "name": "mean_temperature_rmse",
+            "passed": true,
+            "unit": "C",
+            "value": 2.2739926323498607
+          },
+          {
+            "comparator": "<=",
+            "limit": 5.0,
+            "name": "p90_temperature_rmse",
+            "passed": true,
+            "unit": "C",
+            "value": 4.043572893254345
+          },
+          {
+            "comparator": "<=",
+            "limit": 10.0,
+            "name": "mean_relative_humidity_rmse",
+            "passed": true,
+            "unit": "pp",
+            "value": 7.968416986098883
+          },
+          {
+            "comparator": "<=",
+            "limit": 15.0,
+            "name": "p90_relative_humidity_rmse",
+            "passed": true,
+            "unit": "pp",
+            "value": 10.722633350858334
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "mean_vapour_pressure_rmse",
+            "passed": true,
+            "unit": "Pa",
+            "value": 268.4654857120533
+          },
+          {
+            "comparator": "<=",
+            "limit": 600.0,
+            "name": "p90_vapour_pressure_rmse",
+            "passed": true,
+            "unit": "Pa",
+            "value": 356.51447198130927
+          },
+          {
+            "comparator": "<=",
+            "limit": 250.0,
+            "name": "mean_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 258.0246431281112
+          },
+          {
+            "comparator": "<=",
+            "limit": 400.0,
+            "name": "p90_co2_rmse",
+            "passed": true,
+            "unit": "ppm",
+            "value": 399.9861344644505
+          },
+          {
+            "comparator": "<=",
+            "limit": 0.8,
+            "name": "mean_temperature_increment_rmse",
+            "passed": true,
+            "unit": "C/step",
+            "value": 0.44167304544381103
+          },
+          {
+            "comparator": "<=",
+            "limit": 4.0,
+            "name": "mean_relative_humidity_increment_rmse",
+            "passed": true,
+            "unit": "pp/step",
+            "value": 1.1460211697526015
+          },
+          {
+            "comparator": "<=",
+            "limit": 120.0,
+            "name": "mean_vapour_pressure_increment_rmse",
+            "passed": true,
+            "unit": "Pa/step",
+            "value": 50.07548835163981
+          },
+          {
+            "comparator": "<=",
+            "limit": 80.0,
+            "name": "mean_co2_increment_rmse",
+            "passed": true,
+            "unit": "ppm/step",
+            "value": 44.51889198721346
+          },
+          {
+            "comparator": "<=",
+            "limit": 15.0,
+            "name": "mean_heat_residual_rms",
+            "passed": true,
+            "unit": "W m-2",
+            "value": 10.953491527006515
+          },
+          {
+            "comparator": "<=",
+            "limit": 4e-06,
+            "name": "mean_vapour_residual_rms",
+            "passed": true,
+            "unit": "kg m-2 s-1",
+            "value": 1.6691829450546604e-06
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "mean_co2_residual_rms",
+            "passed": false,
+            "unit": "mg m-2 s-1",
+            "value": 1.1518813443846883
+          },
+          {
+            "comparator": ">=",
+            "limit": 0.05,
+            "name": "minimum_final_lai",
+            "passed": true,
+            "unit": "m2 m-2",
+            "value": 1.1006728161810855
+          },
+          {
+            "comparator": "<=",
+            "limit": 8.0,
+            "name": "maximum_final_lai",
+            "passed": true,
+            "unit": "m2 m-2",
+            "value": 1.201389665763245
+          },
+          {
+            "comparator": "<=",
+            "limit": 0.35,
+            "name": "mean_transpiration",
+            "passed": true,
+            "unit": "kg m-2 h-1",
+            "value": 0.0335866023892314
+          }
+        ],
+        "decision": "not_accepted_for_scope",
+        "failed_checks": [
+          {
+            "comparator": ">=",
+            "limit": 0.65,
+            "name": "period_pass_fraction",
+            "passed": false,
+            "unit": "fraction",
+            "value": 0.5
+          },
+          {
+            "comparator": "<=",
+            "limit": 250.0,
+            "name": "mean_co2_rmse",
+            "passed": false,
+            "unit": "ppm",
+            "value": 258.0246431281112
+          },
+          {
+            "comparator": "<=",
+            "limit": 1.0,
+            "name": "mean_co2_residual_rms",
+            "passed": false,
+            "unit": "mg m-2 s-1",
+            "value": 1.1518813443846883
+          }
+        ],
+        "horizon_days": 1.0,
+        "installation": "LED",
+        "scope": "24 h measured replay ensemble, crop-coupled"
+      }
+    }
+  }
+}
