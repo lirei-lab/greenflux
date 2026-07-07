@@ -69,15 +69,73 @@ radiation, high gradient and low outside temperature all co-occur on cold winter
 nights. Univariate correlations cannot fully separate screen vs envelope vs
 gradient. Next step must disentangle them.
 
+## Disentangling result (partial regression, standardized OLS over 12 windows)
+
+Controlling for the confounds, **screen closure survives as the #1 independent
+driver** of the T level bias in both installations:
+
+| standardized β | HPS (R²=0.43) | LED (R²=0.85) |
+|---|---|---|
+| screen | **−0.44** | **−0.56** |
+| inside–outside gradient | −0.28 | −0.22 |
+| radiation | −0.03 | −0.53 |
+
+(collinearity screen↔gradient only +0.59, so they are separable.) More
+screen-closed → colder model, independent of gradient/radiation. The gradient is
+a real secondary effect; radiation matters only for LED (artificial-lighting
+coupling). **Primary term to fix: the energy-screen heat-retention model; the
+model under-credits screen insulation.**
+
+## Where the screen enters the heat balance
+
+`flows/heat_transfer.py::free_convection_heat_flow` (a 1:1 Modelica port of
+`Flows.HeatTransfer.FreeConvection`): with the thermal screen deployed, the
+air↔cover convection below the screen is blocked (coefficient 0) and the
+air↔screen convection is `screen_closure * 1.7 * abs_delta**0.33`. The
+under-retention must live in this screen convection / top-air-cover path or in how
+the lumped replay approximates it.
+
+## Physical isolation (envelope-U perturbation on warm + cold windows)
+
+| window | U×0.7 | U×1.0 | U×1.3 |
+|---|---|---|---|
+| w06 (warm) | 3.26 | 1.89 | 0.74 |
+| w09 (warm) | 4.94 | 2.69 | 0.83 |
+| w10 (cold) | −0.29 | −2.33 | −4.00 |
+| w11 (cold) | 1.34 | −0.50 | −2.03 |
+
+No scalar U fixes both: lowering U repairs the cold windows but worsens the warm
+ones, and vice versa. **The bias is a SHAPE problem, not a scale problem** —
+warm and cold windows need opposite loss adjustments, and the discriminator is
+screen closure.
+
+## ROOT CAUSE (pinned)
+
+`systems/greenhouse_unit.py:334` — the lumped replay's envelope heat loss is
+`envelope_u_w_m2_k * (air_temperature_k - outside_temperature_k)`: a **constant U
+times the outside gradient, with NO screen-closure dependence**. The energy
+screen's insulation is therefore never credited in the replay's envelope loss, so
+the model over-loses heat whenever the screen is closed (cold windows → cold
+bias), while the scalar U is calibrated to a compromise that leaves open-screen
+(warm) windows over-warm. This is the concrete mechanism of the deferred
+temperature-vs-gradient residual.
+
+## Proposed fix
+
+Make the effective envelope loss screen-dependent, e.g.
+`U_eff = U * (1 - k_screen * screen_closure)` with a new calibration parameter
+`k_screen in [0,1)` crediting the screen's insulation. Recalibrate U and k_screen
+jointly. Prediction: closed-screen cold windows warm up (bias → 0) while
+open-screen warm windows are largely unaffected (screen_closure ≈ 0 there).
+
 ## Plan
 
-1. **Disentangle the confounded drivers** — multivariate regression and/or
-   physical isolation (hold the screen model fixed and vary envelope loss, and
-   vice versa) to attribute the bias between screen insulation and envelope-U
-   gradient dependence.
-2. Formulate the specific physics change (screen heat-transfer reduction factor
-   and/or gradient-dependent envelope loss) with a testable prediction.
-3. Apply behind the calibration knobs where possible; recalibrate.
+1. ~~Disentangle drivers~~ — done: screen is the primary independent driver.
+2. ~~Physical isolation~~ — done: shape not scale; root cause pinned to the
+   screen-independent scalar envelope loss.
+3. **Implement** the screen-dependent envelope loss (new `k_screen` knob),
+   keeping the default byte-stable (k_screen=0 reproduces today), then recalibrate
+   U + k_screen through the multi-period path.
 4. Verify: cold-window T/VP error down, warm windows not regressed, fixed↔IVP
    parity gate green, explicit path byte-stable, full suite green.
 
