@@ -114,6 +114,13 @@ class GreenhouseUnitParameters:
     window_width_m: float = 1.0
     roof_vent: RoofVent = field(default_factory=RoofVent)
     envelope_u_w_m2_k: float = 5.5
+    # Fraction of the scalar-U envelope loss removed at full thermal-screen
+    # closure: U_eff = envelope_u * (1 - factor * screen_closure). Credits the
+    # energy screen's insulation, which the lumped scalar loss otherwise ignores.
+    # 0.0 (default) reproduces the screen-independent loss byte-for-byte. Range
+    # [0, 1]; only affects the scalar-U branch (the GreenLight replay), never the
+    # detailed envelope_assembly branch.
+    envelope_screen_insulation_factor: float = 0.0
     envelope_assembly: EnvelopeAssembly | None = None
     lighting_heat_fraction: float = 0.58
     transpiration_sensible_fraction: float = 0.0
@@ -141,6 +148,10 @@ class GreenhouseUnitParameters:
     fogging_system: FoggingSystem | None = None
     vapour_capacity_pa_s_kg: float = 1.0e5
     solar: SolarModelParameters = field(default_factory=SolarModelParameters)
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.envelope_screen_insulation_factor <= 1.0:
+            raise ValueError("envelope_screen_insulation_factor must be in [0, 1]")
 
 
 @dataclass(frozen=True)
@@ -328,10 +339,15 @@ class GreenhouseUnit:
             if p.envelope_assembly is not None
             else ()
         )
+        # Credit the thermal screen's insulation in the lumped scalar-U loss
+        # (factor 0 → unchanged; the detailed envelope_assembly branch is untouched).
+        screen_insulated_u_w_m2_k = p.envelope_u_w_m2_k * (
+            1.0 - p.envelope_screen_insulation_factor * inputs.screen_closure
+        )
         envelope_loss_w_m2 = (
             sum(loss.heat_loss_w_m2 for loss in envelope_boundary_losses)
             if envelope_boundary_losses
-            else p.envelope_u_w_m2_k * (state.air_temperature_k - inputs.outside_temperature_k)
+            else screen_insulated_u_w_m2_k * (state.air_temperature_k - inputs.outside_temperature_k)
         )
         canopy_irradiance_w_m2 = max(0.0, solar.canopy_global_w_m2 + inputs.lighting_power_w_m2)
         if p.canopy_node_enabled:
