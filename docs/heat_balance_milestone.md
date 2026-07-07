@@ -151,16 +151,46 @@ envelope loss (cold, closed-screen windows) AND pipe heat over-delivery at high
 pipe temperature (warm windows). A screen-only fix trades w09 for w10 (roughly
 net-neutral) — not a clean win.
 
-## Plan (revised)
+## Joint diagnosis (pipe back in) — THREE mechanisms
 
-1. ~~Disentangle drivers~~ / ~~physical isolation~~ / ~~screen-U PoC~~ — done.
-2. **Re-diagnose with pipe back in.** Fit the T level error on {screen, pipe ΔT,
-   gradient} jointly and re-check the pipe→air heat law shape at high pipe temp.
-   Decide whether the fix is (a) screen-loss + pipe-law two-part, or (b) something
-   that subsumes both.
-3. Implement the combined fix behind byte-stable calibration knobs; recalibrate.
-4. Verify: cold + warm window bias down together, parity gate green, explicit
-   byte-stable, full suite green.
+Standardized OLS `Terr ~ screen + pipe_ΔT + gradient + radiation` (adding pipe
+raised HPS R² 0.43 → 0.64):
+
+| std β | HPS (R²=0.64) | LED (R²=0.85) |
+|---|---|---|
+| pipe_ΔT | **+0.52** | −0.05 |
+| gradient | **−0.55** | −0.19 |
+| screen | **−0.36** | **−0.56** |
+| radiation | −0.09 | **−0.55** |
+
+The HPS level bias is a **superposition of three lumped-model approximations** of
+comparable magnitude and opposite sign (hence no scalar knob fixes it):
+
+1. **Pipe→air over-delivery at high pipe temp** (β +0.52). The pipe law shape is
+   correct (natural convection, flux ∝ ΔT^1.25, faithful port in
+   `flows/heat_transfer.py::pipe_free_convection_heat_flow`) — the issue is
+   *partitioning*: at high pipe temperature the lumped model routes too much pipe
+   heat into the air node vs radiating to cover/screen/crop, over-warming windows
+   like w09 (pipe ≈60 C).
+2. **Envelope loss too strong at high gradient** (β −0.55) — the classic
+   temperature-vs-gradient residual; scalar U over-loses when the gradient is large.
+3. **Screen insulation under-credited** (β −0.36) — envelope loss has no
+   screen-closure term (`greenhouse_unit.py:334`).
+
+LED is different: **screen (−0.56) + radiation (−0.55)** dominate, pipe negligible
+(LED leans on lighting, not pipe). So the fix is partly per-installation.
+
+## Implementation scope (this is genuinely a multi-part structural rework)
+
+A proper fix re-partitions the lumped heat balance, not one knob:
+- pipe→air vs pipe→cover/screen split (gradient- or temperature-dependent), for HPS;
+- gradient-dependent and screen-dependent effective envelope loss, for both;
+- then a joint multi-period recalibration, holding fixed↔IVP parity and
+  explicit-path byte-stability.
+
+Each sub-change must default to byte-stable (reproduce today at the neutral
+parameter) and be re-calibrated together. Recommend implementing + recalibrating
+as a focused dedicated effort (the diagnosis phase is complete).
 
 ## Repro
 
