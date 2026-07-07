@@ -189,8 +189,22 @@ A proper fix re-partitions the lumped heat balance, not one knob:
   explicit-path byte-stability.
 
 Each sub-change must default to byte-stable (reproduce today at the neutral
-parameter) and be re-calibrated together. Recommend implementing + recalibrating
-as a focused dedicated effort (the diagnosis phase is complete).
+parameter) and be re-calibrated together.
+
+## Implementation progress
+
+- [x] **Mechanism #3 — screen-dependent envelope loss (physics layer)** — commit
+  `3e1052a`. `GreenhouseUnitParameters.envelope_screen_insulation_factor`
+  (default 0, range [0,1]): `U_eff = envelope_u * (1 - factor * screen_closure)`
+  in the scalar-U loss (`greenhouse_unit.py`). Byte-stable at 0; new test 5/5;
+  physics + ODE + IVP parity + greenlight_validation + projects suites 129 passed.
+- [ ] Thread the knob into `GreenLightCalibrationParameters` + the replay build +
+  project schema/profile so calibration and project-run can set it.
+- [ ] Mechanism #2 — gradient-dependent envelope loss.
+- [ ] Mechanism #1 (HPS) — pipe→air vs pipe→cover/screen partition at high pipe temp.
+- [ ] Joint multi-period recalibration (U + screen factor + pipe partition),
+  holding fixed↔IVP parity and explicit-path byte-stability; re-verify the
+  cold+warm window level bias and `period_pass_fraction`.
 
 ## Repro
 
