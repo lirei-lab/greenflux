@@ -128,16 +128,39 @@ Make the effective envelope loss screen-dependent, e.g.
 jointly. Prediction: closed-screen cold windows warm up (bias → 0) while
 open-screen warm windows are largely unaffected (screen_closure ≈ 0 there).
 
-## Plan
+## PoC result (screen-dependent U) — fix is INCOMPLETE
 
-1. ~~Disentangle drivers~~ — done: screen is the primary independent driver.
-2. ~~Physical isolation~~ — done: shape not scale; root cause pinned to the
-   screen-independent scalar envelope loss.
-3. **Implement** the screen-dependent envelope loss (new `k_screen` knob),
-   keeping the default byte-stable (k_screen=0 reproduces today), then recalibrate
-   U + k_screen through the multi-period path.
-4. Verify: cold-window T/VP error down, warm windows not regressed, fixed↔IVP
-   parity gate green, explicit path byte-stable, full suite green.
+`U_eff = U_base*(1 - k*screen_frac)`, per-window screen fraction, sweep k:
+
+| window | screen | k=0 | k=0.5 | k=0.7 |
+|---|---|---|---|---|
+| w06 (warm) | 0.00 | 1.89 | 1.89 | 1.89 |
+| w09 (warm) | 0.49 | 2.69 | **4.47** | 5.28 |
+| w10 (cold) | 0.59 | −2.33 | **−0.31** | 0.62 |
+| w11 (cold) | 0.27 | −0.50 | 0.29 | 0.63 |
+
+Screen-dependent U repairs the cold windows (w10, w11 → ~0 at k≈0.5) but
+**regresses w09** (2.69 → 4.47): w09 is warm AND has a closed screen (0.49), so
+crediting screen insulation over-warms it. w09 and w10 have SIMILAR screen (~0.5–0.6)
+but OPPOSITE bias, so screen closure alone cannot discriminate them.
+
+The discriminator is the **pipe (heat input)**: w09 pipe_low≈60 C (over-delivers)
+vs w10≈35 C. The earlier partial regression under-weighted pipe (it was excluded
+from the model). **There are (at least) two mechanisms:** screen-dependent
+envelope loss (cold, closed-screen windows) AND pipe heat over-delivery at high
+pipe temperature (warm windows). A screen-only fix trades w09 for w10 (roughly
+net-neutral) — not a clean win.
+
+## Plan (revised)
+
+1. ~~Disentangle drivers~~ / ~~physical isolation~~ / ~~screen-U PoC~~ — done.
+2. **Re-diagnose with pipe back in.** Fit the T level error on {screen, pipe ΔT,
+   gradient} jointly and re-check the pipe→air heat law shape at high pipe temp.
+   Decide whether the fix is (a) screen-loss + pipe-law two-part, or (b) something
+   that subsumes both.
+3. Implement the combined fix behind byte-stable calibration knobs; recalibrate.
+4. Verify: cold + warm window bias down together, parity gate green, explicit
+   byte-stable, full suite green.
 
 ## Repro
 
