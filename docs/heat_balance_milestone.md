@@ -213,6 +213,38 @@ parameter) and be re-calibrated together.
   holding fixed↔IVP parity and explicit-path byte-stability; re-verify the
   cold+warm window level bias and `period_pass_fraction`.
 
+## PIVOTAL FINDING — scalar knobs cannot lift the aggregate period_pass gate
+
+Grid over (screen_factor, pipe_multiplier scale, envelope_U scale) evaluating the
+real `period_pass_fraction` (T≤3 & RH≤10 & VP≤400 & CO2≤280 per window) on the 12
+HPS windows:
+
+| screen | pipe | U | pass/12 |
+|---|---|---|---|
+| 0.00 | 1.00 | 1.00 | **6** (baseline, best) |
+| 0.35 | 1.00 | 1.00 | 5 |
+| 0.35 | 0.85 | 1.00 | 5 |
+| 0.50 | 0.80 | 1.00 | 4 |
+| 0.35 | 0.85 | 0.90 | 4 |
+| 0.50 | 0.75 | 0.95 | 4 |
+
+**No knob combination reaches ≥8/12 (0.65); every adjustment trades windows.**
+The baseline (6/12) is already near the scalar-knob optimum. The per-window
+temperature LEVEL cannot be fit simultaneously across windows with scalar (or the
+screen-state-dependent) knob — different windows want different parameters, and
+the screen knob is confounded with the pipe mechanism. Implication: `period_pass ≥
+0.65` at these strict 1-day-window thresholds is likely **not achievable** by the
+lumped model via parameter tuning; it would require genuinely state-dependent
+physics AND may still be gated by the strict RH≤10 / T≤3 per-window thresholds.
+The screen knob remains a correct, byte-stable improvement for cold-window
+accuracy, but it does not move the aggregate gate on its own.
+
+**Decision needed** (before more physics or an hours-long recalibration): (a) run a
+real joint Optuna recalibration to confirm the true achievable period_pass; (b)
+re-scope the milestone success criterion from the aggregate gate to mean/worst
+level-bias reduction (which the screen knob demonstrably helps); or (c) continue
+mechanism #1 regardless.
+
 ## Repro
 
 Diagnostics live in scratch scripts (window_diag, w10_diag, regress) driving
