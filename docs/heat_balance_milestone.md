@@ -198,8 +198,15 @@ parameter) and be re-calibrated together.
   (default 0, range [0,1]): `U_eff = envelope_u * (1 - factor * screen_closure)`
   in the scalar-U loss (`greenhouse_unit.py`). Byte-stable at 0; new test 5/5;
   physics + ODE + IVP parity + greenlight_validation + projects suites 129 passed.
-- [ ] Thread the knob into `GreenLightCalibrationParameters` + the replay build +
-  project schema/profile so calibration and project-run can set it.
+- [x] **Thread the knob into the replay/calibration path** — commit `0a41cd7`.
+  `GreenLightCalibrationParameters` + `GreenhouseCalibrationProfile` gain the field;
+  `simulate_greenlight_open_loop` accepts + injects it; `validate_greenlight_periods`
+  threads it. **Caught + fixed the fixed↔IVP anti-pattern**: `greenhouse_unit_ode.py`
+  had its own envelope-loss copy that ignored the factor. Byte-stable at 0; parity
+  gate + 158 tests green. Effect confirmed under IVP: factor 0.35 fixes cold
+  closed-screen windows (w10 −2.33→0.06) but regresses high-pipe warm windows
+  (w09 2.69→5.00) — as expected; the warm windows need mechanism #1 + joint recal.
+  (Still TODO: project schema `to_greenhouse_unit_parameters` wiring for project-run.)
 - [ ] Mechanism #2 — gradient-dependent envelope loss.
 - [ ] Mechanism #1 (HPS) — pipe→air vs pipe→cover/screen partition at high pipe temp.
 - [ ] Joint multi-period recalibration (U + screen factor + pipe partition),
