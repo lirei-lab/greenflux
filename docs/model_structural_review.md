@@ -154,6 +154,40 @@ within 35% on one window/installation).
 (`greenhouse_unit.py:113-114`) are never read by `step` or either derivative (only
 the detailed `Greenhouse_1` port uses same-named direct args).
 
+## Daytime discrepancy → the wind-driven ventilation lever (2026-07-08)
+
+The validation figures localize the largest HPS model-data gap to the **daytime**
+regime (air-temp MAE 2.0 C by day vs 0.75-1.3 C otherwise; RH and vapour pressure
+also worst by day). A daytime error decomposition (783 samples, radiation >50
+W/m2) attributes the daytime cold error to **heat-loss terms**: wind
+(corr −0.36, strongest robust driver), roof-opening (−0.22), inside-outside
+gradient (−0.12); radiation and transpiration are collinear (solar) and net-small.
+So the model under-predicts the daytime temperature peak because it **loses too
+much heat when windy / vented**, and the RH/VP over-prediction cascades from the
+cooler air (same T→RH mechanism as the cold-window bias).
+
+**Lever found — an uncalibrated coefficient.** The vent law is
+`flows/ventilation.py::natural_ventilation_rate_2` (Boulard & Baille 1995):
+`driving = buoyancy(ΔT) + wind_pressure_coefficient·wind²`, `f_vent ∝ √driving`.
+`wind_pressure_coefficient` (`RoofVent`, default **0.09**) is a fixed
+Boulard-Baille value that is **not in the calibration** (0 references in
+`greenlight_validation`) — the vent calibration tuned area/discharge/flow-resistance
+around this stale guess. Recalibration test (sweep, other params fixed, 12 windows):
+
+| wind_pc | T RMSE | day T bias | day T MAE | RH RMSE | VP RMSE | CO2 RMSE |
+|---|---|---|---|---|---|---|
+| 0.090 (default) | 2.35 | −1.01 | 2.04 | 9.7 | 297 | 91.1 |
+| 0.030 | 2.32 | −0.86 | 1.94 | 9.6 | 287 | 91.1 |
+| 0.000 | 2.33 | −0.70 | 1.88 | 9.3 | 283 | 91.5 |
+
+Lowering it **monotonically improves** the daytime cold bias, RH and vapour
+pressure with no CO2 cost — a genuine lever. But the effect is **modest** (~0.3 C
+of the ~1 C daytime bias; a −0.70 C daytime bias remains at wind_pc=0 from the
+envelope/gradient loss), so it is a **partial** fix. Recommended: add
+`wind_pressure_coefficient` to the thermal vent Optuna stage and **jointly**
+recalibrate it with vent_area/discharge/flow_resistance (which were fit around the
+stale 0.09), rather than the marginal single-parameter change.
+
 ## Recommended actions (priority order)
 
 1. ~~**Test the condensation-latent-heat hypothesis against the cold-window bias
