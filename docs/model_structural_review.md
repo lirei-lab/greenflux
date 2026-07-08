@@ -196,13 +196,27 @@ daytime-focused, 50 trials):
 | **joint** | **2.21** | **−0.27** | **1.65** | 9.5 | 271 | 94.1 |
 
 Daytime cold bias cut **73%** (−1.01 → −0.27), overall T RMSE −6%, RH and VP
-better, CO2 +3%. **Corrected root cause:** the win comes NOT from wind_pc (best
-0.086, ~unchanged) but from re-tuning the vent balance — chiefly reducing the
-**over-large `vent_area_multiplier` (2.22 → 1.55)**. So the daytime cold bias is
-primarily an **over-venting calibration** issue: the current measured_replay fit
-over-vents by day → over-cools → misses the peak. It is demonstrably fixable by
-recalibration. Candidate params: `outputs/calibration/daytime_vent_recal_hps.json`
-(record only — promoting needs the full staged pipeline + LED + reliability).
+better, CO2 +3%. **Root cause:** the win comes NOT from wind_pc (best 0.086,
+~unchanged) but from re-tuning the vent balance — chiefly reducing the over-large
+`vent_area_multiplier` (2.22 → 1.55). The daytime cold bias is largely an
+**over-venting calibration** issue: the current measured_replay fit over-vents by
+day → over-cools → misses the peak.
+
+**BUT — the improvement does not survive a train/test check (2026-07-08).** That
+result optimized AND evaluated on the same 12 strided OOS windows, i.e. it was
+**in-sample overfitting**. Regenerating the validation figures with the
+recalibrated params showed the *contiguous* 7-day figure window got WORSE
+(T 1.84 → 1.95, RH 12.8 → 15.3). A proper train/test recalibration (optimize on 6
+windows, hold out 6 + the contiguous window) yields only a **marginal, mixed**
+robust gain: held-out T 2.36 → 2.29 (−3%), dayMAE better, but RH worse on the
+contiguous window (8.0 → 9.8). So there is **no recalibrated set that robustly
+beats the validated baseline** — the over-venting diagnosis is real and valuable,
+but the lumped model's per-window/per-regime trade-offs are irreducible (the same
+ceiling seen for the cold-window and CO2 residuals). The recalibrated profile was
+therefore NOT promoted; the model stays at the validated `measured_replay`
+baseline. Durable outputs of this thread: `wind_pressure_coefficient` is now
+calibratable (was a stale fixed 0.09), the project-run↔profile wiring is fixed,
+and the daytime/over-venting diagnosis is documented.
 
 ## Recommended actions (priority order)
 

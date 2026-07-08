@@ -51,10 +51,10 @@ VARIABLES = (
 )
 
 
-def _profile_parameters(project: GreenhouseProject) -> GreenLightCalibrationParameters:
-    profile = project.calibration_profile("measured_replay")
+def _profile_parameters(project: GreenhouseProject, name: str = "measured_replay") -> GreenLightCalibrationParameters:
+    profile = project.calibration_profile(name)
     return GreenLightCalibrationParameters(
-        **{name: getattr(profile, name) for name in GreenLightCalibrationParameters.__dataclass_fields__}
+        **{field: getattr(profile, field) for field in GreenLightCalibrationParameters.__dataclass_fields__}
     )
 
 
@@ -234,7 +234,7 @@ def run(args) -> int:
     installation = args.installation
     project_path = args.project or Path(f"projects/greenlight_{installation.lower()}_bleiswijk/project.json")
     project = load_project(project_path)
-    parameters = _profile_parameters(project)
+    parameters = _profile_parameters(project, args.calibration_profile)
 
     records = load_greenlight_raw_records(args.data_root, installation=installation, limit=None)
 
@@ -299,6 +299,7 @@ def main() -> int:
     parser.add_argument("--installation", choices=("HPS", "LED"), default="HPS")
     parser.add_argument("--data-root", type=Path, default=Path("data/raw/greenlight_led_hps"))
     parser.add_argument("--project", type=Path, default=None, help="project.json; defaults per installation")
+    parser.add_argument("--calibration-profile", type=str, default="measured_replay", help="calibration profile name to plot")
     parser.add_argument("--window-start-day", type=int, default=0, help="day offset for the contiguous analysis window")
     parser.add_argument("--analysis-days", type=int, default=7, help="length of the contiguous parity/error window")
     parser.add_argument(
