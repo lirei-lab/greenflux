@@ -156,11 +156,18 @@ the detailed `Greenhouse_1` port uses same-named direct args).
 
 ## Recommended actions (priority order)
 
-1. **Test the condensation-latent-heat hypothesis against the cold-window bias
-   (§1).** Couple screen/floor (and optionally cover) condensation latent heat back
-   into `sensible_w` in both paths and re-measure w10/w11. If it warms the cold
-   windows, it is the lever the heat-balance milestone missed — potentially
-   re-opening the "period_pass unachievable" conclusion.
+1. ~~**Test the condensation-latent-heat hypothesis against the cold-window bias
+   (§1).**~~ **DONE 2026-07-08 — real gap, but a marginal lever.** A byte-stable
+   `condensation_latent_heat_to_air_fraction` knob (credit fraction of the
+   cover+screen+floor condensation latent heat back to the air) was prototyped in
+   the IVP derivative and swept on w06/w09/w10/w11. Result: crediting even 70% of
+   the ~14 W m⁻² only warms w10 by **+0.25 C** (−2.33→−2.08) and w11 by +0.27 C,
+   while worsening warm w09 by +0.46 — far from the 2.3 C gap. The analytical ~3 C
+   estimate ignored a strong **self-limiting feedback**: warming the air reduces the
+   condensation that produces the latent heat, so the effect saturates fast. The
+   energy-conservation gap is genuine, but coupling it does NOT re-open the
+   heat-balance milestone. Prototype reverted (was IVP-only); a proper fix would
+   still need the per-surface split + both paths but is low-value for the bias.
 2. **Wire the builder→profile fields (§2), `envelope_screen_insulation_factor`
    first.** Make `project-run` honor the calibrated profile.
 3. **Harden the parity gate (§3):** add a full-state (evolving-crop) parity test;
