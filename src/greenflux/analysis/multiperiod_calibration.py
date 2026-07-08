@@ -417,6 +417,12 @@ def _optuna_parameter_groups(
                 upper_bound=4.5,
             ),
             BoundedParameter(
+                "envelope_screen_insulation_factor",
+                parameters.envelope_screen_insulation_factor,
+                lower_bound=0.0,
+                upper_bound=0.6,
+            ),
+            BoundedParameter(
                 "ventilation_opening_scale",
                 parameters.ventilation_opening_scale,
                 lower_bound=0.1,
