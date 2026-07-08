@@ -183,10 +183,26 @@ around this stale guess. Recalibration test (sweep, other params fixed, 12 windo
 Lowering it **monotonically improves** the daytime cold bias, RH and vapour
 pressure with no CO2 cost — a genuine lever. But the effect is **modest** (~0.3 C
 of the ~1 C daytime bias; a −0.70 C daytime bias remains at wind_pc=0 from the
-envelope/gradient loss), so it is a **partial** fix. Recommended: add
-`wind_pressure_coefficient` to the thermal vent Optuna stage and **jointly**
-recalibrate it with vent_area/discharge/flow_resistance (which were fit around the
-stale 0.09), rather than the marginal single-parameter change.
+envelope/gradient loss), so it is a **partial** fix.
+
+**Joint vent recalibration (DONE, commit 24f0acf).** `wind_pressure_coefficient`
+is now threaded through the calibration and added to the thermal Optuna stage
+(default 0.09 keeps every path byte-stable). A joint recalibration (HPS,
+daytime-focused, 50 trials):
+
+| | T RMSE | day bias | day MAE | RH | VP | CO2 |
+|---|---|---|---|---|---|---|
+| baseline | 2.35 | −1.01 | 2.04 | 9.7 | 297 | 91.1 |
+| **joint** | **2.21** | **−0.27** | **1.65** | 9.5 | 271 | 94.1 |
+
+Daytime cold bias cut **73%** (−1.01 → −0.27), overall T RMSE −6%, RH and VP
+better, CO2 +3%. **Corrected root cause:** the win comes NOT from wind_pc (best
+0.086, ~unchanged) but from re-tuning the vent balance — chiefly reducing the
+**over-large `vent_area_multiplier` (2.22 → 1.55)**. So the daytime cold bias is
+primarily an **over-venting calibration** issue: the current measured_replay fit
+over-vents by day → over-cools → misses the peak. It is demonstrably fixable by
+recalibration. Candidate params: `outputs/calibration/daytime_vent_recal_hps.json`
+(record only — promoting needs the full staged pipeline + LED + reliability).
 
 ## Recommended actions (priority order)
 
