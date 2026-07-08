@@ -326,6 +326,10 @@ class GreenLightCalibrationParameters:
     cover_condensation_time_constant_s: float = 1800.0
     cover_condensation_heat_exchange_base_w_m2_k: float = 2.8
     cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 1.2
+    # Credits the thermal screen's insulation in the lumped envelope loss
+    # (U_eff = U*(1 - factor*screen_closure)); 0.0 = today's screen-independent
+    # loss. See docs/heat_balance_milestone.md (mechanism #3).
+    envelope_screen_insulation_factor: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -515,6 +519,7 @@ def simulate_greenlight_open_loop(
     co2_injection_override_mg_m2_s: tuple[float, ...] | None = None,
     co2_setpoint_gain_mg_m2_s_per_ppm: float = 0.0,
     co2_setpoint_capacity_mg_m2_s: float | None = None,
+    envelope_screen_insulation_factor: float = 0.0,
     ivp_options: ScipyIVPOptions | None = None,
 ) -> GreenLightValidationResult:
     if len(records) < 2:
@@ -523,6 +528,8 @@ def simulate_greenlight_open_loop(
         raise ValueError("integration_substeps must be >= 1")
     if co2_setpoint_gain_mg_m2_s_per_ppm < 0.0:
         raise ValueError("co2_setpoint_gain_mg_m2_s_per_ppm must be non-negative")
+    if not 0.0 <= envelope_screen_insulation_factor <= 1.0:
+        raise ValueError("envelope_screen_insulation_factor must be in [0, 1]")
     project = project or build_greenlight_project(installation)
     project = _project_with_greenlight_calibration(
         project,
@@ -546,6 +553,14 @@ def simulate_greenlight_open_loop(
         fogging_capacity_kg_m2_s=fogging_capacity_kg_m2_s,
     )
     unit = build_greenhouse_unit(project)
+    # Screen-dependent envelope loss (mechanism #3). Injected after the unit is
+    # built so factor 0.0 leaves the unit byte-identical; step() reads
+    # self.parameters afresh each step and no __init__ precompute depends on the
+    # envelope loss, so reassigning parameters here is correct.
+    if envelope_screen_insulation_factor:
+        unit.parameters = replace(
+            unit.parameters, envelope_screen_insulation_factor=envelope_screen_insulation_factor
+        )
     state = initial_greenhouse_unit_state(
         project,
         air_temperature_c=_required(records[0].indoor_temperature_c, "indoor temperature"),

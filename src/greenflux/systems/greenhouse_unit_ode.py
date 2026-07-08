@@ -442,6 +442,11 @@ def _greenhouse_unit_derivative_context(
         flow_resistance_coefficient=p.roof_vent.flow_resistance_coefficient,
         screen_flow_resistance_coefficient=p.roof_vent.screen_flow_resistance_coefficient,
     )
+    # Screen-dependent envelope loss — must mirror GreenhouseUnit.step exactly
+    # (fixed↔IVP physics parity). factor 0 reproduces the screen-independent loss.
+    screen_insulated_u_w_m2_k = p.envelope_u_w_m2_k * (
+        1.0 - p.envelope_screen_insulation_factor * inputs.screen_closure
+    )
     envelope_loss_w_m2 = (
         sum(
             loss.heat_loss_w_m2
@@ -451,7 +456,7 @@ def _greenhouse_unit_derivative_context(
             )
         )
         if p.envelope_assembly is not None
-        else p.envelope_u_w_m2_k * (state.air_temperature_k - inputs.outside_temperature_k)
+        else screen_insulated_u_w_m2_k * (state.air_temperature_k - inputs.outside_temperature_k)
     )
     canopy_irradiance_w_m2 = max(0.0, solar.canopy_global_w_m2 + inputs.lighting_power_w_m2)
     if p.canopy_node_enabled:

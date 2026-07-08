@@ -226,6 +226,7 @@ def validate_greenlight_periods(
             co2_injection_duty_factor=parameters.co2_injection_duty_factor,
             condensation_multiplier=parameters.condensation_multiplier,
             co2_setpoint_gain_mg_m2_s_per_ppm=co2_setpoint_gain_mg_m2_s_per_ppm,
+            envelope_screen_insulation_factor=parameters.envelope_screen_insulation_factor,
         )
         validations.append(
             GreenLightPeriodValidation(

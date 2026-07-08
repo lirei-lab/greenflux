@@ -776,6 +776,7 @@ class GreenhouseCalibrationProfile:
     cover_condensation_time_constant_s: float = 1800.0
     cover_condensation_heat_exchange_base_w_m2_k: float = 2.8
     cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 1.2
+    envelope_screen_insulation_factor: float = 0.0
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "GreenhouseCalibrationProfile":
@@ -784,6 +785,8 @@ class GreenhouseCalibrationProfile:
     def validate(self) -> None:
         if not self.name:
             raise ValueError("calibration profile name must not be empty")
+        if not 0.0 <= self.envelope_screen_insulation_factor <= 1.0:
+            raise ValueError("envelope_screen_insulation_factor must be in [0, 1]")
         if self.score is not None and self.score < 0.0:
             raise ValueError("calibration score must be non-negative")
         if self.valid_record_count is not None and self.valid_record_count < 0:
