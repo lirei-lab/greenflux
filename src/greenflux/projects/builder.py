@@ -11,7 +11,7 @@ from greenflux.constants import co2_ppm_to_mg_m3, celsius_to_kelvin
 from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.io.calibration_data import CalibrationClimateRecord, load_agc_climate_records, load_greenlight_raw_records
-from greenflux.projects.schema import GreenhouseCalibrationProfile, GreenhouseProject, SimulationCaseDefinition
+from greenflux.projects.schema import CO2MixingDefinition, GreenhouseCalibrationProfile, GreenhouseProject, SimulationCaseDefinition
 from greenflux.simulators.core import SimulationRecord, SimulationResult, simulate_fixed_step
 from greenflux.simulators.scipy import ScipyIVPOptions
 from greenflux.systems.greenhouse_1 import Greenhouse1Parameters
@@ -203,26 +203,25 @@ def simulate_project_greenhouse_unit(
         data_root=data_root,
     )
     state = initial_state or initial_greenhouse_unit_state(project)
-    unit = build_greenhouse_unit(project)
     calibration_profile = _resolve_calibration_profile(project, calibration_profile_name)
+    # Apply the selected profile's definition-level calibration to the project the
+    # unit is built from, so project-run honours the same envelope/ventilation/CO2
+    # calibration as the validated replay (the profile previously reached only the
+    # input schedule). Both the unit build and the input schedule use the calibrated
+    # project so their venting/geometry agree. See docs/model_structural_review.md.
+    unit_project = project if calibration_profile is None else _apply_profile_to_project(project, calibration_profile)
+    unit = build_greenhouse_unit(unit_project)
     if calibration_profile is not None:
-        # Apply calibrated unit-parameter fields the base project build does not
-        # carry (the profile otherwise reaches only the input schedule, so these
-        # were inert under project-run and profile SELECTION did not change them).
-        # Byte-stable for the shipped measured_replay profile, whose values already
-        # match the exported project definition; a different selected profile (e.g.
-        # measured_replay_ivp) now actually takes effect. See
-        # docs/model_structural_review.md.
-        overrides: dict[str, float] = {
-            "envelope_screen_insulation_factor": calibration_profile.envelope_screen_insulation_factor,
-        }
-        if calibration_profile.effective_envelope_u_w_m2_k is not None:
-            overrides["envelope_u_w_m2_k"] = calibration_profile.effective_envelope_u_w_m2_k
-        unit.parameters = replace(unit.parameters, **overrides)
+        # envelope_screen_insulation_factor is a unit parameter, not a project-
+        # definition field, so it is applied post-build (byte-stable at 0.0).
+        unit.parameters = replace(
+            unit.parameters,
+            envelope_screen_insulation_factor=calibration_profile.envelope_screen_insulation_factor,
+        )
     input_schedule = greenhouse_unit_weather_input_schedule(
         dataset,
         controls=controls,
-        project=project,
+        project=unit_project,
         measured_controls=control_dataset,
         calibration_profile=calibration_profile,
     )
@@ -529,6 +528,66 @@ def _resolve_calibration_profile(
         raise ValueError(
             f"unknown calibration profile {name!r}; available: {available}"
         ) from None
+
+
+def _apply_profile_to_project(
+    project: GreenhouseProject, profile: GreenhouseCalibrationProfile
+) -> GreenhouseProject:
+    """Apply a calibration profile's definition-level fields to the project.
+
+    Mirrors ``analysis.greenlight_validation._project_with_greenlight_calibration``
+    so project-run's built unit honours the same calibration the validated replay
+    uses: envelope cover-condensation + cover U, ventilation area/discharge/
+    resistance, and CO2 capacity/loss/mixing. The scalar CONTROL fields
+    (``pipe_heat_transfer_multiplier``, ``ventilation_opening_scale``,
+    ``co2_injection_duty_factor``) are applied separately by the input schedule,
+    and ``envelope_screen_insulation_factor`` is a unit parameter applied after
+    the unit is built — those are intentionally not repeated here.
+
+    Note: ``vent_area_multiplier`` scales the effective roof-vent ratio, which the
+    exported project definition does NOT bake in, so this is where project-run
+    picks up the calibrated venting it previously ignored (it otherwise under-vents
+    relative to the validated path).
+    """
+
+    envelope = replace(
+        project.envelope,
+        cover_condensation_enabled=profile.dynamic_condensation_enabled,
+        cover_condensation_area_fraction=profile.cover_condensation_area_fraction,
+        cover_condensation_air_temperature_weight=profile.cover_condensation_air_temperature_weight,
+        cover_condensation_time_constant_s=profile.cover_condensation_time_constant_s,
+        cover_condensation_heat_exchange_base_w_m2_k=profile.cover_condensation_heat_exchange_base_w_m2_k,
+        cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=profile.cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
+    )
+    if profile.effective_envelope_u_w_m2_k is not None:
+        envelope = replace(envelope, cover_u_w_m2_k=profile.effective_envelope_u_w_m2_k, boundaries=())
+    ventilation = project.equipment.ventilation
+    calibrated_ratio = (
+        ventilation.effective_roof_to_floor_area_ratio(floor_area_m2=project.geometry.floor_area_m2)
+        * profile.vent_area_multiplier
+    )
+    equipment = replace(
+        project.equipment,
+        ventilation=replace(
+            ventilation,
+            roof_to_floor_area_ratio=calibrated_ratio,
+            roof_vent_area_m2=None,
+            discharge_coefficient=profile.vent_discharge_coefficient,
+            flow_resistance_coefficient=profile.vent_flow_resistance_coefficient,
+        ),
+        co2=replace(
+            project.equipment.co2,
+            capacity_multiplier=profile.co2_capacity_multiplier,
+            ventilation_loss_multiplier=profile.co2_ventilation_loss_multiplier,
+        ),
+        co2_mixing=CO2MixingDefinition(
+            local_volume_fraction=profile.co2_local_volume_fraction,
+            exchange_rate_s=profile.co2_local_exchange_rate_s,
+            injection_capture_fraction=profile.co2_local_injection_capture_fraction,
+            sensor_global_weight=profile.co2_sensor_global_weight,
+        ),
+    )
+    return replace(project, envelope=envelope, equipment=equipment)
 
 
 def _pipe_heating_proxy_w_m2(

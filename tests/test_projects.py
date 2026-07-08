@@ -11,6 +11,7 @@ from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects.builder import (
     CalibrationControlDataset,
     GreenhouseUnitWeatherControls,
+    _apply_profile_to_project,
     build_greenhouse_unit,
     build_project_model_bundle,
     greenhouse_unit_weather_input_schedule,
@@ -595,6 +596,30 @@ class GreenhouseProjectTest(unittest.TestCase):
         # Lower U → less envelope loss → warmer air. If the profile were inert the
         # two runs would be identical.
         self.assertGreater(final_air_k(2.0), final_air_k(6.0))
+
+    def test_apply_profile_to_project_scales_ventilation_and_condensation(self):
+        # The profile's definition-level fields (vent area/discharge, cover
+        # condensation) must reach the calibrated project the unit is built from —
+        # vent_area_multiplier is the previously-ignored under-venting factor.
+        project = _project()
+        base_ratio = project.equipment.ventilation.effective_roof_to_floor_area_ratio(
+            floor_area_m2=project.geometry.floor_area_m2
+        )
+        profile = GreenhouseCalibrationProfile(
+            name="measured_replay",
+            vent_area_multiplier=2.0,
+            vent_discharge_coefficient=0.9,
+            dynamic_condensation_enabled=True,
+        )
+        calibrated = _apply_profile_to_project(project, profile)
+        self.assertAlmostEqual(
+            calibrated.equipment.ventilation.effective_roof_to_floor_area_ratio(
+                floor_area_m2=project.geometry.floor_area_m2
+            ),
+            base_ratio * 2.0,
+        )
+        self.assertAlmostEqual(calibrated.equipment.ventilation.discharge_coefficient, 0.9)
+        self.assertTrue(calibrated.envelope.cover_condensation_enabled)
 
     def test_simulate_project_greenhouse_unit_can_use_ivp_solver(self):
         project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=120.0, dt_s=60.0),))
