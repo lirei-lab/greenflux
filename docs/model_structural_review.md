@@ -1,0 +1,172 @@
+# GreenFlux — Deep Structural Model Review
+
+Structural audit of the greenhouse physics: state architecture, inter-state
+coupling, balance mechanisms, decoupled/dead terms, and fixed↔IVP consistency.
+Produced 2026-07-08 from a three-front parallel analysis of
+`systems/greenhouse_unit.py` (explicit step), `systems/greenhouse_unit_ode.py`
+(IVP derivatives), the `equipment/`, `flows/`, `components/` primitives, and the
+`projects/` + `analysis/` parameter paths.
+
+## Executive summary
+
+The nine climate-state derivatives are a **faithful term-for-term match** between
+the explicit and IVP paths — the milestone physics is sound. The real issues are
+**structural**, in three classes:
+
+1. **Energy non-conservation in the vapour↔heat coupling** — condensation and
+   dehumidification remove vapour but their latent heat is dropped from the air
+   energy balance (while fogging is conservative). *This is a plausible,
+   previously-unconsidered mechanism for the cold-window bias the heat-balance
+   milestone concluded was "unachievable" — see §5.*
+2. **A large decoupled parameter surface** — `project-run` consumes only ~3 of
+   ~30 calibration-profile fields; the rest (including the screen-insulation
+   factor) are inert under that entry point.
+3. **Parity-gate coverage gaps** — the promoted default (full-state IVP with an
+   evolving crop) is never parity-verified; only 5 of 9 climate states are
+   value-compared, on windows pre-screened to avoid every clip.
+
+## State architecture
+
+Integrated climate states (`GREENHOUSE_UNIT_CLIMATE_STATE_NAMES`, 9) + crop pools:
+air temperature, vapour pressure, CO2, local CO2, cover/screen/floor temperature,
+thermal-mass temperature, moisture-buffer vapour pressure.
+
+**Inter-state coupling (directionality is the key):**
+
+| Coupling | Carrier | Direction | Conservative? |
+|---|---|---|---|
+| air ↔ thermal-mass | `thermal_mass_air_heat_w_m2` | **two-way** | ✅ yes (equal & opposite) |
+| air-vapour ↔ moisture-buffer | `moisture_buffer_air_flux_kg_m2_s` | **two-way** | ✅ yes |
+| air → cover/screen/floor temp | relaxation equilibrium weight | **one-way** | ⚠️ surfaces are energy dead-ends |
+| cover/screen/floor → air-vapour | condensation sink | **one-way** | ⚠️ latent heat dropped (§1) |
+| crop ↔ climate | transpiration + CO2 exchange | **two-way (flux)** | ✅ feedback complete in both paths |
+| global CO2 → local CO2 | relaxation | one-way (by design) | ✅ intentional (sensor read-out) |
+| canopy | quasi-steady algebraic (not a state) | couples air/vapour/CO2 | ✅ |
+
+## Findings by severity
+
+### 🔴 HIGH — 1. Condensation & dehumidifier latent heat is dropped from the air energy balance
+
+The vapour sinks remove mass but not enthalpy:
+- **Condensation** (cover/screen/floor): `total_vapour_sink_kg_m2_s` is subtracted
+  from the vapour balance (`greenhouse_unit.py:457-463`, ODE `547-574`) but the
+  released latent heat is **not** added to `sensible_w` (`greenhouse_unit.py:406-415`)
+  in either path.
+- **Dehumidifier**: `sensible_w` includes `dehumidifier.sensible_heat_w_m2` but
+  **not** `dehumidifier.latent_power_w_m2` — the latter is computed
+  (`equipment/humidity.py:144-148`), surfaced as flux
+  `dehumidifier_latent_power_w_m2` (`greenhouse_unit.py:558`), and fed to no balance.
+- **Contrast: fogging is conservative** — `fogging.latent_power_w_m2` (negative,
+  cooling) is added to `sensible_w` AND its vapour to the vapour balance.
+
+Present identically in both solver paths → a *shared physics gap*, not a parity
+gap. Physically, cover condensation's latent heat plausibly leaves outward (cold
+cover), but **screen/floor/bulk-air condensation latent heat stays inside** and
+should warm the air. The model warms the air by 0 in all cases.
+
+**Quantified on the milestone's worst cold window (HPS w10, 03-14):** mean total
+condensation ≈ 5.7e-6 kg m⁻² s⁻¹ → **≈14.1 W m⁻² of latent heat dropped from the
+air balance, = 40% of the 35 W m⁻² mean heating power.** w10's cold bias is −2.3 C;
+a sustained ~14 W m⁻² deficit (even the inside-condensing fraction of it) is a
+material, previously-unexamined contributor. The heat-balance milestone
+(`docs/heat_balance_milestone.md`) investigated screen insulation, pipe→air
+partition and envelope-U gradient dependence — but **never the dropped condensation
+latent heat**, which fires precisely in the cold, closed-screen, high-RH windows
+that fail. Only the per-surface split (cover-outward vs screen/floor-inward) needs
+resolving before crediting it.
+
+### 🔴 HIGH — 2. `project-run` ignores ~25 of ~30 calibration-profile fields
+
+`GreenhouseCalibrationProfile` (`schema.py:749-835`) is a large calibration
+surface, but `projects/builder.py` consumes only **three** physics fields —
+`pipe_heat_transfer_multiplier`, `ventilation_opening_scale`,
+`co2_injection_duty_factor`. Everything else stored/calibrated into `project.json`
+is **silently dropped** under `project-run`, including:
+- **`envelope_screen_insulation_factor`** — the exact twin of the earlier
+  `screen_heat_loss_reduction` gap. `GreenhouseUnitParameters` consumes it in both
+  model paths, but `to_greenhouse_unit_parameters` (`schema.py:916-941`) never
+  passes it, pinning it at 0.0 under `project-run`. It only bites through the
+  `analysis/greenlight_validation.py` path.
+- `effective_envelope_u_w_m2_k`, `condensation_multiplier`,
+  `dynamic_condensation_enabled`, the 5 `cover_condensation_*`, all `co2_*`
+  distribution fields, `vent_area_multiplier`, `vent_discharge_coefficient`,
+  `vent_flow_resistance_coefficient`.
+
+These fields DO bite through the analysis/replay path (`GreenLightCalibrationParameters`
+→ `simulate_greenlight_open_loop`), so the GreenLight validation is fine — but a
+`project.json` run via `project-run` uses a largely cosmetic profile. Structural
+decoupling: two parallel calibration structures with overlapping names, only one
+wired to the builder.
+
+### 🟠 MEDIUM — 3. Parity gate covers only the climate-only IVP with a frozen crop
+
+The promoted default solver is `simulate_greenhouse_unit_ivp` (full-state,
+evolving crop). The parity gate runs `simulate_greenhouse_unit_climate_ivp`
+(9-state, crop **frozen** every step via `_climate_stepper`) against a crop-fixed
+gold standard, comparing only 5 of 9 fields
+(`air_temperature, vapour_pressure, co2, thermal_mass_temperature,
+moisture_buffer_vapour_pressure`) on windows pre-screened to zero clip. Never
+value-compared: `local_co2_mg_m3`, the three surface temperatures, and **the
+entire crop-state coupling of the default solver**. The clipping asymmetries below
+are all dormant on these windows but live in real operation.
+
+### 🟠 MEDIUM — 4. Floor-absorbed solar vanishes when the thermal-mass node is off
+
+`components/solar.py:230` partitions `floor_global_w_m2` distinctly from
+`air_global_w_m2`. Floor solar reaches the air **only** through the thermal-mass
+node (`greenhouse_unit.py:390` / ODE `506`, inside `if thermal_mass_node_enabled`).
+The dataclass/`GreenhouseUnit()` default is `False`, so on a default run the floor
+solar partition is computed, surfaced as `solar_floor_w_m2`, and absorbed nowhere
+— silent shortwave loss, under-heating daytime air. Mitigation: both shipped replay
+projects set `thermal_mass_node_enabled: true`, so the canonical replay avoids it.
+
+### 🟠 MEDIUM — 5. Cover/screen/floor temperature nodes are thermodynamic dead-ends
+
+These three integrated states relax toward an air/outside-weighted equilibrium and
+are consumed **only** by their own surface saturation vapour pressure for the
+condensation flux. They exchange no sensible heat with the air and receive no
+latent heating from the condensation load they carry (ties to §1). The lumped
+`envelope_u` term is the sensible surrogate; the surface temperatures cannot cool
+the air or self-heat. Latent structural simplification.
+
+### 🟡 LOW — 6. Clipping asymmetries between paths
+
+- **moisture-buffer**: explicit has **no** non-negativity floor
+  (`greenhouse_unit.py:472-475`); IVP floors at output (`ode.py:283`). Can diverge
+  when the buffer goes negative.
+- **local-CO2 floor** (`co2.py:72`) and **condensation clamp**
+  (`humidity.py:113-115`) drop their clipped magnitude (not surfaced as
+  diagnostics), unlike the vapour/CO2 floors which are surfaced.
+- surface-temperature relaxation `min(1, dt/tau)` is silent and dt-dependent
+  (a parity hazard the frozen 1 s gold standard hides).
+
+### 🟡 LOW — 7. `tau_sat_s` (IVP-only saturation sink) — intentional asymmetry
+
+`tau_sat_s` drives a smooth saturation-relaxation sink in the IVP path only; the
+explicit path hard-clips `min(vp, svp)` at the post-step air temperature. Documented
+and deliberate, but a calibrated `tau_sat_s` moves only the adaptive solver, and the
+two paths condense supersaturation by different rules (PAR-04 reconciles them only
+within 35% on one window/installation).
+
+### 🟡 LOW — 8. Dead fields
+
+`window_length_m` / `window_width_m` on `GreenhouseUnitParameters`
+(`greenhouse_unit.py:113-114`) are never read by `step` or either derivative (only
+the detailed `Greenhouse_1` port uses same-named direct args).
+
+## Recommended actions (priority order)
+
+1. **Test the condensation-latent-heat hypothesis against the cold-window bias
+   (§1).** Couple screen/floor (and optionally cover) condensation latent heat back
+   into `sensible_w` in both paths and re-measure w10/w11. If it warms the cold
+   windows, it is the lever the heat-balance milestone missed — potentially
+   re-opening the "period_pass unachievable" conclusion.
+2. **Wire the builder→profile fields (§2), `envelope_screen_insulation_factor`
+   first.** Make `project-run` honor the calibrated profile.
+3. **Harden the parity gate (§3):** add a full-state (evolving-crop) parity test;
+   value-compare `local_co2` + surface temps; add a humid window that bounds the
+   saturation-sink trajectory gap; add a negative-buffer/CO2 test to pin the
+   floor-vs-no-floor policy.
+4. **Decide + document floor-solar routing when thermal-mass is off (§4)** and add
+   a conservation diagnostic.
+5. Clean up dead `window_*` fields (§8).
