@@ -47,6 +47,24 @@ grounded rather than fit artifacts.
   fudges; every recalibration degrades it. Weight the strided set — it samples the
   whole season — over this single window.
 
+## Validation — energy / balance study (HPS, 12 representative days)
+
+| metric | `measured_replay` | `_physical` | reference |
+|---|---|---|---|
+| pipe_heat_transfer_multiplier | 1.51 (fudge) | **1.12** | physical ≈ 1 |
+| vent_area_multiplier | 2.22 (fudge) | **0.85** | physical ≈ 1 |
+| **heating, ~200-day season** | 162.8 kWh/m² | **128.0 kWh/m²** | **100–180 (typical NL glasshouse) ✅** |
+| **heat-balance residual (closure)** | 9.71 W/m² | **7.74 W/m²** | lower = better |
+| air-temp RMSE | 2.35 C | **2.30 C** | |
+| RH RMSE | 9.73 % | **8.42 %** | |
+| vapour RMSE | 296.9 Pa | 298.5 Pa | ~equal |
+
+Both profiles land inside the realistic seasonal-heating band, but the physical
+model reaches it with a **near-physical pipe transfer (1.12 vs the 1.51 fudge)** and
+**closes the heat balance better** (residual 9.7 → 7.7 W/m²), so its consumption is
+grounded rather than fit-inflated — trustworthy for extrapolation to closed-loop
+or different-weather scenarios where fudge factors would mislead.
+
 ## Recommendation
 
 - **Energy / flux / balance simulation studies:** use `measured_replay_physical`
