@@ -170,14 +170,22 @@ the detailed `Greenhouse_1` port uses same-named direct args).
    still need the per-surface split + both paths but is low-value for the bias.
 2. **Wire the builder→profile fields (§2), `envelope_screen_insulation_factor`
    first.** Make `project-run` honor the calibrated profile.
-   **PARTIALLY DONE 2026-07-08 (commit e6a79eb):** `envelope_screen_insulation_factor`
-   is now injected onto the unit in `simulate_project_greenhouse_unit`
-   (byte-stable — shipped profiles carry the 0.0 default). Remaining fields
-   (`effective_envelope_u_w_m2_k`, the `cover_condensation_*`, `condensation_multiplier`,
-   `dynamic_condensation_enabled`, and the co2/vent distribution fields) are still
-   builder-inert; they are non-zero/non-default in shipped profiles, so wiring each
-   needs a byte-stability decision (does the builder's project-derived value or the
-   profile value win?).
+   **PARTIALLY DONE 2026-07-08 (commits e6a79eb, 12b39b7):**
+   `envelope_screen_insulation_factor` and `effective_envelope_u_w_m2_k` are now
+   injected onto the unit in `simulate_project_greenhouse_unit`. Key finding that
+   resolves the byte-stability question: for the shipped projects the exported
+   **project definition already equals the `measured_replay` profile** (envelope U,
+   condensation, vent, co2 all match to full precision), so wiring is byte-stable
+   for the default; the gap only bit profile **selection** — e.g.
+   `--calibration-profile measured_replay_ivp` was silently using the definition's
+   envelope U (4.4987) instead of the IVP profile's (3.6857). Now the two
+   temperature-dominant unit params take effect.
+   **Remaining (lower value, nested objects):** `condensation_multiplier`,
+   `dynamic_condensation_enabled`, `cover_condensation_*` (→ `CondensationSurface`),
+   and the co2/vent distribution fields (→ `RoofVent`/co2 config). These also
+   already match the definition for `measured_replay` (byte-stable), so they only
+   matter under a non-default profile selection, and each maps to a nested
+   dataclass rather than a scalar `replace`.
 3. **Harden the parity gate (§3):** add a full-state (evolving-crop) parity test;
    value-compare `local_co2` + surface temps; add a humid window that bounds the
    saturation-sink trajectory gap; add a negative-buffer/CO2 test to pin the
