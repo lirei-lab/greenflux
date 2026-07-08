@@ -276,6 +276,37 @@ knob (correct, byte-stable, available), record the achievable ceiling, and
 gate. Mechanisms #1/#2 would further trim specific windows but cannot cross the
 aggregate gate either (same per-window-spread argument).
 
+## Formal staged recalibration (optuna-staged, 15 trials, screen knob included)
+
+Ran the real `calibrate_greenlight_multi_period` pipeline (all stages, screen knob
+now in the thermal stage), explicit path, HPS + LED. Artifacts:
+`outputs/calibration/heatbalance_params_{hps,led}.json`.
+
+| | score | period_pass | mean T-bias | worst |
+|---|---|---|---|---|
+| HPS base | 6.733 | 6/12 | +0.29 | 2.69 |
+| HPS recal | 6.416 | **6/12** | +0.67 (worse) | 2.39 |
+| LED base/recal | 3.380 | — | +0.12 | 3.21 |
+
+**The formal recalibration does NOT yield a better deployable set.** HPS
+period_pass is flat (6→6) and the mean bias worsens (+0.29→+0.67) — the staged
+objective (aggregate RMSE over RH/CO2/vents) improves marginally but trades away
+T-level accuracy. LED: Optuna kept the baseline (no better set found in budget).
+The staged fit uses the screen knob (HPS 0.263) but it does not help the gate.
+
+**Final milestone outcome (do NOT promote a recalibrated set — it regresses):**
+1. Diagnosis complete and documented (three-mechanism level bias).
+2. Screen-insulation knob landed: physics + IVP-parity + calibration wiring, all
+   byte-stable at 0, 158-test regression green. Correct physics, available, but a
+   marginal aggregate lever.
+3. Definitive ceiling established (focused + formal recalibration): `period_pass ≥
+   0.65` is unattainable by lumped tuning; no lumped param set beats baseline on
+   the metrics that matter. `reliability_accepted` stays gated by this structural
+   limitation — an honest, documented ceiling, not a fixable defect.
+4. Crossing the gate would need a non-lumped replay model (explicit cover/screen/
+   pipe nodes, à la Greenhouse_1) or relaxed period_pass thresholds — a separate,
+   larger scope.
+
 ## Repro
 
 Diagnostics live in scratch scripts (window_diag, w10_diag, regress) driving
