@@ -279,7 +279,8 @@ aggregate gate either (same per-window-spread argument).
 ## Formal staged recalibration (optuna-staged, 15 trials, screen knob included)
 
 Ran the real `calibrate_greenlight_multi_period` pipeline (all stages, screen knob
-now in the thermal stage), explicit path, HPS + LED. Artifacts:
+now in the thermal stage), explicit path, HPS + LED, via
+`examples/recalibrate_heatbalance.py` (`--solver fixed`, `--trials 15`). Artifacts:
 `outputs/calibration/heatbalance_params_{hps,led}.json`.
 
 | | score | period_pass | mean T-bias | worst |
