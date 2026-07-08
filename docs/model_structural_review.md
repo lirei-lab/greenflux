@@ -170,6 +170,14 @@ the detailed `Greenhouse_1` port uses same-named direct args).
    still need the per-surface split + both paths but is low-value for the bias.
 2. **Wire the builder→profile fields (§2), `envelope_screen_insulation_factor`
    first.** Make `project-run` honor the calibrated profile.
+   **PARTIALLY DONE 2026-07-08 (commit e6a79eb):** `envelope_screen_insulation_factor`
+   is now injected onto the unit in `simulate_project_greenhouse_unit`
+   (byte-stable — shipped profiles carry the 0.0 default). Remaining fields
+   (`effective_envelope_u_w_m2_k`, the `cover_condensation_*`, `condensation_multiplier`,
+   `dynamic_condensation_enabled`, and the co2/vent distribution fields) are still
+   builder-inert; they are non-zero/non-default in shipped profiles, so wiring each
+   needs a byte-stability decision (does the builder's project-derived value or the
+   profile value win?).
 3. **Harden the parity gate (§3):** add a full-state (evolving-crop) parity test;
    value-compare `local_co2` + surface temps; add a humid window that bounds the
    saturation-sink trajectory gap; add a negative-buffer/CO2 test to pin the
