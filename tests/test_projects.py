@@ -532,6 +532,38 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertAlmostEqual(result.records[1].inputs.outside_temperature_k, 278.15)
         self.assertAlmostEqual(result.records[2].inputs.outside_temperature_k, 279.15)
 
+    def test_project_run_honors_profile_screen_insulation_factor(self):
+        # project-run must apply the calibrated envelope_screen_insulation_factor
+        # from the selected profile (the profile otherwise reaches only the input
+        # schedule, leaving the unit-parameter fields inert).
+        case = replace(
+            _project(),
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=3600.0, dt_s=300.0),),
+        )
+        dataset = WeatherDataset(
+            records=tuple(
+                WeatherRecord(time_s=300.0 * i, timestamp=None, source="measured", temperature_c=0.0, relative_humidity_percent=80.0)
+                for i in range(13)
+            )
+        )
+        controls = GreenhouseUnitWeatherControls(screen_closure=1.0, heating_power_w_m2=40.0)
+
+        def final_air_k(factor: float) -> float:
+            project = replace(
+                case,
+                calibration_profiles=(
+                    GreenhouseCalibrationProfile(name="measured_replay", envelope_screen_insulation_factor=factor),
+                ),
+            )
+            result = simulate_project_greenhouse_unit(
+                project, case_name="weather_case", weather=dataset, controls=controls
+            )
+            return result.records[-1].state.air_temperature_k
+
+        # Crediting the closed screen's insulation halves the envelope loss, so the
+        # air stays warmer than with the byte-stable 0.0 default.
+        self.assertGreater(final_air_k(0.5), final_air_k(0.0))
+
     def test_simulate_project_greenhouse_unit_can_use_ivp_solver(self):
         project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=120.0, dt_s=60.0),))
         dataset = WeatherDataset(

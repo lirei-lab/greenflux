@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import mean
 from pathlib import Path
 
@@ -204,12 +204,22 @@ def simulate_project_greenhouse_unit(
     )
     state = initial_state or initial_greenhouse_unit_state(project)
     unit = build_greenhouse_unit(project)
+    calibration_profile = _resolve_calibration_profile(project, calibration_profile_name)
+    if calibration_profile is not None:
+        # Apply calibrated unit-parameter fields the base project build does not
+        # carry (the profile otherwise reaches only the input schedule, so a
+        # calibrated screen-insulation factor was inert under project-run). Byte-
+        # stable at the 0.0 default. See docs/model_structural_review.md.
+        unit.parameters = replace(
+            unit.parameters,
+            envelope_screen_insulation_factor=calibration_profile.envelope_screen_insulation_factor,
+        )
     input_schedule = greenhouse_unit_weather_input_schedule(
         dataset,
         controls=controls,
         project=project,
         measured_controls=control_dataset,
-        calibration_profile=_resolve_calibration_profile(project, calibration_profile_name),
+        calibration_profile=calibration_profile,
     )
     if solver == "fixed":
         return simulate_fixed_step(
