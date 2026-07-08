@@ -564,6 +564,38 @@ class GreenhouseProjectTest(unittest.TestCase):
         # air stays warmer than with the byte-stable 0.0 default.
         self.assertGreater(final_air_k(0.5), final_air_k(0.0))
 
+    def test_project_run_honors_profile_effective_envelope_u(self):
+        # project-run must apply the selected profile's calibrated
+        # effective_envelope_u_w_m2_k (so selecting a different profile actually
+        # changes the envelope loss, not just the input-schedule controls).
+        case = replace(
+            _project(),
+            simulations=(SimulationCaseDefinition(name="weather_case", stop_s=3600.0, dt_s=300.0),),
+        )
+        dataset = WeatherDataset(
+            records=tuple(
+                WeatherRecord(time_s=300.0 * i, timestamp=None, source="measured", temperature_c=0.0, relative_humidity_percent=80.0)
+                for i in range(13)
+            )
+        )
+        controls = GreenhouseUnitWeatherControls(heating_power_w_m2=40.0)
+
+        def final_air_k(u: float) -> float:
+            project = replace(
+                case,
+                calibration_profiles=(
+                    GreenhouseCalibrationProfile(name="measured_replay", effective_envelope_u_w_m2_k=u),
+                ),
+            )
+            result = simulate_project_greenhouse_unit(
+                project, case_name="weather_case", weather=dataset, controls=controls
+            )
+            return result.records[-1].state.air_temperature_k
+
+        # Lower U → less envelope loss → warmer air. If the profile were inert the
+        # two runs would be identical.
+        self.assertGreater(final_air_k(2.0), final_air_k(6.0))
+
     def test_simulate_project_greenhouse_unit_can_use_ivp_solver(self):
         project = replace(_project(), simulations=(SimulationCaseDefinition(name="weather_case", stop_s=120.0, dt_s=60.0),))
         dataset = WeatherDataset(

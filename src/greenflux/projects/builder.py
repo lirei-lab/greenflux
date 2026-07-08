@@ -207,13 +207,18 @@ def simulate_project_greenhouse_unit(
     calibration_profile = _resolve_calibration_profile(project, calibration_profile_name)
     if calibration_profile is not None:
         # Apply calibrated unit-parameter fields the base project build does not
-        # carry (the profile otherwise reaches only the input schedule, so a
-        # calibrated screen-insulation factor was inert under project-run). Byte-
-        # stable at the 0.0 default. See docs/model_structural_review.md.
-        unit.parameters = replace(
-            unit.parameters,
-            envelope_screen_insulation_factor=calibration_profile.envelope_screen_insulation_factor,
-        )
+        # carry (the profile otherwise reaches only the input schedule, so these
+        # were inert under project-run and profile SELECTION did not change them).
+        # Byte-stable for the shipped measured_replay profile, whose values already
+        # match the exported project definition; a different selected profile (e.g.
+        # measured_replay_ivp) now actually takes effect. See
+        # docs/model_structural_review.md.
+        overrides: dict[str, float] = {
+            "envelope_screen_insulation_factor": calibration_profile.envelope_screen_insulation_factor,
+        }
+        if calibration_profile.effective_envelope_u_w_m2_k is not None:
+            overrides["envelope_u_w_m2_k"] = calibration_profile.effective_envelope_u_w_m2_k
+        unit.parameters = replace(unit.parameters, **overrides)
     input_schedule = greenhouse_unit_weather_input_schedule(
         dataset,
         controls=controls,
