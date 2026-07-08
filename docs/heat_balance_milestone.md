@@ -245,6 +245,37 @@ re-scope the milestone success criterion from the aggregate gate to mean/worst
 level-bias reduction (which the screen knob demonstrably helps); or (c) continue
 mechanism #1 regardless.
 
+## DEFINITIVE joint recalibration (TPE, 60 trials, level-bias knobs, HPS)
+
+Joint Optuna over (screen_factor ∈ [0,0.6], pipe_multiplier ∈ [0.35,2.5], U ∈
+[0.8,4.5]) minimizing a period_pass-aligned threshold-penalty over the 12 windows:
+
+| | period_pass | mean T-bias | worst \|T-bias\| |
+|---|---|---|---|
+| baseline | 6/12 | +0.29 | 2.69 |
+| **joint optimum** | **7/12** | **−0.00** | 2.52 |
+
+Optimum knobs: **screen = 0.067** (≈0!), pipe 1.51 → **1.06**, U ≈ baseline.
+
+**`period_pass ≥ 0.65` is confirmed NOT achievable by lumped-model tuning** — the
+joint optimum reaches only 7/12 (0.583). Two honest surprises:
+
+1. **The optimizer barely uses the screen knob** (0.067); it prefers lowering the
+   pipe multiplier. For the *aggregate*, mechanism #3 (screen) is a marginal lever,
+   not the main one — it is correct physics but the joint fit does not favor it.
+2. The **mean bias centers** (+0.29 → 0.00) but the per-window spread persists
+   (−2.5 … +2.1). Different windows want opposite parameters — an **irreducible
+   spread** given the lumped model's degrees of freedom.
+
+**Conclusion.** The reliability `period_pass_fraction ≥ 0.65` gate at strict 1-day
+thresholds (T≤3, RH≤10) is structurally unattainable by tuning the lumped model.
+What IS attainable and correct: centering the mean level bias and improving
+specific cold windows. Recommended milestone outcome: keep the screen-insulation
+knob (correct, byte-stable, available), record the achievable ceiling, and
+**re-scope success to mean/worst level-bias reduction** rather than the period_pass
+gate. Mechanisms #1/#2 would further trim specific windows but cannot cross the
+aggregate gate either (same per-window-spread argument).
+
 ## Repro
 
 Diagnostics live in scratch scripts (window_diag, w10_diag, regress) driving
