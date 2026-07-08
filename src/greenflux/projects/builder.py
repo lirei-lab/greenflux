@@ -574,6 +574,7 @@ def _apply_profile_to_project(
             roof_vent_area_m2=None,
             discharge_coefficient=profile.vent_discharge_coefficient,
             flow_resistance_coefficient=profile.vent_flow_resistance_coefficient,
+            wind_pressure_coefficient=profile.wind_pressure_coefficient,
         ),
         co2=replace(
             project.equipment.co2,

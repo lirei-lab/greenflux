@@ -760,6 +760,7 @@ class GreenhouseCalibrationProfile:
     vent_area_multiplier: float = 1.0
     vent_discharge_coefficient: float = 0.75
     vent_flow_resistance_coefficient: float = 0.0
+    wind_pressure_coefficient: float = 0.09
     co2_capacity_multiplier: float = 1.0
     co2_ventilation_loss_multiplier: float = 1.0
     co2_injection_duty_factor: float = 1.0

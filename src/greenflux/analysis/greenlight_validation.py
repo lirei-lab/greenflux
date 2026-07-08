@@ -311,6 +311,10 @@ class GreenLightCalibrationParameters:
     vent_area_multiplier: float = 1.0
     vent_discharge_coefficient: float = 0.75
     vent_flow_resistance_coefficient: float = 0.0
+    # Boulard-Baille wind-pressure coefficient (driving = buoyancy + coef*wind^2).
+    # 0.09 reproduces the fixed default; calibratable so the wind-driven venting is
+    # tuned rather than left at the stale guess. See docs/model_structural_review.md.
+    wind_pressure_coefficient: float = 0.09
     co2_capacity_multiplier: float = 1.0
     co2_ventilation_loss_multiplier: float = 1.0
     co2_injection_timing_blend: float = 0.0
@@ -495,6 +499,7 @@ def simulate_greenlight_open_loop(
     vent_area_multiplier: float = 1.0,
     vent_discharge_coefficient: float | None = None,
     vent_flow_resistance_coefficient: float = 0.0,
+    wind_pressure_coefficient: float = 0.09,
     co2_capacity_multiplier: float = 1.0,
     co2_ventilation_loss_multiplier: float = 1.0,
     co2_injection_timing_blend: float = 0.0,
@@ -537,6 +542,7 @@ def simulate_greenlight_open_loop(
         vent_area_multiplier=vent_area_multiplier,
         vent_discharge_coefficient=vent_discharge_coefficient,
         vent_flow_resistance_coefficient=vent_flow_resistance_coefficient,
+        wind_pressure_coefficient=wind_pressure_coefficient,
         co2_capacity_multiplier=co2_capacity_multiplier,
         co2_ventilation_loss_multiplier=co2_ventilation_loss_multiplier,
         co2_local_volume_fraction=co2_local_volume_fraction,
@@ -859,6 +865,7 @@ def _project_with_greenlight_calibration(
     vent_area_multiplier: float,
     vent_discharge_coefficient: float | None,
     vent_flow_resistance_coefficient: float,
+    wind_pressure_coefficient: float,
     co2_capacity_multiplier: float,
     co2_ventilation_loss_multiplier: float,
     co2_local_volume_fraction: float,
@@ -922,6 +929,7 @@ def _project_with_greenlight_calibration(
                     else vent_discharge_coefficient
                 ),
                 flow_resistance_coefficient=vent_flow_resistance_coefficient,
+                wind_pressure_coefficient=wind_pressure_coefficient,
             ),
             co2=replace(
                 project.equipment.co2,

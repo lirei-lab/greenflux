@@ -446,6 +446,12 @@ def _optuna_parameter_groups(
                 lower_bound=0.0,
                 upper_bound=120.0,
             ),
+            BoundedParameter(
+                "wind_pressure_coefficient",
+                parameters.wind_pressure_coefficient,
+                lower_bound=0.0,
+                upper_bound=0.15,
+            ),
         ),
         "co2_distribution": (
             BoundedParameter(

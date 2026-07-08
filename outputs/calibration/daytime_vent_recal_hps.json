@@ -1,0 +1,27 @@
+{
+  "effective_envelope_u_w_m2_k": 3.5,
+  "installation": "HPS",
+  "metrics_baseline": {
+    "CO2": 91.1,
+    "RH": 9.7,
+    "T_rmse": 2.35,
+    "VP": 297,
+    "day_bias": -1.01,
+    "day_mae": 2.04
+  },
+  "metrics_joint": {
+    "CO2": 94.1,
+    "RH": 9.5,
+    "T_rmse": 2.21,
+    "VP": 271,
+    "day_bias": -0.27,
+    "day_mae": 1.65
+  },
+  "pipe_heat_transfer_multiplier": 0.878,
+  "source": "joint vent recalibration (daytime-focused, wind_pc calibratable)",
+  "vent_area_multiplier": 1.549,
+  "vent_discharge_coefficient": 0.87,
+  "vent_flow_resistance_coefficient": 36.67,
+  "ventilation_opening_scale": 0.904,
+  "wind_pressure_coefficient": 0.086
+}

@@ -206,6 +206,7 @@ def validate_greenlight_periods(
             vent_area_multiplier=parameters.vent_area_multiplier,
             vent_discharge_coefficient=parameters.vent_discharge_coefficient,
             vent_flow_resistance_coefficient=parameters.vent_flow_resistance_coefficient,
+            wind_pressure_coefficient=parameters.wind_pressure_coefficient,
             co2_capacity_multiplier=parameters.co2_capacity_multiplier,
             co2_ventilation_loss_multiplier=parameters.co2_ventilation_loss_multiplier,
             co2_injection_timing_blend=parameters.co2_injection_timing_blend,
