@@ -136,5 +136,59 @@ class ForwardSimulatorFixedTest(unittest.TestCase):
             )
 
 
+class ForwardSimulatorIVPTest(unittest.TestCase):
+    def _setup(self):
+        unit = GreenhouseUnit()
+        crop = StagedTomatoCropModel().initial_state()
+        state0 = GreenhouseUnitState(
+            air_temperature_k=celsius_to_kelvin(12.0),
+            vapour_pressure_pa=1200.0,
+            co2_mg_m3=700.0,
+            crop=crop,
+        )
+        return unit, state0
+
+    def test_ivp_runs_and_tracks_setpoint(self):
+        unit, state0 = self._setup()
+        result = simulate_forward(
+            unit,
+            input_schedule=_base_inputs,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(19.0)),
+            heating_actuator=_actuator(),
+            initial_state=state0,
+            start_s=0.0,
+            stop_s=6 * 3600.0,
+            dt_s=300.0,
+            solver="ivp",
+        )
+        final_c = result.records[-1].state.air_temperature_k - 273.15
+        self.assertGreater(final_c, 15.0)
+        self.assertGreater(result.ledger.fuel_gas_kwh_m2, 0.0)
+
+    def test_ivp_and_fixed_agree_within_tolerance(self):
+        unit, state0 = self._setup()
+        common = dict(
+            input_schedule=_base_inputs,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(19.0)),
+            heating_actuator=_actuator(),
+            initial_state=state0,
+            start_s=0.0,
+            stop_s=3 * 3600.0,
+            dt_s=300.0,
+        )
+        fixed = simulate_forward(unit, solver="fixed", **common)
+        ivp = simulate_forward(unit, solver="ivp", **common)
+        fixed_c = fixed.records[-1].state.air_temperature_k
+        ivp_c = ivp.records[-1].state.air_temperature_k
+        # Same ZOH control + same physics: the two integrators track each other
+        # closely but not identically. The residual is the expected difference
+        # between a 300 s explicit-Euler step (fixed) and adaptive RK45 (ivp) over
+        # 3 h of warm-up — broad agreement, not bit-identity.
+        self.assertAlmostEqual(fixed_c, ivp_c, delta=1.5)
+        self.assertAlmostEqual(
+            fixed.ledger.fuel_gas_kwh_m2, ivp.ledger.fuel_gas_kwh_m2, delta=0.1
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
