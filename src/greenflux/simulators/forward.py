@@ -30,7 +30,6 @@ class ForwardConsumptionLedger:
 
     heat_delivered_kwh_m2: float
     fuel_gas_kwh_m2: float
-    unmet_heat_kwh_m2: float
     hours_at_capacity: float
 
 
@@ -121,7 +120,7 @@ def simulate_forward(
     time_s = start_s
 
     records: list[ForwardRecord] = [ForwardRecord(time_s=time_s, state=state, actuator=None)]
-    heat_kwh = fuel_kwh = unmet_kwh = capacity_hours = 0.0
+    heat_kwh = fuel_kwh = capacity_hours = 0.0
     saturated_step_count = 0
 
     while time_s < stop_s:
@@ -149,7 +148,10 @@ def simulate_forward(
         hours = step_dt / 3600.0
         heat_kwh += actuator_step.delivered_heat_w_m2 * hours / 1000.0
         fuel_kwh += actuator_step.fuel_gas_w_m2 * hours / 1000.0
-        unmet_kwh += actuator_step.unmet_heat_w_m2 * hours / 1000.0
+        # Capacity saturation is the under-capacity signal: the PI output is clamped
+        # to rated capacity, so the boiler never sees a request above capacity. When
+        # the greenhouse needs more heat than capacity, the actuator saturates and the
+        # deficit shows up as a persistent setpoint-tracking error in the state trajectory.
         if actuator_step.saturated:
             capacity_hours += hours
             saturated_step_count += 1
@@ -162,7 +164,6 @@ def simulate_forward(
     ledger = ForwardConsumptionLedger(
         heat_delivered_kwh_m2=heat_kwh,
         fuel_gas_kwh_m2=fuel_kwh,
-        unmet_heat_kwh_m2=unmet_kwh,
         hours_at_capacity=capacity_hours,
     )
     return ForwardResult(
