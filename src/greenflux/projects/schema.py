@@ -579,6 +579,48 @@ class IrrigationDefinition:
 
 
 @dataclass(frozen=True)
+class HeatingActuatorDefinition:
+    """Declarative heating actuator: rated boiler capacity, efficiency and PI gains."""
+
+    rated_capacity_w_m2: float = 0.0
+    efficiency: float = 0.9
+    proportional_gain_w_m2_per_k: float = 0.0
+    integral_gain_w_m2_per_k_s: float = 0.0
+    ramp_limit_w_m2_s: float | None = None
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "HeatingActuatorDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if self.rated_capacity_w_m2 < 0.0:
+            raise ValueError("heating.rated_capacity_w_m2 must be non-negative")
+        if not 0.0 < self.efficiency <= 1.0:
+            raise ValueError("heating.efficiency must be in (0, 1]")
+        if self.proportional_gain_w_m2_per_k < 0.0:
+            raise ValueError("heating.proportional_gain_w_m2_per_k must be non-negative")
+        if self.integral_gain_w_m2_per_k_s < 0.0:
+            raise ValueError("heating.integral_gain_w_m2_per_k_s must be non-negative")
+        if self.ramp_limit_w_m2_s is not None and self.ramp_limit_w_m2_s < 0.0:
+            raise ValueError("heating.ramp_limit_w_m2_s must be non-negative")
+
+    def to_actuator(self) -> "HeatingActuator":
+        self.validate()
+        from greenflux.control import HeatingActuator, PIControllerParameters
+
+        return HeatingActuator(
+            rated_capacity_w_m2=self.rated_capacity_w_m2,
+            efficiency=self.efficiency,
+            controller=PIControllerParameters(
+                proportional_gain_w_m2_per_k=self.proportional_gain_w_m2_per_k,
+                integral_gain_w_m2_per_k_s=self.integral_gain_w_m2_per_k_s,
+                output_max_w_m2=self.rated_capacity_w_m2,
+            ),
+            ramp_limit_w_m2_s=self.ramp_limit_w_m2_s,
+        )
+
+
+@dataclass(frozen=True)
 class EquipmentInventory:
     lighting: LampFixture
     screens: tuple[MovableScreen, ...]
@@ -602,6 +644,7 @@ class EquipmentDefinition:
     co2: CO2SourceDefinition = field(default_factory=CO2SourceDefinition)
     co2_mixing: CO2MixingDefinition = field(default_factory=CO2MixingDefinition)
     irrigation: IrrigationDefinition = field(default_factory=IrrigationDefinition)
+    heating: HeatingActuatorDefinition = field(default_factory=HeatingActuatorDefinition)
     low_pipe_heat_share: float = 0.68
     upper_pipe_heat_share: float = 0.32
 
@@ -615,6 +658,7 @@ class EquipmentDefinition:
         co2 = CO2SourceDefinition.from_mapping(dict(values.pop("co2", {})))
         co2_mixing = CO2MixingDefinition.from_mapping(dict(values.pop("co2_mixing", {})))
         irrigation = IrrigationDefinition.from_mapping(dict(values.pop("irrigation", {})))
+        heating = HeatingActuatorDefinition.from_mapping(dict(values.pop("heating", {})))
         return cls(
             lighting=lighting,
             screens=screens or (ScreenDefinition(),),
@@ -623,6 +667,7 @@ class EquipmentDefinition:
             co2=co2,
             co2_mixing=co2_mixing,
             irrigation=irrigation,
+            heating=heating,
             **_reject_unknown(cls, values),
         )
 
@@ -635,6 +680,7 @@ class EquipmentDefinition:
         self.co2.validate()
         self.co2_mixing.validate()
         self.irrigation.validate()
+        self.heating.validate()
         if self.low_pipe_heat_share < 0.0 or self.upper_pipe_heat_share < 0.0:
             raise ValueError("pipe heat shares must be non-negative")
         if self.low_pipe_heat_share + self.upper_pipe_heat_share <= 0.0:
