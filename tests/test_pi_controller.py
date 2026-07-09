@@ -109,6 +109,23 @@ class PIControllerTest(unittest.TestCase):
                 dt_s=0.0,
             )
 
+    def test_public_exports_available(self):
+        import greenflux.control as control
+
+        for name in (
+            "PIControllerParameters",
+            "PIControllerState",
+            "PIControllerStep",
+            "pi_control_step",
+            "HeatingActuator",
+            "HeatingActuatorStep",
+            "ConstantSetpoint",
+            "DayNightSetpoint",
+            "MeasuredSetpoint",
+            "HeatingSetpoint",
+        ):
+            self.assertTrue(hasattr(control, name), name)
+
 
 if __name__ == "__main__":
     unittest.main()
