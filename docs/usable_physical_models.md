@@ -65,6 +65,42 @@ model reaches it with a **near-physical pipe transfer (1.12 vs the 1.51 fudge)**
 grounded rather than fit-inflated — trustworthy for extrapolation to closed-loop
 or different-weather scenarios where fudge factors would mislead.
 
+## Validation — LED energy / balance (12 representative days)
+
+| metric | `measured_replay` | `_physical` | note |
+|---|---|---|---|
+| pipe_heat_transfer_multiplier | 0.89 | **1.05** | now physical |
+| vent_area_multiplier | 2.39 (fudge) | **1.00** | now physical (biggest win) |
+| heating, ~200-day season | 160.3 kWh/m² | 189.9 kWh/m² | top of / just above band |
+| heat-balance residual | 11.9 W/m² | 12.5 W/m² | ~equal |
+| air-temp RMSE | 2.18 C | 2.18 C | identical |
+| RH RMSE | 8.02 % | 8.10 % | ~equal |
+| vapour RMSE | 259.9 Pa | 258.6 Pa | ~equal (slightly better) |
+
+For LED the trade is different from HPS: the physical profile buys **full parameter
+realism at zero climate cost** (identical T, ~equal RH/VP) — the `vent_area`
+fudge collapses 2.39 → 1.00 — but seasonal heating rises to ~190 kWh/m² (top of /
+marginally above the 100–180 band) and balance closure is unchanged. The LED win
+is interpretability, not a strict accuracy improvement.
+
+## Validation — end-to-end closed-loop (`project-run --solver ivp`)
+
+The physical profile was run through the production CLI path
+(`greenflux project-run … --calibration-profile measured_replay_physical --solver ivp`)
+for both installations — exercising the full builder → `_apply_profile_to_project`
+→ IVP chain, not just the analysis script:
+
+| | HPS | LED |
+|---|---|---|
+| solver | success (RK45, 6218 evals) | success (RK45, 5576 evals) |
+| state clipping events | 0 | 2 supersaturation (condensation, physical) |
+| heat (1-day case) | 1.03 kWh/m²/d | 0.79 kWh/m²/d |
+| resource sanity checks | all PASS¹ | all PASS¹ |
+
+¹ the only failing check is `duration_days ≥ 7` — an artifact of the 1-day
+`measured_open_loop` case, not a physics failure. The profile wiring, IVP
+convergence, and consumption magnitudes are all clean end-to-end.
+
 ## Recommendation
 
 - **Energy / flux / balance simulation studies:** use `measured_replay_physical`
