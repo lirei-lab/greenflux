@@ -45,5 +45,63 @@ class CoverCondensationSinkTest(unittest.TestCase):
         self.assertEqual(self._sink(vapour_pressure_air_pa=1.0), 0.0)
 
 
+class BuilderCondensationParityTest(unittest.TestCase):
+    def test_apply_measured_controls_includes_condensation_sink(self):
+        from pathlib import Path
+
+        from greenflux.constants import celsius_to_kelvin
+        from greenflux.crop import StagedTomatoCropModel
+        from greenflux.io.calibration_data import load_greenlight_raw_records
+        from greenflux.projects.builder import (
+            GreenhouseUnitWeatherControls,
+            _apply_measured_controls,
+        )
+        from greenflux.projects.store import load_project
+        from greenflux.systems.greenhouse_unit import (
+            GreenhouseUnitInputs,
+            GreenhouseUnitState,
+        )
+
+        if not Path("data/raw/greenlight_led_hps").exists():
+            self.skipTest("dataset not present")
+
+        project = load_project("projects/greenlight_hps_bleiswijk/project.json")
+        profile = project.calibration_profile("measured_replay")
+        records = load_greenlight_raw_records(
+            "data/raw/greenlight_led_hps", installation="HPS", limit=5
+        )
+        record = records[1]
+        state = GreenhouseUnitState(
+            air_temperature_k=celsius_to_kelvin(20.0),
+            vapour_pressure_pa=1800.0,
+            co2_mg_m3=700.0,
+            crop=StagedTomatoCropModel().initial_state(),
+        )
+        base = GreenhouseUnitInputs(
+            outside_temperature_k=celsius_to_kelvin(record.outside_temperature_c),
+            outside_relative_humidity_percent=record.outside_relative_humidity_percent,
+        )
+
+        expected = cover_condensation_vapour_sink_kg_m2_s(
+            floor_area_m2=project.geometry.floor_area_m2,
+            air_temperature_k=state.air_temperature_k,
+            vapour_pressure_air_pa=state.vapour_pressure_pa,
+            outside_temperature_c=record.outside_temperature_c,
+            wind_speed_m_s=record.wind_speed_m_s or 0.0,
+            multiplier=profile.condensation_multiplier,
+        )
+        self.assertGreater(expected, 0.0)  # measured_replay multiplier is ~0.16
+
+        inputs = _apply_measured_controls(
+            project,
+            base,
+            record,
+            state,
+            controls=GreenhouseUnitWeatherControls(),
+            calibration_profile=profile,
+        )
+        self.assertAlmostEqual(inputs.vapour_sink_kg_m2_s, expected)
+
+
 if __name__ == "__main__":
     unittest.main()

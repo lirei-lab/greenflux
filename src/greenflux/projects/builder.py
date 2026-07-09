@@ -10,6 +10,7 @@ from greenflux.components.air import AirState
 from greenflux.constants import co2_ppm_to_mg_m3, celsius_to_kelvin
 from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import water_vapour_pressure
+from greenflux.flows.mass_transfer import cover_condensation_vapour_sink_kg_m2_s
 from greenflux.io.calibration_data import CalibrationClimateRecord, load_agc_climate_records, load_greenlight_raw_records
 from greenflux.projects.schema import CO2MixingDefinition, GreenhouseCalibrationProfile, GreenhouseProject, SimulationCaseDefinition
 from greenflux.simulators.core import SimulationRecord, SimulationResult, simulate_fixed_step
@@ -482,6 +483,20 @@ def _apply_measured_controls(
             * project.equipment.effective_co2_injection_capacity_mg_m2_s
             * co2_signal
         )
+    # Calibrated cover-condensation vapour sink — the same shared helper the validated
+    # replay path applies, so project-run reproduces the profile's humidity/latent
+    # behaviour instead of silently dropping condensation_multiplier. Skipped only when
+    # the record has no outside temperature (project-run is lenient about missing data).
+    vapour_sink = base.vapour_sink_kg_m2_s
+    if record.outside_temperature_c is not None:
+        vapour_sink += cover_condensation_vapour_sink_kg_m2_s(
+            floor_area_m2=project.geometry.floor_area_m2,
+            air_temperature_k=state.air_temperature_k,
+            vapour_pressure_air_pa=state.vapour_pressure_pa,
+            outside_temperature_c=record.outside_temperature_c,
+            wind_speed_m_s=record.wind_speed_m_s or 0.0,
+            multiplier=profile.condensation_multiplier,
+        )
     return GreenhouseUnitInputs(
         outside_temperature_k=base.outside_temperature_k,
         outside_relative_humidity_percent=base.outside_relative_humidity_percent,
@@ -496,7 +511,7 @@ def _apply_measured_controls(
         co2_injection_mg_m2_s=co2_injection,
         crop_water_stress=base.crop_water_stress,
         vapour_source_kg_m2_s=base.vapour_source_kg_m2_s,
-        vapour_sink_kg_m2_s=base.vapour_sink_kg_m2_s,
+        vapour_sink_kg_m2_s=vapour_sink,
         cover_condensation_exposure_fraction=1.0 - screen_closure * project.envelope.screen_heat_loss_reduction,
         screen_condensation_exposure_fraction=base.screen_condensation_exposure_fraction,
         floor_condensation_exposure_fraction=base.floor_condensation_exposure_fraction,
