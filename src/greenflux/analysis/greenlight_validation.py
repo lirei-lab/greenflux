@@ -29,7 +29,7 @@ from greenflux.equations.psychrometrics import (
 from greenflux.equipment.co2 import CO2DosingMemory
 from greenflux.equipment.heating import PipeHeatingNetwork
 from greenflux.equipment.sizing import capacity_per_floor_area
-from greenflux.flows.mass_transfer import vapour_condensation_flow
+from greenflux.flows.mass_transfer import cover_condensation_vapour_sink_kg_m2_s
 from greenflux.io.calibration_data import CalibrationClimateRecord
 from greenflux.projects.builder import build_greenhouse_unit, initial_greenhouse_unit_state
 from greenflux.projects.schema import (
@@ -1791,18 +1791,14 @@ def _cover_condensation_kg_m2_s(
 ) -> float:
     if multiplier <= 0.0:
         return 0.0
-    outside_temperature_c = _required(record.outside_temperature_c, "outside temperature")
-    air_temperature_c = kelvin_to_celsius(state.air_temperature_k)
-    cover_temperature_c = 0.65 * outside_temperature_c + 0.35 * air_temperature_c
-    surface_vapour_pressure_pa = saturated_vapour_pressure(cover_temperature_c)
-    heat_exchange_coefficient_w_m2_k = 2.8 + 1.2 * max(0.0, record.wind_speed_m_s or 0.0)
-    flow_kg_s = vapour_condensation_flow(
+    return cover_condensation_vapour_sink_kg_m2_s(
         floor_area_m2=project.geometry.floor_area_m2,
+        air_temperature_k=state.air_temperature_k,
         vapour_pressure_air_pa=state.vapour_pressure_pa,
-        vapour_pressure_surface_pa=surface_vapour_pressure_pa,
-        heat_exchange_coefficient_w_m2_k=heat_exchange_coefficient_w_m2_k,
+        outside_temperature_c=_required(record.outside_temperature_c, "outside temperature"),
+        wind_speed_m_s=record.wind_speed_m_s or 0.0,
+        multiplier=multiplier,
     )
-    return multiplier * flow_kg_s / project.geometry.floor_area_m2
 
 
 def _greenlight_pipe_heating_w_m2(

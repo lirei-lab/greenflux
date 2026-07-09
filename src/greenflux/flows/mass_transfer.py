@@ -9,7 +9,9 @@ from greenflux.constants import (
     CO2_PPM_TO_MG_M3,
     SECONDS_PER_HOUR,
     co2_mg_m3_to_ppm,
+    kelvin_to_celsius,
 )
+from greenflux.equations.psychrometrics import saturated_vapour_pressure
 from greenflux.flows.ventilation import natural_ventilation_rate_1, natural_ventilation_rate_2
 
 
@@ -118,6 +120,39 @@ def vapour_condensation_flow(
         return 0.0
     mass_transfer_coefficient = 6.4e-9 * heat_exchange_coefficient_w_m2_k
     return floor_area_m2 * mass_transfer_coefficient * delta_p
+
+
+def cover_condensation_vapour_sink_kg_m2_s(
+    *,
+    floor_area_m2: float,
+    air_temperature_k: float,
+    vapour_pressure_air_pa: float,
+    outside_temperature_c: float,
+    wind_speed_m_s: float,
+    multiplier: float,
+) -> float:
+    """Per-floor-area vapour sink (kg m-2 s-1) from condensation on the lumped cover.
+
+    Shared single source of truth for the GreenLight calibration input builders (both
+    the replay path and the project-run path). The cover surface temperature is a fixed
+    blend of outside and inside air; the sink is the ``vapour_condensation_flow`` across
+    the air->surface vapour-pressure gap, scaled by ``multiplier``. Returns 0 for a
+    non-positive multiplier (calibration disables the sink).
+    """
+
+    if multiplier <= 0.0:
+        return 0.0
+    air_temperature_c = kelvin_to_celsius(air_temperature_k)
+    cover_temperature_c = 0.65 * outside_temperature_c + 0.35 * air_temperature_c
+    surface_vapour_pressure_pa = saturated_vapour_pressure(cover_temperature_c)
+    heat_exchange_coefficient_w_m2_k = 2.8 + 1.2 * max(0.0, wind_speed_m_s)
+    flow_kg_s = vapour_condensation_flow(
+        floor_area_m2=floor_area_m2,
+        vapour_pressure_air_pa=vapour_pressure_air_pa,
+        vapour_pressure_surface_pa=surface_vapour_pressure_pa,
+        heat_exchange_coefficient_w_m2_k=heat_exchange_coefficient_w_m2_k,
+    )
+    return multiplier * flow_kg_s / floor_area_m2
 
 
 def vapour_evaporation_flow(
