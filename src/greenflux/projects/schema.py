@@ -606,7 +606,8 @@ class HeatingActuatorDefinition:
 
     def to_actuator(self) -> "HeatingActuator":
         self.validate()
-        from greenflux.control import HeatingActuator, PIControllerParameters
+        from greenflux.control.heating_actuator import HeatingActuator
+        from greenflux.control.pi_controller import PIControllerParameters
 
         return HeatingActuator(
             rated_capacity_w_m2=self.rated_capacity_w_m2,
