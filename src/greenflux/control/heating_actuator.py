@@ -1,8 +1,13 @@
 """Capacity- and efficiency-limited heating actuator.
 
 Combines a PI controller (temperature error -> heat demand) with the existing
-``Boiler`` capacity/efficiency/unmet-load model. The ``Boiler`` is instantiated per
-floor area (unit-agnostic), so every quantity here is W/m².
+``Boiler`` capacity/efficiency model. The ``Boiler`` is instantiated per floor area
+(unit-agnostic), so every quantity here is W/m².
+
+Under-capacity is reported via ``saturated``: because the PI output is clamped to the
+controller's ``output_max_w_m2``, which must not exceed the boiler's rated capacity,
+the boiler never sees a request above capacity, so its own unmet term is always zero
+and is not surfaced. Saturation is the honest under-capacity signal here.
 """
 
 from __future__ import annotations
@@ -23,7 +28,6 @@ class HeatingActuatorStep:
 
     delivered_heat_w_m2: float
     fuel_gas_w_m2: float
-    unmet_heat_w_m2: float
     saturated: bool
     controller_state: PIControllerState
 
@@ -76,7 +80,6 @@ class HeatingActuator:
         return HeatingActuatorStep(
             delivered_heat_w_m2=result.delivered_heat_w,
             fuel_gas_w_m2=result.fuel_power_w,
-            unmet_heat_w_m2=result.unmet_heat_w,
-            saturated=control.saturated or result.unmet_heat_w > 0.0,
+            saturated=control.saturated,
             controller_state=control.state,
         )

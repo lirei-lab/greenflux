@@ -29,10 +29,9 @@ class HeatingActuatorTest(unittest.TestCase):
         )
         self.assertAlmostEqual(step.delivered_heat_w_m2, 20.0)
         self.assertAlmostEqual(step.fuel_gas_w_m2, 20.0 / 0.9)
-        self.assertEqual(step.unmet_heat_w_m2, 0.0)
         self.assertFalse(step.saturated)
 
-    def test_saturates_at_capacity_and_reports_unmet(self):
+    def test_saturates_at_capacity(self):
         actuator = self._actuator(
             rated_capacity_w_m2=10.0,
             controller=PIControllerParameters(
