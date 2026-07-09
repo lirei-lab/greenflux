@@ -847,6 +847,7 @@ class GreenhouseProject:
     crop: CropDefinition = field(default_factory=CropDefinition)
     simulations: tuple[SimulationCaseDefinition, ...] = field(default_factory=tuple)
     calibration_profiles: tuple[GreenhouseCalibrationProfile, ...] = field(default_factory=tuple)
+    default_calibration_profile: str = "measured_replay"
     empirical: Greenhouse1EmpiricalCoefficients = field(default_factory=Greenhouse1EmpiricalCoefficients)
     metadata: dict[str, str] = field(default_factory=dict)
 
@@ -895,6 +896,18 @@ class GreenhouseProject:
             if profile.name in profile_names:
                 raise ValueError(f"duplicate calibration profile: {profile.name}")
             profile_names.add(profile.name)
+        # The lenient ``measured_replay`` fallback is always permitted (it resolves
+        # to ``None`` when absent); any other declared default must name a real
+        # profile so an unqualified run cannot silently pick the wrong physics.
+        if (
+            self.default_calibration_profile != "measured_replay"
+            and self.default_calibration_profile not in profile_names
+        ):
+            available = ", ".join(sorted(profile_names)) or "(none)"
+            raise ValueError(
+                f"default_calibration_profile {self.default_calibration_profile!r} "
+                f"is not a defined profile; available: {available}"
+            )
 
     def to_mapping(self) -> dict[str, Any]:
         return _to_mapping(self)

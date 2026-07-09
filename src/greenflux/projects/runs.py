@@ -123,7 +123,7 @@ class ProjectWorkspace:
         initial_relative_humidity_percent: float = 70.0,
         initial_co2_ppm: float = 400.0,
         plots: bool = False,
-        calibration_profile_name: str = "measured_replay",
+        calibration_profile_name: str | None = None,
     ) -> ProjectRunResult:
         return run_project_greenhouse_unit_case(
             self.project_path,
@@ -280,9 +280,12 @@ def run_project_greenhouse_unit_case(
     initial_relative_humidity_percent: float = 70.0,
     initial_co2_ppm: float = 400.0,
     plots: bool = False,
-    calibration_profile_name: str = "measured_replay",
+    calibration_profile_name: str | None = None,
 ) -> ProjectRunResult:
     """Run a project case and write project-local outputs.
+
+    ``calibration_profile_name=None`` uses the project's declared
+    ``default_calibration_profile``.
 
     By default results are written under:
 

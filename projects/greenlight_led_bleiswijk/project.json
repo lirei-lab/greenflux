@@ -143,6 +143,7 @@
     "thermal_mass_solar_absorption_fraction": 0.5,
     "transpiration_sensible_fraction": 0.0
   },
+  "default_calibration_profile": "measured_replay_physical",
   "empirical": {
     "canopy_extinction_coefficient": 0.7,
     "canopy_solar_temperature_gain_k_m2_w": 0.015,

@@ -184,9 +184,13 @@ def simulate_project_greenhouse_unit(
     data_root: str | Path = "data/raw",
     project_root: str | Path = ".",
     initial_state: GreenhouseUnitState | None = None,
-    calibration_profile_name: str = "measured_replay",
+    calibration_profile_name: str | None = None,
 ) -> SimulationResult[GreenhouseUnitState, GreenhouseUnitInputs, GreenhouseUnitStep]:
-    """Run a project case against real resolved weather forcing."""
+    """Run a project case against real resolved weather forcing.
+
+    ``calibration_profile_name=None`` applies the project's declared
+    ``default_calibration_profile``.
+    """
 
     if solver not in PROJECT_GREENHOUSE_SOLVERS:
         raise ValueError(f"solver must be one of {', '.join(PROJECT_GREENHOUSE_SOLVERS)}")
@@ -509,16 +513,20 @@ def _default_calibration_profile(project: GreenhouseProject) -> GreenhouseCalibr
 
 
 def _resolve_calibration_profile(
-    project: GreenhouseProject, name: str
+    project: GreenhouseProject, name: str | None
 ) -> GreenhouseCalibrationProfile | None:
     """Resolve a named calibration profile.
 
-    The default name ``"measured_replay"`` preserves the lenient behaviour
-    (missing -> ``None``). An explicitly-requested name that is absent raises a
-    loud ``ValueError`` listing the available profile names rather than silently
-    falling back to ``None`` (no silent guards, per repo policy).
+    ``None`` selects the project's declared ``default_calibration_profile``
+    (itself defaulting to ``"measured_replay"``), so an unqualified run picks up
+    whichever profile the project promotes as its default. The lenient name
+    ``"measured_replay"`` preserves the missing -> ``None`` behaviour. Any other
+    explicitly-requested name that is absent raises a loud ``ValueError`` listing
+    the available profile names rather than silently falling back to ``None``.
     """
 
+    if name is None:
+        name = project.default_calibration_profile
     if name == "measured_replay":
         return _default_calibration_profile(project)
     try:

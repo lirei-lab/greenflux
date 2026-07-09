@@ -101,12 +101,25 @@ for both installations — exercising the full builder → `_apply_profile_to_pr
 `measured_open_loop` case, not a physics failure. The profile wiring, IVP
 convergence, and consumption magnitudes are all clean end-to-end.
 
+## Default profile
+
+Both GreenLight projects now declare `"default_calibration_profile":
+"measured_replay_physical"`, so an unqualified run
+(`greenflux project-run <project> --solver ivp`, or any programmatic call passing
+`calibration_profile_name=None`) applies the physical profile. The fudge-based
+`measured_replay` is still selectable explicitly
+(`--calibration-profile measured_replay`) and its values are unchanged — dataset
+generation and any caller that names it are byte-for-byte unaffected. Projects
+that omit `default_calibration_profile` keep the lenient `measured_replay`
+default, so nothing else in the repo changes behaviour.
+
 ## Recommendation
 
-- **Energy / flux / balance simulation studies:** use `measured_replay_physical`
-  — physical parameters, better balance closure, grounded consumptions.
-- **Pure climate reproduction on the training window:** `measured_replay` still
-  has the tightest curve-fit there.
+- **Default (energy / flux / balance simulation studies):** `measured_replay_physical`
+  — physical parameters, better balance closure, grounded consumptions. Now the
+  project default, so no flag is needed.
+- **Pure climate reproduction on the training window:** select `measured_replay`
+  explicitly — it still has the tightest curve-fit there.
 - **CO2 is a diagnostic, not a prediction** in either profile — the dataset's
   injection signal is uninformative (off 97% of the time while CO2 is dosed to
   ~780 ppm); see the CO2 notes in `docs/uncertainty_and_residual_diagnostics.md`.

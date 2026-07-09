@@ -50,8 +50,9 @@ def build_parser() -> argparse.ArgumentParser:
     project_run.add_argument("--outside-co2-mg-m3", type=float, default=700.0)
     project_run.add_argument(
         "--calibration-profile",
-        default="measured_replay",
-        help="name of the calibration profile in project.json to apply (default: measured_replay)",
+        default=None,
+        help="name of the calibration profile in project.json to apply "
+        "(default: the project's declared default_calibration_profile)",
     )
     project_run.set_defaults(func=_project_run)
     return parser
