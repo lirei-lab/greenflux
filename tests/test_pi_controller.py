@@ -52,6 +52,36 @@ class PIControllerTest(unittest.TestCase):
         self.assertEqual(step.output_w_m2, 100.0)
         self.assertEqual(step.state.integral_w_m2, 0.0)
 
+    def test_integral_resumes_after_saturation_when_back_in_range(self):
+        params = self._params()
+        state = PIControllerState()
+        # Pin at the upper bound; integral stays frozen at 0 (no windup).
+        for _ in range(5):
+            state = pi_control_step(
+                parameters=params, state=state, error_k=50.0, dt_s=60.0
+            ).state
+        self.assertEqual(state.integral_w_m2, 0.0)
+        # A small in-range error: output leaves saturation and integration resumes
+        # immediately (no wound-up integral to bleed off first).
+        step = pi_control_step(
+            parameters=params, state=state, error_k=1.0, dt_s=60.0
+        )
+        self.assertFalse(step.saturated)
+        self.assertAlmostEqual(step.output_w_m2, 16.0)  # kp*1 + ki*1*60 = 10 + 6
+        self.assertAlmostEqual(step.state.integral_w_m2, 6.0)
+
+    def test_low_side_saturation_freezes_integral_over_steps(self):
+        params = self._params()
+        state = PIControllerState()
+        for _ in range(5):
+            step = pi_control_step(
+                parameters=params, state=state, error_k=-50.0, dt_s=60.0
+            )
+            state = step.state
+        self.assertTrue(step.saturated)
+        self.assertEqual(step.output_w_m2, 0.0)
+        self.assertEqual(step.state.integral_w_m2, 0.0)
+
     def test_output_floored_at_min_for_negative_error(self):
         params = self._params()
         step = pi_control_step(

@@ -68,6 +68,10 @@ def pi_control_step(
     winding_up = (clamped_high and error_k > 0.0) or (clamped_low and error_k < 0.0)
     new_integral = state.integral_w_m2 if winding_up else candidate_integral
 
+    # Output is the clamped full PI demand: at the upper bound this commands the
+    # actuator to its maximum (the physically desired response when demand exceeds
+    # capacity), while the frozen integral prevents windup. Recomputing the output
+    # from the frozen integral would under-command at saturation.
     output = min(max(unclamped, parameters.output_min_w_m2), parameters.output_max_w_m2)
     return PIControllerStep(
         output_w_m2=output,
