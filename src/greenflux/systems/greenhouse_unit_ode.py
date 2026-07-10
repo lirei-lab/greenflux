@@ -426,6 +426,9 @@ def _greenhouse_unit_derivative_context(
     )
     ventilation = ventilation_heat_and_vapour(
         floor_area_m2=p.floor_area_m2,
+        forced_ventilation=True,
+        forced_flow_m3_s=p.forced_ventilation_flow_m3_s,
+        forced_control=inputs.forced_ventilation_control,
         temperature_a_k=state.air_temperature_k,
         temperature_b_k=inputs.outside_temperature_k,
         vapour_pressure_a_pa=state.vapour_pressure_pa,

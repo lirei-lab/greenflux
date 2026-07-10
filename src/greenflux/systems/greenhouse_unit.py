@@ -113,6 +113,7 @@ class GreenhouseUnitParameters:
     window_length_m: float = 1.0
     window_width_m: float = 1.0
     roof_vent: RoofVent = field(default_factory=RoofVent)
+    forced_ventilation_flow_m3_s: float = 0.0
     envelope_u_w_m2_k: float = 5.5
     # Fraction of the scalar-U envelope loss removed at full thermal-screen
     # closure: U_eff = envelope_u * (1 - factor * screen_closure). Credits the
@@ -191,6 +192,7 @@ class GreenhouseUnitInputs:
     floor_condensation_exposure_fraction: float = 1.0
     dehumidifier_control: float = 0.0
     fogging_control: float = 0.0
+    forced_ventilation_control: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -315,6 +317,9 @@ class GreenhouseUnit:
         )
         ventilation = ventilation_heat_and_vapour(
             floor_area_m2=p.floor_area_m2,
+            forced_ventilation=True,
+            forced_flow_m3_s=p.forced_ventilation_flow_m3_s,
+            forced_control=inputs.forced_ventilation_control,
             temperature_a_k=state.air_temperature_k,
             temperature_b_k=inputs.outside_temperature_k,
             vapour_pressure_a_pa=state.vapour_pressure_pa,
