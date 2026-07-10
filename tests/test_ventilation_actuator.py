@@ -91,6 +91,15 @@ class VentilationActuatorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._actuator(fan_specific_power_w_per_m3_s=-1.0)
 
+    def test_low_output_max_rejected(self):
+        # The split-range command range is [0, 2]; output_max below 2 makes the fan
+        # stage unreachable and saturation undetectable.
+        low = PIControllerParameters(
+            proportional_gain=1.0, integral_gain=0.0, output_max=1.0
+        )
+        with self.assertRaises(ValueError):
+            self._actuator(temperature_controller=low)
+
 
 if __name__ == "__main__":
     unittest.main()

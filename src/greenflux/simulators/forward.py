@@ -131,6 +131,12 @@ def simulate_forward(
         raise ValueError("stop_s must be greater than or equal to start_s")
     if solver not in {"fixed", "ivp"}:
         raise ValueError("solver must be 'fixed' or 'ivp'")
+    if ventilation_actuator is not None and (
+        ventilation_setpoint is None or humidity_setpoint is None
+    ):
+        raise ValueError(
+            "ventilation_actuator requires both ventilation_setpoint and humidity_setpoint"
+        )
 
     state = initial_state
     controller_state = PIControllerState()

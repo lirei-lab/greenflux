@@ -32,6 +32,16 @@ class VentilationActuatorStep:
 
 @dataclass(frozen=True, kw_only=True)
 class VentilationActuator:
+    """Both PI controllers output a split-range command in ``[0, 2]`` (``[0,1]`` roof,
+    ``[1,2]`` fan), so their ``output_max`` must be ``>= 2.0`` for the fan stage to be
+    reachable and for saturation to be detectable. For a natural-vents-only greenhouse
+    set ``forced_ventilation_flow_m3_s = 0`` (not a smaller ``output_max``).
+
+    ``forced_ventilation_flow_m3_s`` here (used for the fan-electricity ledger) must match
+    the unit's ``GreenhouseUnitParameters.forced_ventilation_flow_m3_s`` (which moves the
+    air) — the forward driver is responsible for keeping them consistent.
+    """
+
     temperature_controller: PIControllerParameters
     humidity_controller: PIControllerParameters
     forced_ventilation_flow_m3_s: float = 0.0
@@ -42,6 +52,10 @@ class VentilationActuator:
             raise ValueError("forced_ventilation_flow_m3_s must be non-negative")
         if self.fan_specific_power_w_per_m3_s < 0.0:
             raise ValueError("fan_specific_power_w_per_m3_s must be non-negative")
+        if self.temperature_controller.output_max < 2.0 or self.humidity_controller.output_max < 2.0:
+            raise ValueError(
+                "ventilation controllers' output_max must be >= 2.0 (split-range command range)"
+            )
 
     def demand(
         self,

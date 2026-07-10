@@ -250,6 +250,22 @@ class ForwardVentilationTest(unittest.TestCase):
         self.assertLess(final_c, 26.0)  # cooled toward the 24 C ventilation setpoint
         self.assertGreater(result.ledger.ventilation_open_hours, 0.0)
 
+    def test_ventilation_actuator_requires_setpoints(self):
+        unit, state0 = self._setup(start_c=25.0)
+        with self.assertRaises(ValueError):
+            simulate_forward(
+                unit,
+                input_schedule=self._warm_outside_schedule(15.0),
+                setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(18.0)),
+                heating_actuator=_actuator(),
+                ventilation_actuator=self._vent(),  # no setpoints given
+                initial_state=state0,
+                start_s=0.0,
+                stop_s=600.0,
+                dt_s=300.0,
+                solver="fixed",
+            )
+
     def test_ventilation_none_matches_heating_only(self):
         unit, state0 = self._setup(start_c=12.0)
         common = dict(
