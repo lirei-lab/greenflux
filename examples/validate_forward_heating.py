@@ -96,9 +96,9 @@ def _run_window(project, unit, profile, kw, window):
         rated_capacity_w_m2=rated,
         efficiency=0.9,
         controller=PIControllerParameters(
-            proportional_gain_w_m2_per_k=rated / 2.0,
-            integral_gain_w_m2_per_k_s=rated / 2.0 / 600.0,
-            output_max_w_m2=rated,
+            proportional_gain=rated / 2.0,
+            integral_gain=rated / 2.0 / 600.0,
+            output_max=rated,
         ),
     )
 
@@ -136,7 +136,7 @@ def _run_window(project, unit, profile, kw, window):
         "replay_heat_kwh_m2": replay_heat_kwh,
         "forward_heat_kwh_m2": forward.ledger.heat_delivered_kwh_m2,
         "forward_gas_kwh_m2": forward.ledger.fuel_gas_kwh_m2,
-        "hours_at_capacity": forward.ledger.hours_at_capacity,
+        "heating_hours_at_capacity": forward.ledger.heating_hours_at_capacity,
         "saturated_step_count": forward.saturated_step_count,
         "rated_w_m2": rated,
     }
@@ -172,7 +172,7 @@ def main() -> int:
     avg_replay_heat = statistics.mean(r["replay_heat_kwh_m2"] for r in rows)
     avg_forward_heat = statistics.mean(r["forward_heat_kwh_m2"] for r in rows)
     avg_forward_gas = statistics.mean(r["forward_gas_kwh_m2"] for r in rows)
-    avg_hours_cap = statistics.mean(r["hours_at_capacity"] for r in rows)
+    avg_hours_cap = statistics.mean(r["heating_hours_at_capacity"] for r in rows)
     avg_saturated = statistics.mean(r["saturated_step_count"] for r in rows)
 
     print(f"Forward heating validation vs measured replay ({INSTALLATION}, {len(rows)} windows)")
