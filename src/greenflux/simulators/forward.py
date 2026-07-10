@@ -12,9 +12,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Callable
 
+from greenflux.constants import kelvin_to_celsius
+from greenflux.control.climate_setpoint import HumiditySetpoint, VentilationSetpoint
 from greenflux.control.heating_actuator import HeatingActuator, HeatingActuatorStep
 from greenflux.control.heating_setpoint import HeatingSetpoint
 from greenflux.control.pi_controller import PIControllerState
+from greenflux.control.ventilation_actuator import VentilationActuator
+from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.systems.greenhouse_unit import (
     GreenhouseUnit,
     GreenhouseUnitInputs,
@@ -26,11 +30,18 @@ InputSchedule = Callable[[float, GreenhouseUnitState], GreenhouseUnitInputs]
 
 @dataclass(frozen=True)
 class ForwardConsumptionLedger:
-    """Accumulated heating consumption over a forward run (kWh/m² and hours)."""
+    """Accumulated consumption over a forward run (kWh/m² and hours).
+
+    Heating and ventilation contributions. Natural roof venting is free (its use is
+    tracked via ``ventilation_open_hours``); the fan draws ``fan_electricity_kwh_m2``.
+    """
 
     heat_delivered_kwh_m2: float
     fuel_gas_kwh_m2: float
-    hours_at_capacity: float
+    heating_hours_at_capacity: float
+    fan_electricity_kwh_m2: float
+    ventilation_open_hours: float
+    ventilation_hours_at_capacity: float
 
 
 @dataclass(frozen=True)
@@ -49,6 +60,7 @@ class ForwardResult:
     records: tuple[ForwardRecord, ...]
     ledger: ForwardConsumptionLedger
     saturated_step_count: int
+    ventilation_saturated_step_count: int = 0
 
     @property
     def times_s(self) -> tuple[float, ...]:
@@ -99,12 +111,18 @@ def simulate_forward(
     dt_s: float,
     solver: str = "ivp",
     ivp_options=None,
+    ventilation_actuator: VentilationActuator | None = None,
+    ventilation_setpoint: VentilationSetpoint | None = None,
+    humidity_setpoint: HumiditySetpoint | None = None,
 ) -> ForwardResult:
-    """Closed-loop forward simulation of heating control.
+    """Closed-loop forward simulation of heating and (optionally) ventilation control.
 
-    ``input_schedule`` supplies base forcing (weather + non-heating actuators);
-    ``heating_power_w_m2`` is overridden each interval with the actuator's delivered
-    flux. ``solver`` is ``"ivp"`` (default, matches the project default) or ``"fixed"``.
+    ``input_schedule`` supplies base forcing (weather + non-controlled actuators);
+    ``heating_power_w_m2`` is overridden each interval with the heating actuator's
+    delivered flux. When ``ventilation_actuator`` is given (with its two setpoints),
+    ``roof_opening`` and ``forced_ventilation_control`` are overridden too; otherwise the
+    base forcing's ventilation is left untouched (heating-only, increment-1 behaviour).
+    ``solver`` is ``"ivp"`` (default) or ``"fixed"``.
     """
 
     if dt_s <= 0.0:
@@ -116,12 +134,16 @@ def simulate_forward(
 
     state = initial_state
     controller_state = PIControllerState()
+    vent_temp_state = PIControllerState()
+    vent_hum_state = PIControllerState()
     previous_output_w_m2 = 0.0
     time_s = start_s
 
     records: list[ForwardRecord] = [ForwardRecord(time_s=time_s, state=state, actuator=None)]
     heat_kwh = fuel_kwh = capacity_hours = 0.0
+    fan_kwh = vent_open_hours = vent_capacity_hours = 0.0
     saturated_step_count = 0
+    ventilation_saturated_step_count = 0
 
     while time_s < stop_s:
         step_dt = min(dt_s, stop_s - time_s)
@@ -134,7 +156,36 @@ def simulate_forward(
             dt_s=step_dt,
         )
         base_inputs = input_schedule(time_s, state)
-        inputs = replace(base_inputs, heating_power_w_m2=actuator_step.delivered_heat_w_m2)
+
+        roof_opening = base_inputs.roof_opening
+        forced_control = base_inputs.forced_ventilation_control
+        vent_step = None
+        if ventilation_actuator is not None:
+            outside_vapour_pressure_pa = water_vapour_pressure(
+                kelvin_to_celsius(base_inputs.outside_temperature_k),
+                base_inputs.outside_relative_humidity_percent,
+            )
+            vent_step = ventilation_actuator.demand(
+                ventilation_setpoint_k=ventilation_setpoint.setpoint_k(time_s),
+                humidity_setpoint_percent=humidity_setpoint.setpoint_percent(time_s),
+                air_temperature_k=state.air_temperature_k,
+                vapour_pressure_pa=state.vapour_pressure_pa,
+                outside_temperature_k=base_inputs.outside_temperature_k,
+                outside_vapour_pressure_pa=outside_vapour_pressure_pa,
+                temperature_state=vent_temp_state,
+                humidity_state=vent_hum_state,
+                floor_area_m2=model.parameters.floor_area_m2,
+                dt_s=step_dt,
+            )
+            roof_opening = vent_step.roof_opening
+            forced_control = vent_step.forced_ventilation_control
+
+        inputs = replace(
+            base_inputs,
+            heating_power_w_m2=actuator_step.delivered_heat_w_m2,
+            roof_opening=roof_opening,
+            forced_ventilation_control=forced_control,
+        )
         state = _advance_state(
             model,
             state,
@@ -156,6 +207,16 @@ def simulate_forward(
             capacity_hours += hours
             saturated_step_count += 1
 
+        if vent_step is not None:
+            fan_kwh += vent_step.fan_electric_power_w_m2 * hours / 1000.0
+            if vent_step.roof_opening > 0.0 or vent_step.forced_ventilation_control > 0.0:
+                vent_open_hours += hours
+            if vent_step.saturated:
+                vent_capacity_hours += hours
+                ventilation_saturated_step_count += 1
+            vent_temp_state = vent_step.temperature_controller_state
+            vent_hum_state = vent_step.humidity_controller_state
+
         controller_state = actuator_step.controller_state
         previous_output_w_m2 = actuator_step.delivered_heat_w_m2
         time_s += step_dt
@@ -164,10 +225,14 @@ def simulate_forward(
     ledger = ForwardConsumptionLedger(
         heat_delivered_kwh_m2=heat_kwh,
         fuel_gas_kwh_m2=fuel_kwh,
-        hours_at_capacity=capacity_hours,
+        heating_hours_at_capacity=capacity_hours,
+        fan_electricity_kwh_m2=fan_kwh,
+        ventilation_open_hours=vent_open_hours,
+        ventilation_hours_at_capacity=vent_capacity_hours,
     )
     return ForwardResult(
         records=tuple(records),
         ledger=ledger,
         saturated_step_count=saturated_step_count,
+        ventilation_saturated_step_count=ventilation_saturated_step_count,
     )

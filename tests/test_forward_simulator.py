@@ -80,7 +80,7 @@ class ForwardSimulatorFixedTest(unittest.TestCase):
         # this is reported via saturation (not a boiler-level unmet, which the PI
         # clamp makes unreachable by construction).
         self.assertGreater(result.saturated_step_count, 0)
-        self.assertGreater(result.ledger.hours_at_capacity, 0.0)
+        self.assertGreater(result.ledger.heating_hours_at_capacity, 0.0)
         # Setpoint is never reached with this tiny capacity.
         final_c = result.records[-1].state.air_temperature_k - 273.15
         self.assertLess(final_c, 40.0)
@@ -187,6 +187,86 @@ class ForwardSimulatorIVPTest(unittest.TestCase):
         self.assertAlmostEqual(fixed_c, ivp_c, delta=1.5)
         self.assertAlmostEqual(
             fixed.ledger.fuel_gas_kwh_m2, ivp.ledger.fuel_gas_kwh_m2, delta=0.1
+        )
+
+
+class ForwardVentilationTest(unittest.TestCase):
+    def _setup(self, start_c):
+        unit = GreenhouseUnit()
+        state0 = GreenhouseUnitState(
+            air_temperature_k=celsius_to_kelvin(start_c),
+            vapour_pressure_pa=1500.0,
+            co2_mg_m3=700.0,
+            crop=StagedTomatoCropModel().initial_state(),
+        )
+        return unit, state0
+
+    def _vent(self, rated_fan=5.0):
+        from greenflux.control import PIControllerParameters, VentilationActuator
+
+        return VentilationActuator(
+            temperature_controller=PIControllerParameters(
+                proportional_gain=1.0, integral_gain=0.02, output_max=2.0
+            ),
+            humidity_controller=PIControllerParameters(
+                proportional_gain=0.1, integral_gain=0.0, output_max=2.0
+            ),
+            forced_ventilation_flow_m3_s=rated_fan,
+            fan_specific_power_w_per_m3_s=600.0,
+        )
+
+    def _warm_outside_schedule(self, outside_c):
+        def sched(time_s, state):
+            return GreenhouseUnitInputs(
+                outside_temperature_k=celsius_to_kelvin(outside_c),
+                outside_relative_humidity_percent=50.0,
+                global_radiation_w_m2=0.0,
+            )
+
+        return sched
+
+    def test_ventilation_cools_toward_setpoint(self):
+        from greenflux.control import (
+            ConstantHumiditySetpoint,
+            ConstantVentilationSetpoint,
+        )
+
+        unit, state0 = self._setup(start_c=30.0)  # hot inside
+        result = simulate_forward(
+            unit,
+            input_schedule=self._warm_outside_schedule(15.0),  # cool outside
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(18.0)),
+            heating_actuator=_actuator(),
+            ventilation_actuator=self._vent(),
+            ventilation_setpoint=ConstantVentilationSetpoint(temperature_k=celsius_to_kelvin(24.0)),
+            humidity_setpoint=ConstantHumiditySetpoint(relative_humidity_percent=85.0),
+            initial_state=state0,
+            start_s=0.0,
+            stop_s=4 * 3600.0,
+            dt_s=300.0,
+            solver="ivp",  # ventilation cooling is stiff; the adaptive solver is required
+        )
+        final_c = result.records[-1].state.air_temperature_k - 273.15
+        self.assertLess(final_c, 26.0)  # cooled toward the 24 C ventilation setpoint
+        self.assertGreater(result.ledger.ventilation_open_hours, 0.0)
+
+    def test_ventilation_none_matches_heating_only(self):
+        unit, state0 = self._setup(start_c=12.0)
+        common = dict(
+            input_schedule=_base_inputs,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(19.0)),
+            heating_actuator=_actuator(),
+            initial_state=state0,
+            start_s=0.0,
+            stop_s=3600.0,
+            dt_s=300.0,
+            solver="fixed",
+        )
+        with_none = simulate_forward(unit, ventilation_actuator=None, **common)
+        without = simulate_forward(unit, **common)
+        self.assertEqual(
+            [r.state.air_temperature_k for r in with_none.records],
+            [r.state.air_temperature_k for r in without.records],
         )
 
 
