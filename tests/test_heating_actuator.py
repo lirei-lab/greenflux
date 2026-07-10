@@ -10,9 +10,9 @@ class HeatingActuatorTest(unittest.TestCase):
             rated_capacity_w_m2=100.0,
             efficiency=0.9,
             controller=PIControllerParameters(
-                proportional_gain_w_m2_per_k=10.0,
-                integral_gain_w_m2_per_k_s=0.0,
-                output_max_w_m2=100.0,
+                proportional_gain=10.0,
+                integral_gain=0.0,
+                output_max=100.0,
             ),
         )
         base.update(overrides)
@@ -35,9 +35,9 @@ class HeatingActuatorTest(unittest.TestCase):
         actuator = self._actuator(
             rated_capacity_w_m2=10.0,
             controller=PIControllerParameters(
-                proportional_gain_w_m2_per_k=10.0,
-                integral_gain_w_m2_per_k_s=0.0,
-                output_max_w_m2=10.0,
+                proportional_gain=10.0,
+                integral_gain=0.0,
+                output_max=10.0,
             ),
         )
         step = actuator.demand(
@@ -69,9 +69,9 @@ class HeatingActuatorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._actuator(
                 controller=PIControllerParameters(
-                    proportional_gain_w_m2_per_k=10.0,
-                    integral_gain_w_m2_per_k_s=0.0,
-                    output_max_w_m2=200.0,  # exceeds rated_capacity 100
+                    proportional_gain=10.0,
+                    integral_gain=0.0,
+                    output_max=200.0,  # exceeds rated_capacity 100
                 )
             )
 

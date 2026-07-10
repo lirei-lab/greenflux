@@ -27,9 +27,9 @@ def _actuator(rated=300.0):
     return HeatingActuator(
         rated_capacity_w_m2=rated,
         controller=PIControllerParameters(
-            proportional_gain_w_m2_per_k=80.0,
-            integral_gain_w_m2_per_k_s=0.2,
-            output_max_w_m2=rated,
+            proportional_gain=80.0,
+            integral_gain=0.2,
+            output_max=rated,
         ),
     )
 

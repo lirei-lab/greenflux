@@ -584,8 +584,8 @@ class HeatingActuatorDefinition:
 
     rated_capacity_w_m2: float = 0.0
     efficiency: float = 0.9
-    proportional_gain_w_m2_per_k: float = 0.0
-    integral_gain_w_m2_per_k_s: float = 0.0
+    proportional_gain: float = 0.0
+    integral_gain: float = 0.0
     ramp_limit_w_m2_s: float | None = None
 
     @classmethod
@@ -597,10 +597,10 @@ class HeatingActuatorDefinition:
             raise ValueError("heating.rated_capacity_w_m2 must be non-negative")
         if not 0.0 < self.efficiency <= 1.0:
             raise ValueError("heating.efficiency must be in (0, 1]")
-        if self.proportional_gain_w_m2_per_k < 0.0:
-            raise ValueError("heating.proportional_gain_w_m2_per_k must be non-negative")
-        if self.integral_gain_w_m2_per_k_s < 0.0:
-            raise ValueError("heating.integral_gain_w_m2_per_k_s must be non-negative")
+        if self.proportional_gain < 0.0:
+            raise ValueError("heating.proportional_gain must be non-negative")
+        if self.integral_gain < 0.0:
+            raise ValueError("heating.integral_gain must be non-negative")
         if self.ramp_limit_w_m2_s is not None and self.ramp_limit_w_m2_s < 0.0:
             raise ValueError("heating.ramp_limit_w_m2_s must be non-negative")
 
@@ -613,9 +613,9 @@ class HeatingActuatorDefinition:
             rated_capacity_w_m2=self.rated_capacity_w_m2,
             efficiency=self.efficiency,
             controller=PIControllerParameters(
-                proportional_gain_w_m2_per_k=self.proportional_gain_w_m2_per_k,
-                integral_gain_w_m2_per_k_s=self.integral_gain_w_m2_per_k_s,
-                output_max_w_m2=self.rated_capacity_w_m2,
+                proportional_gain=self.proportional_gain,
+                integral_gain=self.integral_gain,
+                output_max=self.rated_capacity_w_m2,
             ),
             ramp_limit_w_m2_s=self.ramp_limit_w_m2_s,
         )

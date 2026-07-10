@@ -5,7 +5,7 @@ Combines a PI controller (temperature error -> heat demand) with the existing
 (unit-agnostic), so every quantity here is W/m².
 
 Under-capacity is reported via ``saturated``: because the PI output is clamped to the
-controller's ``output_max_w_m2``, which must not exceed the boiler's rated capacity,
+controller's ``output_max``, which must not exceed the boiler's rated capacity,
 the boiler never sees a request above capacity, so its own unmet term is always zero
 and is not surfaced. Saturation is the honest under-capacity signal here.
 """
@@ -46,8 +46,8 @@ class HeatingActuator:
             raise ValueError("rated_capacity_w_m2 must be non-negative")
         if self.ramp_limit_w_m2_s is not None and self.ramp_limit_w_m2_s < 0.0:
             raise ValueError("ramp_limit_w_m2_s must be non-negative")
-        if self.controller.output_max_w_m2 > self.rated_capacity_w_m2:
-            raise ValueError("controller.output_max_w_m2 must not exceed rated_capacity_w_m2")
+        if self.controller.output_max > self.rated_capacity_w_m2:
+            raise ValueError("controller.output_max must not exceed rated_capacity_w_m2")
 
     def demand(
         self,
@@ -60,7 +60,7 @@ class HeatingActuator:
     ) -> HeatingActuatorStep:
         """Compute delivered heat for one control interval.
 
-        Heating only: demand is floored at 0 by the controller's ``output_min_w_m2``
+        Heating only: demand is floored at 0 by the controller's ``output_min``
         (cooling is out of scope) — intentional, not a silent guard.
         """
 
@@ -68,7 +68,7 @@ class HeatingActuator:
         control = pi_control_step(
             parameters=self.controller, state=state, error_k=error_k, dt_s=dt_s
         )
-        requested = control.output_w_m2
+        requested = control.output
         if self.ramp_limit_w_m2_s is not None:
             max_delta = self.ramp_limit_w_m2_s * dt_s
             upper = previous_output_w_m2 + max_delta

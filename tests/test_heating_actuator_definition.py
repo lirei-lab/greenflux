@@ -9,14 +9,14 @@ class HeatingActuatorDefinitionTest(unittest.TestCase):
         definition = HeatingActuatorDefinition(
             rated_capacity_w_m2=150.0,
             efficiency=0.92,
-            proportional_gain_w_m2_per_k=60.0,
-            integral_gain_w_m2_per_k_s=0.1,
+            proportional_gain=60.0,
+            integral_gain=0.1,
         )
         actuator = definition.to_actuator()
         self.assertIsInstance(actuator, HeatingActuator)
         self.assertEqual(actuator.rated_capacity_w_m2, 150.0)
-        self.assertEqual(actuator.controller.output_max_w_m2, 150.0)
-        self.assertEqual(actuator.controller.proportional_gain_w_m2_per_k, 60.0)
+        self.assertEqual(actuator.controller.output_max, 150.0)
+        self.assertEqual(actuator.controller.proportional_gain, 60.0)
 
     def test_validate_rejects_bad_values(self):
         with self.assertRaises(ValueError):
@@ -24,7 +24,7 @@ class HeatingActuatorDefinitionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             HeatingActuatorDefinition(efficiency=1.5).validate()
         with self.assertRaises(ValueError):
-            HeatingActuatorDefinition(proportional_gain_w_m2_per_k=-1.0).validate()
+            HeatingActuatorDefinition(proportional_gain=-1.0).validate()
 
     def test_equipment_definition_has_heating_default(self):
         equipment = EquipmentDefinition()
