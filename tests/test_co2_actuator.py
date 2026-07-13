@@ -39,6 +39,8 @@ class CO2ActuatorTest(unittest.TestCase):
     def test_no_dose_at_or_above_setpoint(self):
         step = self._demand(self._actuator(), current_co2_ppm=900.0)  # above setpoint
         self.assertEqual(step.co2_injection_mg_m2_s, 0.0)
+        # A low clamp (no dose needed) is NOT under-supply saturation.
+        self.assertFalse(step.saturated)
 
     def test_capacity_limited(self):
         # Huge error saturates the PI at output_max=1 -> dose = full source capacity.

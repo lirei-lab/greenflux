@@ -61,10 +61,14 @@ class CO2Actuator:
         # Cut the dose as the vents open — dosing into open vents wastes gas.
         control = control_step.output * max(0.0, 1.0 - self.ventilation_dose_reduction * roof_opening)
         out = self.source.dose(control)
+        # Under-supply is the HIGH-side saturation only: the PI demand pinned at output_max
+        # means the source cannot reach the setpoint. A low clamp (current CO2 already at or
+        # above setpoint -> no dose needed) is not under-supply, so it is not reported.
+        under_supply = control_step.output >= self.controller.output_max
         return CO2ActuatorStep(
             co2_injection_mg_m2_s=out.co2_flow_mg_m2_s,
             fuel_power_w_m2=out.fuel_power_w_m2,
             contaminant_flow_mg_m2_s=out.contaminant_flow_mg_m2_s,
-            saturated=control_step.saturated,
+            saturated=under_supply,
             controller_state=control_step.state,
         )
