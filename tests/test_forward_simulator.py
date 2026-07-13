@@ -286,5 +286,92 @@ class ForwardVentilationTest(unittest.TestCase):
         )
 
 
+class ForwardCO2Test(unittest.TestCase):
+    def _setup(self):
+        unit = GreenhouseUnit()
+        state0 = GreenhouseUnitState(
+            air_temperature_k=celsius_to_kelvin(20.0),
+            vapour_pressure_pa=1500.0,
+            co2_mg_m3=735.0,  # ~400 ppm
+            crop=StagedTomatoCropModel().initial_state(),
+        )
+        return unit, state0
+
+    def _co2(self):
+        from greenflux.control import CO2Actuator, PIControllerParameters
+        from greenflux.equipment.co2 import CO2Tank
+
+        return CO2Actuator(
+            controller=PIControllerParameters(
+                proportional_gain=0.02, integral_gain=0.0, output_max=1.0
+            ),
+            source=CO2Tank(capacity_mg_m2_s=1.0),
+            ventilation_dose_reduction=1.0,
+        )
+
+    def _sched(self, time_s, state):
+        return GreenhouseUnitInputs(
+            outside_temperature_k=celsius_to_kelvin(10.0),
+            outside_relative_humidity_percent=70.0,
+        )
+
+    def test_dosing_raises_co2_and_ledger(self):
+        from greenflux.control import ConstantCO2Setpoint
+
+        unit, state0 = self._setup()
+        result = simulate_forward(
+            unit,
+            input_schedule=self._sched,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(19.0)),
+            heating_actuator=_actuator(),
+            co2_actuator=self._co2(),
+            co2_setpoint=ConstantCO2Setpoint(co2_ppm=800.0),
+            initial_state=state0,
+            start_s=0.0,
+            stop_s=3600.0,
+            dt_s=300.0,
+            solver="fixed",
+        )
+        first = result.records[0].state.co2_mg_m3
+        last = result.records[-1].state.co2_mg_m3
+        self.assertGreater(last, first)  # dosing raised CO2
+        self.assertGreater(result.ledger.co2_dosed_kg_m2, 0.0)
+
+    def test_co2_actuator_requires_setpoint(self):
+        unit, state0 = self._setup()
+        with self.assertRaises(ValueError):
+            simulate_forward(
+                unit,
+                input_schedule=self._sched,
+                setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(19.0)),
+                heating_actuator=_actuator(),
+                co2_actuator=self._co2(),  # no co2_setpoint
+                initial_state=state0,
+                start_s=0.0,
+                stop_s=600.0,
+                dt_s=300.0,
+                solver="fixed",
+            )
+
+    def test_co2_none_matches_prior(self):
+        unit, state0 = self._setup()
+        common = dict(
+            input_schedule=self._sched,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(19.0)),
+            heating_actuator=_actuator(),
+            initial_state=state0,
+            start_s=0.0,
+            stop_s=1800.0,
+            dt_s=300.0,
+            solver="fixed",
+        )
+        a = simulate_forward(unit, co2_actuator=None, **common)
+        b = simulate_forward(unit, **common)
+        self.assertEqual(
+            [r.state.co2_mg_m3 for r in a.records],
+            [r.state.co2_mg_m3 for r in b.records],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
