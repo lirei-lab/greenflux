@@ -11,6 +11,7 @@ from greenflux.constants import (
     DEFAULT_DEHUMIDIFIER_ELECTRIC_POWER_W_PER_KG_S,
     DEFAULT_DEHUMIDIFIER_SENSIBLE_HEAT_FRACTION,
     DEFAULT_FOGGING_PUMP_POWER_W_PER_KG_S,
+    celsius_to_kelvin,
 )
 from greenflux.crop.fruit_development import FruitDevelopmentParameters
 from greenflux.crop.parameters import TomatoCropParameters
@@ -634,6 +635,166 @@ class EquipmentInventory:
     co2_local_mixing: CO2LocalMixing
     dripper_line: DripperLine
     fertigation_solution: FertigationSolution
+
+
+@dataclass(frozen=True)
+class SetpointDefinition:
+    """A setpoint schedule: constant, or day/night with a time-of-day window.
+
+    ``value`` (constant) / ``day_value`` & ``night_value`` (day_night) carry the domain
+    unit: temperature in degC, humidity in percent, CO2 in ppm. Resolver methods build the
+    matching control-layer provider (temperatures are converted degC -> K).
+    """
+
+    mode: str = "constant"
+    value: float | None = None
+    day_value: float | None = None
+    night_value: float | None = None
+    day_start_s: float = 6 * 3600
+    day_end_s: float = 20 * 3600
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "SetpointDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if self.mode not in {"constant", "day_night"}:
+            raise ValueError("setpoint.mode must be 'constant' or 'day_night'")
+        if self.mode == "constant" and self.value is None:
+            raise ValueError("constant setpoint requires 'value'")
+        if self.mode == "day_night" and (self.day_value is None or self.night_value is None):
+            raise ValueError("day_night setpoint requires 'day_value' and 'night_value'")
+
+    def to_heating_setpoint(self):
+        self.validate()
+        from greenflux.control import ConstantSetpoint, DayNightSetpoint
+
+        if self.mode == "constant":
+            return ConstantSetpoint(temperature_k=celsius_to_kelvin(self.value))
+        return DayNightSetpoint(
+            day_temperature_k=celsius_to_kelvin(self.day_value),
+            night_temperature_k=celsius_to_kelvin(self.night_value),
+            day_start_s=self.day_start_s,
+            day_end_s=self.day_end_s,
+        )
+
+    def to_ventilation_setpoint(self):
+        self.validate()
+        from greenflux.control import ConstantVentilationSetpoint, DayNightVentilationSetpoint
+
+        if self.mode == "constant":
+            return ConstantVentilationSetpoint(temperature_k=celsius_to_kelvin(self.value))
+        return DayNightVentilationSetpoint(
+            day_temperature_k=celsius_to_kelvin(self.day_value),
+            night_temperature_k=celsius_to_kelvin(self.night_value),
+            day_start_s=self.day_start_s,
+            day_end_s=self.day_end_s,
+        )
+
+    def to_humidity_setpoint(self):
+        self.validate()
+        from greenflux.control import ConstantHumiditySetpoint
+
+        if self.mode != "constant":
+            raise ValueError("humidity setpoint only supports mode='constant'")
+        return ConstantHumiditySetpoint(relative_humidity_percent=self.value)
+
+    def to_co2_setpoint(self):
+        self.validate()
+        from greenflux.control import ConstantCO2Setpoint, DayNightCO2Setpoint
+
+        if self.mode == "constant":
+            return ConstantCO2Setpoint(co2_ppm=self.value)
+        return DayNightCO2Setpoint(
+            day_ppm=self.day_value,
+            night_ppm=self.night_value,
+            day_start_s=self.day_start_s,
+            day_end_s=self.day_end_s,
+        )
+
+
+@dataclass(frozen=True)
+class VentilationActuatorDefinition:
+    """Declarative ventilation actuator: PI gains for the temperature and humidity demands,
+    plus the forced-fan flow and specific power."""
+
+    temperature_proportional_gain: float = 0.0
+    temperature_integral_gain: float = 0.0
+    humidity_proportional_gain: float = 0.0
+    humidity_integral_gain: float = 0.0
+    forced_ventilation_flow_m3_s: float = 0.0
+    fan_specific_power_w_per_m3_s: float = 600.0
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "VentilationActuatorDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        gains = (
+            self.temperature_proportional_gain,
+            self.temperature_integral_gain,
+            self.humidity_proportional_gain,
+            self.humidity_integral_gain,
+        )
+        if any(g < 0.0 for g in gains):
+            raise ValueError("ventilation actuator gains must be non-negative")
+        if self.forced_ventilation_flow_m3_s < 0.0:
+            raise ValueError("forced_ventilation_flow_m3_s must be non-negative")
+        if self.fan_specific_power_w_per_m3_s < 0.0:
+            raise ValueError("fan_specific_power_w_per_m3_s must be non-negative")
+
+    def to_actuator(self):
+        self.validate()
+        from greenflux.control import PIControllerParameters, VentilationActuator
+
+        return VentilationActuator(
+            temperature_controller=PIControllerParameters(
+                proportional_gain=self.temperature_proportional_gain,
+                integral_gain=self.temperature_integral_gain,
+                output_max=2.0,
+            ),
+            humidity_controller=PIControllerParameters(
+                proportional_gain=self.humidity_proportional_gain,
+                integral_gain=self.humidity_integral_gain,
+                output_max=2.0,
+            ),
+            forced_ventilation_flow_m3_s=self.forced_ventilation_flow_m3_s,
+            fan_specific_power_w_per_m3_s=self.fan_specific_power_w_per_m3_s,
+        )
+
+
+@dataclass(frozen=True)
+class CO2ActuatorDefinition:
+    """Declarative CO2 doser: PI gains and the vent-coupling dose reduction. The CO2 source
+    comes from ``equipment.co2``."""
+
+    proportional_gain: float = 0.0
+    integral_gain: float = 0.0
+    ventilation_dose_reduction: float = 1.0
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "CO2ActuatorDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if self.proportional_gain < 0.0 or self.integral_gain < 0.0:
+            raise ValueError("co2 actuator gains must be non-negative")
+        if not 0.0 <= self.ventilation_dose_reduction <= 1.0:
+            raise ValueError("ventilation_dose_reduction must be in [0, 1]")
+
+    def to_actuator(self, *, source):
+        self.validate()
+        from greenflux.control import CO2Actuator, PIControllerParameters
+
+        return CO2Actuator(
+            controller=PIControllerParameters(
+                proportional_gain=self.proportional_gain,
+                integral_gain=self.integral_gain,
+                output_max=1.0,
+            ),
+            source=source,
+            ventilation_dose_reduction=self.ventilation_dose_reduction,
+        )
 
 
 @dataclass(frozen=True)
