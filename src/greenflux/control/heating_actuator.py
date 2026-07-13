@@ -77,9 +77,13 @@ class HeatingActuator:
 
         boiler = Boiler(nominal_heat_power_w=self.rated_capacity_w_m2, efficiency=self.efficiency)
         result = boiler.meet_load(requested)
+        # Under-capacity is the HIGH-side saturation only: the PI demand pinned at rated
+        # capacity means the boiler cannot reach the setpoint. A low clamp (air already at
+        # or above setpoint -> no heat needed) is not under-capacity, so it is not reported.
+        under_capacity = control.output >= self.controller.output_max
         return HeatingActuatorStep(
             delivered_heat_w_m2=result.delivered_heat_w,
             fuel_gas_w_m2=result.fuel_power_w,
-            saturated=control.saturated,
+            saturated=under_capacity,
             controller_state=control.state,
         )

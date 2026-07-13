@@ -31,6 +31,20 @@ class HeatingActuatorTest(unittest.TestCase):
         self.assertAlmostEqual(step.fuel_gas_w_m2, 20.0 / 0.9)
         self.assertFalse(step.saturated)
 
+    def test_no_saturation_above_setpoint(self):
+        # Air above setpoint -> heating demand clamps LOW (no heat). That is not
+        # under-capacity, so saturated must be False.
+        actuator = self._actuator()
+        step = actuator.demand(
+            setpoint_k=291.0,
+            air_temperature_k=295.0,  # 4 K above setpoint -> negative error
+            state=PIControllerState(),
+            previous_output_w_m2=0.0,
+            dt_s=60.0,
+        )
+        self.assertEqual(step.delivered_heat_w_m2, 0.0)
+        self.assertFalse(step.saturated)
+
     def test_saturates_at_capacity(self):
         actuator = self._actuator(
             rated_capacity_w_m2=10.0,
