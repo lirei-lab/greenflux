@@ -667,7 +667,7 @@ class SetpointDefinition:
 
     def to_heating_setpoint(self):
         self.validate()
-        from greenflux.control import ConstantSetpoint, DayNightSetpoint
+        from greenflux.control.heating_setpoint import ConstantSetpoint, DayNightSetpoint
 
         if self.mode == "constant":
             return ConstantSetpoint(temperature_k=celsius_to_kelvin(self.value))
@@ -680,7 +680,7 @@ class SetpointDefinition:
 
     def to_ventilation_setpoint(self):
         self.validate()
-        from greenflux.control import ConstantVentilationSetpoint, DayNightVentilationSetpoint
+        from greenflux.control.climate_setpoint import ConstantVentilationSetpoint, DayNightVentilationSetpoint
 
         if self.mode == "constant":
             return ConstantVentilationSetpoint(temperature_k=celsius_to_kelvin(self.value))
@@ -693,7 +693,7 @@ class SetpointDefinition:
 
     def to_humidity_setpoint(self):
         self.validate()
-        from greenflux.control import ConstantHumiditySetpoint
+        from greenflux.control.climate_setpoint import ConstantHumiditySetpoint
 
         if self.mode != "constant":
             raise ValueError("humidity setpoint only supports mode='constant'")
@@ -701,7 +701,7 @@ class SetpointDefinition:
 
     def to_co2_setpoint(self):
         self.validate()
-        from greenflux.control import ConstantCO2Setpoint, DayNightCO2Setpoint
+        from greenflux.control.climate_setpoint import ConstantCO2Setpoint, DayNightCO2Setpoint
 
         if self.mode == "constant":
             return ConstantCO2Setpoint(co2_ppm=self.value)
@@ -745,7 +745,8 @@ class VentilationActuatorDefinition:
 
     def to_actuator(self):
         self.validate()
-        from greenflux.control import PIControllerParameters, VentilationActuator
+        from greenflux.control.pi_controller import PIControllerParameters
+        from greenflux.control.ventilation_actuator import VentilationActuator
 
         return VentilationActuator(
             temperature_controller=PIControllerParameters(
@@ -784,7 +785,8 @@ class CO2ActuatorDefinition:
 
     def to_actuator(self, *, source):
         self.validate()
-        from greenflux.control import CO2Actuator, PIControllerParameters
+        from greenflux.control.co2_actuator import CO2Actuator
+        from greenflux.control.pi_controller import PIControllerParameters
 
         return CO2Actuator(
             controller=PIControllerParameters(
