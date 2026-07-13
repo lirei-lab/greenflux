@@ -12,8 +12,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Callable
 
-from greenflux.constants import kelvin_to_celsius
-from greenflux.control.climate_setpoint import HumiditySetpoint, VentilationSetpoint
+from greenflux.constants import co2_mg_m3_to_ppm, kelvin_to_celsius
+from greenflux.control.climate_setpoint import (
+    CO2Setpoint,
+    HumiditySetpoint,
+    VentilationSetpoint,
+)
+from greenflux.control.co2_actuator import CO2Actuator
 from greenflux.control.heating_actuator import HeatingActuator, HeatingActuatorStep
 from greenflux.control.heating_setpoint import HeatingSetpoint
 from greenflux.control.pi_controller import PIControllerState
@@ -42,6 +47,9 @@ class ForwardConsumptionLedger:
     fan_electricity_kwh_m2: float
     ventilation_open_hours: float
     ventilation_hours_at_capacity: float
+    co2_dosed_kg_m2: float
+    co2_source_fuel_kwh_m2: float
+    co2_dosing_hours: float
 
 
 @dataclass(frozen=True)
@@ -61,6 +69,7 @@ class ForwardResult:
     ledger: ForwardConsumptionLedger
     saturated_step_count: int
     ventilation_saturated_step_count: int = 0
+    co2_saturated_step_count: int = 0
 
     @property
     def times_s(self) -> tuple[float, ...]:
@@ -114,6 +123,8 @@ def simulate_forward(
     ventilation_actuator: VentilationActuator | None = None,
     ventilation_setpoint: VentilationSetpoint | None = None,
     humidity_setpoint: HumiditySetpoint | None = None,
+    co2_actuator: CO2Actuator | None = None,
+    co2_setpoint: CO2Setpoint | None = None,
 ) -> ForwardResult:
     """Closed-loop forward simulation of heating and (optionally) ventilation control.
 
@@ -137,19 +148,24 @@ def simulate_forward(
         raise ValueError(
             "ventilation_actuator requires both ventilation_setpoint and humidity_setpoint"
         )
+    if co2_actuator is not None and co2_setpoint is None:
+        raise ValueError("co2_actuator requires co2_setpoint")
 
     state = initial_state
     controller_state = PIControllerState()
     vent_temp_state = PIControllerState()
     vent_hum_state = PIControllerState()
+    co2_state = PIControllerState()
     previous_output_w_m2 = 0.0
     time_s = start_s
 
     records: list[ForwardRecord] = [ForwardRecord(time_s=time_s, state=state, actuator=None)]
     heat_kwh = fuel_kwh = capacity_hours = 0.0
     fan_kwh = vent_open_hours = vent_capacity_hours = 0.0
+    co2_dosed_kg = co2_fuel_kwh = co2_dosing_hours = 0.0
     saturated_step_count = 0
     ventilation_saturated_step_count = 0
+    co2_saturated_step_count = 0
 
     while time_s < stop_s:
         step_dt = min(dt_s, stop_s - time_s)
@@ -186,11 +202,24 @@ def simulate_forward(
             roof_opening = vent_step.roof_opening
             forced_control = vent_step.forced_ventilation_control
 
+        co2_injection = base_inputs.co2_injection_mg_m2_s
+        co2_step = None
+        if co2_actuator is not None:
+            co2_step = co2_actuator.demand(
+                co2_setpoint_ppm=co2_setpoint.setpoint_ppm(time_s),
+                current_co2_ppm=co2_mg_m3_to_ppm(state.co2_mg_m3),
+                roof_opening=roof_opening,
+                state=co2_state,
+                dt_s=step_dt,
+            )
+            co2_injection = co2_step.co2_injection_mg_m2_s
+
         inputs = replace(
             base_inputs,
             heating_power_w_m2=actuator_step.delivered_heat_w_m2,
             roof_opening=roof_opening,
             forced_ventilation_control=forced_control,
+            co2_injection_mg_m2_s=co2_injection,
         )
         state = _advance_state(
             model,
@@ -223,6 +252,15 @@ def simulate_forward(
             vent_temp_state = vent_step.temperature_controller_state
             vent_hum_state = vent_step.humidity_controller_state
 
+        if co2_step is not None:
+            co2_dosed_kg += co2_step.co2_injection_mg_m2_s * step_dt / 1e6
+            co2_fuel_kwh += co2_step.fuel_power_w_m2 * hours / 1000.0
+            if co2_step.co2_injection_mg_m2_s > 0.0:
+                co2_dosing_hours += hours
+            if co2_step.saturated:
+                co2_saturated_step_count += 1
+            co2_state = co2_step.controller_state
+
         controller_state = actuator_step.controller_state
         previous_output_w_m2 = actuator_step.delivered_heat_w_m2
         time_s += step_dt
@@ -235,10 +273,14 @@ def simulate_forward(
         fan_electricity_kwh_m2=fan_kwh,
         ventilation_open_hours=vent_open_hours,
         ventilation_hours_at_capacity=vent_capacity_hours,
+        co2_dosed_kg_m2=co2_dosed_kg,
+        co2_source_fuel_kwh_m2=co2_fuel_kwh,
+        co2_dosing_hours=co2_dosing_hours,
     )
     return ForwardResult(
         records=tuple(records),
         ledger=ledger,
         saturated_step_count=saturated_step_count,
         ventilation_saturated_step_count=ventilation_saturated_step_count,
+        co2_saturated_step_count=co2_saturated_step_count,
     )
