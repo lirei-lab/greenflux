@@ -1,12 +1,16 @@
 """Control layer: setpoint controllers and capacity-limited actuators."""
 
 from greenflux.control.climate_setpoint import (
+    CO2Setpoint,
+    ConstantCO2Setpoint,
     ConstantHumiditySetpoint,
     ConstantVentilationSetpoint,
+    DayNightCO2Setpoint,
     DayNightVentilationSetpoint,
     HumiditySetpoint,
     VentilationSetpoint,
 )
+from greenflux.control.co2_actuator import CO2Actuator, CO2ActuatorStep
 from greenflux.control.heating_actuator import HeatingActuator, HeatingActuatorStep
 from greenflux.control.heating_setpoint import (
     ConstantSetpoint,
@@ -26,9 +30,14 @@ from greenflux.control.ventilation_actuator import (
 )
 
 __all__ = [
+    "CO2Actuator",
+    "CO2ActuatorStep",
+    "CO2Setpoint",
+    "ConstantCO2Setpoint",
     "ConstantHumiditySetpoint",
     "ConstantSetpoint",
     "ConstantVentilationSetpoint",
+    "DayNightCO2Setpoint",
     "DayNightSetpoint",
     "DayNightVentilationSetpoint",
     "HeatingActuator",
