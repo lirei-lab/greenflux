@@ -11,6 +11,7 @@ from greenflux.constants import (
     DEFAULT_DEHUMIDIFIER_ELECTRIC_POWER_W_PER_KG_S,
     DEFAULT_DEHUMIDIFIER_SENSIBLE_HEAT_FRACTION,
     DEFAULT_FOGGING_PUMP_POWER_W_PER_KG_S,
+    celsius_to_kelvin,
 )
 from greenflux.crop.fruit_development import FruitDevelopmentParameters
 from greenflux.crop.parameters import TomatoCropParameters
@@ -637,6 +638,258 @@ class EquipmentInventory:
 
 
 @dataclass(frozen=True)
+class SetpointDefinition:
+    """A setpoint schedule: constant, or day/night with a time-of-day window.
+
+    ``value`` (constant) / ``day_value`` & ``night_value`` (day_night) carry the domain
+    unit: temperature in degC, humidity in percent, CO2 in ppm. Resolver methods build the
+    matching control-layer provider (temperatures are converted degC -> K).
+    """
+
+    mode: str = "constant"
+    value: float | None = None
+    day_value: float | None = None
+    night_value: float | None = None
+    day_start_s: float = 6 * 3600
+    day_end_s: float = 20 * 3600
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "SetpointDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if self.mode not in {"constant", "day_night"}:
+            raise ValueError("setpoint.mode must be 'constant' or 'day_night'")
+        if self.mode == "constant" and self.value is None:
+            raise ValueError("constant setpoint requires 'value'")
+        if self.mode == "day_night" and (self.day_value is None or self.night_value is None):
+            raise ValueError("day_night setpoint requires 'day_value' and 'night_value'")
+
+    def to_heating_setpoint(self):
+        self.validate()
+        from greenflux.control.heating_setpoint import ConstantSetpoint, DayNightSetpoint
+
+        if self.mode == "constant":
+            return ConstantSetpoint(temperature_k=celsius_to_kelvin(self.value))
+        return DayNightSetpoint(
+            day_temperature_k=celsius_to_kelvin(self.day_value),
+            night_temperature_k=celsius_to_kelvin(self.night_value),
+            day_start_s=self.day_start_s,
+            day_end_s=self.day_end_s,
+        )
+
+    def to_ventilation_setpoint(self):
+        self.validate()
+        from greenflux.control.climate_setpoint import ConstantVentilationSetpoint, DayNightVentilationSetpoint
+
+        if self.mode == "constant":
+            return ConstantVentilationSetpoint(temperature_k=celsius_to_kelvin(self.value))
+        return DayNightVentilationSetpoint(
+            day_temperature_k=celsius_to_kelvin(self.day_value),
+            night_temperature_k=celsius_to_kelvin(self.night_value),
+            day_start_s=self.day_start_s,
+            day_end_s=self.day_end_s,
+        )
+
+    def to_humidity_setpoint(self):
+        self.validate()
+        from greenflux.control.climate_setpoint import ConstantHumiditySetpoint
+
+        if self.mode != "constant":
+            raise ValueError("humidity setpoint only supports mode='constant'")
+        return ConstantHumiditySetpoint(relative_humidity_percent=self.value)
+
+    def to_co2_setpoint(self):
+        self.validate()
+        from greenflux.control.climate_setpoint import ConstantCO2Setpoint, DayNightCO2Setpoint
+
+        if self.mode == "constant":
+            return ConstantCO2Setpoint(co2_ppm=self.value)
+        return DayNightCO2Setpoint(
+            day_ppm=self.day_value,
+            night_ppm=self.night_value,
+            day_start_s=self.day_start_s,
+            day_end_s=self.day_end_s,
+        )
+
+
+@dataclass(frozen=True)
+class VentilationActuatorDefinition:
+    """Declarative ventilation actuator: PI gains for the temperature and humidity demands,
+    plus the forced-fan flow and specific power."""
+
+    temperature_proportional_gain: float = 0.0
+    temperature_integral_gain: float = 0.0
+    humidity_proportional_gain: float = 0.0
+    humidity_integral_gain: float = 0.0
+    forced_ventilation_flow_m3_s: float = 0.0
+    fan_specific_power_w_per_m3_s: float = 600.0
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "VentilationActuatorDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        gains = (
+            self.temperature_proportional_gain,
+            self.temperature_integral_gain,
+            self.humidity_proportional_gain,
+            self.humidity_integral_gain,
+        )
+        if any(g < 0.0 for g in gains):
+            raise ValueError("ventilation actuator gains must be non-negative")
+        if self.forced_ventilation_flow_m3_s < 0.0:
+            raise ValueError("forced_ventilation_flow_m3_s must be non-negative")
+        if self.fan_specific_power_w_per_m3_s < 0.0:
+            raise ValueError("fan_specific_power_w_per_m3_s must be non-negative")
+
+    def to_actuator(self):
+        self.validate()
+        from greenflux.control.pi_controller import PIControllerParameters
+        from greenflux.control.ventilation_actuator import VentilationActuator
+
+        return VentilationActuator(
+            temperature_controller=PIControllerParameters(
+                proportional_gain=self.temperature_proportional_gain,
+                integral_gain=self.temperature_integral_gain,
+                output_max=2.0,
+            ),
+            humidity_controller=PIControllerParameters(
+                proportional_gain=self.humidity_proportional_gain,
+                integral_gain=self.humidity_integral_gain,
+                output_max=2.0,
+            ),
+            forced_ventilation_flow_m3_s=self.forced_ventilation_flow_m3_s,
+            fan_specific_power_w_per_m3_s=self.fan_specific_power_w_per_m3_s,
+        )
+
+
+@dataclass(frozen=True)
+class CO2ActuatorDefinition:
+    """Declarative CO2 doser: PI gains and the vent-coupling dose reduction. The CO2 source
+    comes from ``equipment.co2``."""
+
+    proportional_gain: float = 0.0
+    integral_gain: float = 0.0
+    ventilation_dose_reduction: float = 1.0
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "CO2ActuatorDefinition":
+        return _dataclass_from_mapping(cls, mapping)
+
+    def validate(self) -> None:
+        if self.proportional_gain < 0.0 or self.integral_gain < 0.0:
+            raise ValueError("co2 actuator gains must be non-negative")
+        if not 0.0 <= self.ventilation_dose_reduction <= 1.0:
+            raise ValueError("ventilation_dose_reduction must be in [0, 1]")
+
+    def to_actuator(self, *, source):
+        self.validate()
+        from greenflux.control.co2_actuator import CO2Actuator
+        from greenflux.control.pi_controller import PIControllerParameters
+
+        return CO2Actuator(
+            controller=PIControllerParameters(
+                proportional_gain=self.proportional_gain,
+                integral_gain=self.integral_gain,
+                output_max=1.0,
+            ),
+            source=source,
+            ventilation_dose_reduction=self.ventilation_dose_reduction,
+        )
+
+
+@dataclass(frozen=True)
+class ResolvedForwardControl:
+    """Actuators + setpoints resolved from a ForwardControlDefinition, ready for
+    simulate_forward. ``forced_ventilation_flow_m3_s`` is also set on the unit params (4b)."""
+
+    heating_actuator: object
+    heating_setpoint: object
+    ventilation_actuator: object | None
+    ventilation_setpoint: object | None
+    humidity_setpoint: object | None
+    co2_actuator: object | None
+    co2_setpoint: object | None
+    forced_ventilation_flow_m3_s: float
+
+
+@dataclass(frozen=True)
+class ForwardControlDefinition:
+    """Declarative forward-mode control: actuator controllers + setpoint schedules.
+
+    Heating is mandatory (simulate_forward requires it); ventilation and CO2 are optional.
+    The CO2 source is taken from ``project.equipment.co2``; the fan flow is echoed on
+    ``ResolvedForwardControl`` so the run path can set it on the unit parameters too.
+    """
+
+    heating: HeatingActuatorDefinition = field(default_factory=HeatingActuatorDefinition)
+    heating_setpoint: SetpointDefinition = field(default_factory=SetpointDefinition)
+    ventilation: VentilationActuatorDefinition | None = None
+    ventilation_setpoint: SetpointDefinition | None = None
+    humidity_setpoint: SetpointDefinition | None = None
+    co2: CO2ActuatorDefinition | None = None
+    co2_setpoint: SetpointDefinition | None = None
+
+    @classmethod
+    def from_mapping(cls, mapping: dict[str, Any]) -> "ForwardControlDefinition":
+        values = dict(mapping)
+        heating = HeatingActuatorDefinition.from_mapping(dict(values.pop("heating", {})))
+        heating_setpoint = SetpointDefinition.from_mapping(dict(values.pop("heating_setpoint", {})))
+        ventilation = values.pop("ventilation", None)
+        ventilation_setpoint = values.pop("ventilation_setpoint", None)
+        humidity_setpoint = values.pop("humidity_setpoint", None)
+        co2 = values.pop("co2", None)
+        co2_setpoint = values.pop("co2_setpoint", None)
+        return cls(
+            heating=heating,
+            heating_setpoint=heating_setpoint,
+            ventilation=VentilationActuatorDefinition.from_mapping(dict(ventilation)) if ventilation is not None else None,
+            ventilation_setpoint=SetpointDefinition.from_mapping(dict(ventilation_setpoint)) if ventilation_setpoint is not None else None,
+            humidity_setpoint=SetpointDefinition.from_mapping(dict(humidity_setpoint)) if humidity_setpoint is not None else None,
+            co2=CO2ActuatorDefinition.from_mapping(dict(co2)) if co2 is not None else None,
+            co2_setpoint=SetpointDefinition.from_mapping(dict(co2_setpoint)) if co2_setpoint is not None else None,
+            **_reject_unknown(cls, values),
+        )
+
+    def validate(self) -> None:
+        self.heating.validate()
+        self.heating_setpoint.validate()
+        if self.ventilation is not None:
+            self.ventilation.validate()
+            if self.ventilation_setpoint is None or self.humidity_setpoint is None:
+                raise ValueError(
+                    "forward_control.ventilation requires ventilation_setpoint and humidity_setpoint"
+                )
+            self.ventilation_setpoint.validate()
+            self.humidity_setpoint.validate()
+        if self.co2 is not None:
+            self.co2.validate()
+            if self.co2_setpoint is None:
+                raise ValueError("forward_control.co2 requires co2_setpoint")
+            self.co2_setpoint.validate()
+
+    def resolve(self, project: "GreenhouseProject") -> ResolvedForwardControl:
+        self.validate()
+        ventilation_actuator = self.ventilation.to_actuator() if self.ventilation is not None else None
+        co2_actuator = (
+            self.co2.to_actuator(source=project.equipment.co2.to_source())
+            if self.co2 is not None
+            else None
+        )
+        return ResolvedForwardControl(
+            heating_actuator=self.heating.to_actuator(),
+            heating_setpoint=self.heating_setpoint.to_heating_setpoint(),
+            ventilation_actuator=ventilation_actuator,
+            ventilation_setpoint=self.ventilation_setpoint.to_ventilation_setpoint() if self.ventilation_setpoint is not None else None,
+            humidity_setpoint=self.humidity_setpoint.to_humidity_setpoint() if self.humidity_setpoint is not None else None,
+            co2_actuator=co2_actuator,
+            co2_setpoint=self.co2_setpoint.to_co2_setpoint() if self.co2_setpoint is not None else None,
+            forced_ventilation_flow_m3_s=self.ventilation.forced_ventilation_flow_m3_s if self.ventilation is not None else 0.0,
+        )
+
+
+@dataclass(frozen=True)
 class EquipmentDefinition:
     lighting: LightingDefinition = field(default_factory=LightingDefinition)
     screens: tuple[ScreenDefinition, ...] = field(default_factory=lambda: (ScreenDefinition(),))
@@ -645,7 +898,6 @@ class EquipmentDefinition:
     co2: CO2SourceDefinition = field(default_factory=CO2SourceDefinition)
     co2_mixing: CO2MixingDefinition = field(default_factory=CO2MixingDefinition)
     irrigation: IrrigationDefinition = field(default_factory=IrrigationDefinition)
-    heating: HeatingActuatorDefinition = field(default_factory=HeatingActuatorDefinition)
     low_pipe_heat_share: float = 0.68
     upper_pipe_heat_share: float = 0.32
 
@@ -659,7 +911,6 @@ class EquipmentDefinition:
         co2 = CO2SourceDefinition.from_mapping(dict(values.pop("co2", {})))
         co2_mixing = CO2MixingDefinition.from_mapping(dict(values.pop("co2_mixing", {})))
         irrigation = IrrigationDefinition.from_mapping(dict(values.pop("irrigation", {})))
-        heating = HeatingActuatorDefinition.from_mapping(dict(values.pop("heating", {})))
         return cls(
             lighting=lighting,
             screens=screens or (ScreenDefinition(),),
@@ -668,7 +919,6 @@ class EquipmentDefinition:
             co2=co2,
             co2_mixing=co2_mixing,
             irrigation=irrigation,
-            heating=heating,
             **_reject_unknown(cls, values),
         )
 
@@ -681,7 +931,6 @@ class EquipmentDefinition:
         self.co2.validate()
         self.co2_mixing.validate()
         self.irrigation.validate()
-        self.heating.validate()
         if self.low_pipe_heat_share < 0.0 or self.upper_pipe_heat_share < 0.0:
             raise ValueError("pipe heat shares must be non-negative")
         if self.low_pipe_heat_share + self.upper_pipe_heat_share <= 0.0:
@@ -897,10 +1146,12 @@ class GreenhouseProject:
     default_calibration_profile: str = "measured_replay"
     empirical: Greenhouse1EmpiricalCoefficients = field(default_factory=Greenhouse1EmpiricalCoefficients)
     metadata: dict[str, str] = field(default_factory=dict)
+    forward_control: ForwardControlDefinition | None = None
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "GreenhouseProject":
         values = dict(mapping)
+        forward_control = values.pop("forward_control", None)
         site = SiteDefinition.from_mapping(dict(values.pop("site")))
         geometry = GreenhouseGeometryDefinition.from_mapping(dict(values.pop("geometry")))
         envelope = EnvelopeDefinition.from_mapping(dict(values.pop("envelope", {})))
@@ -922,6 +1173,7 @@ class GreenhouseProject:
             calibration_profiles=calibration_profiles,
             empirical=empirical,
             metadata=metadata,
+            forward_control=ForwardControlDefinition.from_mapping(dict(forward_control)) if forward_control is not None else None,
             **_reject_unknown(cls, values),
         )
 
@@ -955,6 +1207,8 @@ class GreenhouseProject:
                 f"default_calibration_profile {self.default_calibration_profile!r} "
                 f"is not a defined profile; available: {available}"
             )
+        if self.forward_control is not None:
+            self.forward_control.validate()
 
     def to_mapping(self) -> dict[str, Any]:
         return _to_mapping(self)
