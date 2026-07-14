@@ -161,6 +161,24 @@ class ForwardControlDefinitionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             fc.validate()
 
+    def test_day_night_humidity_setpoint_rejected_at_validate(self):
+        from greenflux.projects.schema import (
+            ForwardControlDefinition,
+            HeatingActuatorDefinition,
+            SetpointDefinition,
+            VentilationActuatorDefinition,
+        )
+
+        fc = ForwardControlDefinition(
+            heating=HeatingActuatorDefinition(),
+            heating_setpoint=SetpointDefinition(mode="constant", value=18.0),
+            ventilation=VentilationActuatorDefinition(temperature_proportional_gain=1.0),
+            ventilation_setpoint=SetpointDefinition(mode="constant", value=24.0),
+            humidity_setpoint=SetpointDefinition(mode="day_night", day_value=80.0, night_value=90.0),
+        )
+        with self.assertRaises(ValueError):
+            fc.validate()  # must fail at validate, not defer to resolve
+
     def test_co2_without_setpoint_rejected(self):
         from greenflux.projects.schema import (
             CO2ActuatorDefinition,

@@ -863,6 +863,10 @@ class ForwardControlDefinition:
                 )
             self.ventilation_setpoint.validate()
             self.humidity_setpoint.validate()
+            # Humidity has no day/night provider; reject it at validation time rather than
+            # letting to_humidity_setpoint() throw later at resolve().
+            if self.humidity_setpoint.mode != "constant":
+                raise ValueError("forward_control.humidity_setpoint only supports mode='constant'")
         if self.co2 is not None:
             self.co2.validate()
             if self.co2_setpoint is None:
