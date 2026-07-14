@@ -360,8 +360,14 @@ def forward_result_to_simulation_result(unit, forward_result):
     from the re-step (mirrors ``_greenhouse_unit_ivp_to_simulation_result``)."""
 
     records = forward_result.records
+    # The forward initial record carries no inputs (no actuator has run yet); reuse the
+    # first interval's inputs for its weather/actuator columns (piecewise-constant forcing),
+    # so the timeseries writer (which reads record.inputs) has a value at t0.
+    first_inputs = records[0].inputs
+    if first_inputs is None and len(records) > 1:
+        first_inputs = records[1].inputs
     sim_records = [
-        SimulationRecord(time_s=records[0].time_s, state=records[0].state, inputs=records[0].inputs, step=None)
+        SimulationRecord(time_s=records[0].time_s, state=records[0].state, inputs=first_inputs, step=None)
     ]
     for previous, current in zip(records, records[1:]):
         dt_s = current.time_s - previous.time_s
