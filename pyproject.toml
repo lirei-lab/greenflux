@@ -44,8 +44,10 @@ psychrometrics = ["psychrolib>=2.5", "CoolProp>=7.0"]
 equipment-modeling = ["CoolProp>=7.0"]
 performance = ["numba>=0.59"]
 optimization = ["optuna>=4"]
+planning = ["cvxpy>=1.4", "numpy>=1.24"]
 all = [
     "CoolProp>=7.0",
+    "cvxpy>=1.4",
     "energydatamodel>=0.7.0; python_version >= '3.12'",
     "matplotlib>=3.7",
     "numba>=0.59",
