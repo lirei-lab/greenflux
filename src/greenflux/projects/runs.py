@@ -454,6 +454,8 @@ def run_project_greenhouse_unit_forward_case(
     selected_case = case_name or default_project_case(project)
     selected_run_id = run_id or timestamp_run_id()
     case = project.simulation_case(selected_case)
+    if case.stop_s <= case.start_s:
+        raise ValueError("forward run requires the case stop_s to be greater than start_s")
     destination = (
         Path(output_dir)
         if output_dir is not None
@@ -509,7 +511,8 @@ def run_project_greenhouse_unit_forward_case(
     sim_result = forward_result_to_simulation_result(unit, forward_result)
     duration_days = max(0.0, (case.stop_s - case.start_s) / 86400.0)
     stats = resource_statistics_from_forward_ledger(
-        forward_result.ledger, record_count=len(sim_result.records), duration_days=duration_days
+        # interval count (matches the replay flux-sample convention: records minus the seed)
+        forward_result.ledger, record_count=len(sim_result.records) - 1, duration_days=duration_days
     )
 
     paths = write_project_greenhouse_unit_outputs(
