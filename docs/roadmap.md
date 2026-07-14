@@ -33,13 +33,31 @@ See `docs/models_equipment_controls.md` §6. Open follow-ups:
 | **On/off-hysteresis control** | Only modulating PI actuators exist | A study of staged (non-modulating) boilers/fans. |
 | **Declarative case-level forward trigger** | Forward mode is triggered by the `--mode forward` CLI flag; the case `model` field is not dispatched | If forward runs should be selectable per simulation case in `project.json`. |
 
-## New example studies (in progress)
+## New example studies (delivered)
 
-- **Stochastic optimal planning** — optimize control setpoints to minimize energy cost and
-  maximize production under weather/price uncertainty (builds on the forward mode + crop
-  production + the consumption ledger + optuna).
-- **Anomaly detection** — detect operational anomalies (sensor faults, equipment
-  degradation, control failures) from model-vs-measured residuals and physical-plausibility
-  checks.
+- **Stochastic optimal planning** — `examples/plan_stochastic_setpoints.py`. A two-stage
+  stochastic **convex program** (cvxpy, optional `planning` extra) over a **macro crop model**:
+  weekly degree-days (development timing) + daily light integral + CO2 (production) drive
+  fixed **delivery-contract** fulfilment at minimum expected cost under weather×gas-price
+  scenarios. The forward simulator only **calibrates** the macro coefficients and **validates**
+  realizability; the low-level control follows. Modules: `analysis/economics.py`,
+  `analysis/scenarios.py`, `analysis/planning_surrogate.py`, `analysis/stochastic_planning.py`.
+  Spec/plan: `docs/superpowers/{specs,plans}/2026-07-14-stochastic-optimal-planning*.md`.
+- **Anomaly detection** — `examples/detect_operational_anomalies.py`. Injects sensor drift,
+  equipment degradation, and ventilation over-exchange into a forward run; detects via
+  residual CUSUM/z-score and **classifies** the subsystem using physics discriminators
+  (cross-channel consistency + controller saturation + vent correlation). Subpackage
+  `analysis/anomaly/` (faults, detectors, residuals, classify). Ground-truth scored
+  (4/4 in the shipped scenario). Spec/plan:
+  `docs/superpowers/{specs,plans}/2026-07-14-anomaly-detection*.md`.
 
-(Designs to follow; these exercise the forward mode and the balance-decomposition fluxes.)
+### Follow-ups these examples surfaced (deferred)
+
+- Planning: the macro degree-day model treats the temperature decision as the heating
+  setpoint, but solar gain makes realized indoor degree-days exceed the setpoint-basis
+  estimate (the validator reports this gap). Activating the CO2 lever needs calibration runs
+  that vary interior CO2 (currently `biomass_kg_per_co2_ppm ≈ 0`). A CVaR risk objective and
+  time-of-use tariffs are natural extensions.
+- Anomaly: a constant ventilation leak is genuinely indistinguishable from under-heating
+  (both a persistent cold bias) — the vent discriminator only separates a *modulated* leak.
+  Thresholds are tuned to the shipped scenario, not field-calibrated.
