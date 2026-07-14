@@ -103,5 +103,55 @@ class BuilderCondensationParityTest(unittest.TestCase):
         self.assertAlmostEqual(inputs.vapour_sink_kg_m2_s, expected)
 
 
+class SharedCalibrationTransformTest(unittest.TestCase):
+    def test_builder_and_shared_helper_agree(self):
+        # The builder's profile wrapper must delegate to the shared helper, so both
+        # produce byte-identical calibrated projects (guards against re-divergence).
+        from greenflux.projects.builder import (
+            _apply_profile_to_project,
+            apply_greenlight_calibration_to_project,
+        )
+        from greenflux.projects.store import load_project
+
+        project = load_project("projects/greenlight_hps_bleiswijk/project.json")
+        profile = project.calibration_profile("measured_replay_physical")
+        via_wrapper = _apply_profile_to_project(project, profile)
+        via_helper = apply_greenlight_calibration_to_project(
+            project,
+            **{
+                n: getattr(profile, n)
+                for n in (
+                    "effective_envelope_u_w_m2_k",
+                    "vent_area_multiplier",
+                    "vent_discharge_coefficient",
+                    "vent_flow_resistance_coefficient",
+                    "wind_pressure_coefficient",
+                    "co2_capacity_multiplier",
+                    "co2_ventilation_loss_multiplier",
+                    "co2_local_volume_fraction",
+                    "co2_local_exchange_rate_s",
+                    "co2_local_injection_capture_fraction",
+                    "co2_sensor_global_weight",
+                    "dynamic_condensation_enabled",
+                    "cover_condensation_area_fraction",
+                    "cover_condensation_air_temperature_weight",
+                    "cover_condensation_time_constant_s",
+                    "cover_condensation_heat_exchange_base_w_m2_k",
+                    "cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s",
+                )
+            },
+        )
+        self.assertEqual(via_wrapper.envelope, via_helper.envelope)
+        self.assertEqual(via_wrapper.equipment.ventilation, via_helper.equipment.ventilation)
+        self.assertEqual(via_wrapper.equipment.co2_mixing, via_helper.equipment.co2_mixing)
+        # Profile has no humidity capacities -> left as the project defines them.
+        self.assertEqual(via_wrapper.equipment.humidity, project.equipment.humidity)
+        # The vent area multiplier really scaled the roof ratio.
+        self.assertNotEqual(
+            via_wrapper.equipment.ventilation.roof_to_floor_area_ratio,
+            project.equipment.ventilation.roof_to_floor_area_ratio,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
