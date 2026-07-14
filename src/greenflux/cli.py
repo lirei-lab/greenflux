@@ -6,7 +6,10 @@ import argparse
 from pathlib import Path
 
 from greenflux.projects.builder import GreenhouseUnitWeatherControls
-from greenflux.projects.runs import run_project_greenhouse_unit_case
+from greenflux.projects.runs import (
+    run_project_greenhouse_unit_case,
+    run_project_greenhouse_unit_forward_case,
+)
 from greenflux.scenarios.tomato import run_tomato_scenario, validate_tomato_scenario, write_tomato_scenario_outputs
 
 
@@ -54,6 +57,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="name of the calibration profile in project.json to apply "
         "(default: the project's declared default_calibration_profile)",
     )
+    project_run.add_argument(
+        "--mode",
+        choices=("replay", "forward"),
+        default="replay",
+        help="replay (measured forcing, default) or forward (closed-loop actuators from "
+        "the project's forward_control block)",
+    )
     project_run.set_defaults(func=_project_run)
     return parser
 
@@ -81,37 +91,56 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _project_run(args: argparse.Namespace) -> int:
-    run = run_project_greenhouse_unit_case(
-        args.project,
-        case_name=args.case,
-        run_id=args.run_id,
-        output_dir=args.output_dir,
-        data_root=args.data_root,
-        use_measured_controls=not args.constant_controls,
-        solver=args.solver,
-        ivp_method=args.ivp_method,
-        ivp_relative_tolerance=args.ivp_rtol,
-        ivp_absolute_tolerance=args.ivp_atol,
-        initial_air_temperature_c=args.initial_air_temperature_c,
-        initial_relative_humidity_percent=args.initial_rh_percent,
-        initial_co2_ppm=args.initial_co2_ppm,
-        plots=args.plots,
-        calibration_profile_name=args.calibration_profile,
-        controls=GreenhouseUnitWeatherControls(
-            outside_co2_mg_m3=args.outside_co2_mg_m3,
-            roof_opening=args.roof_opening,
-            screen_closure=args.screen_closure,
-            heating_power_w_m2=args.heating_power_w_m2,
-            lighting_power_w_m2=args.lighting_power_w_m2,
-            co2_injection_mg_m2_s=args.co2_injection_mg_m2_s,
-            crop_water_stress=args.crop_water_stress,
-            dehumidifier_control=args.dehumidifier_control,
-            fogging_control=args.fogging_control,
-            irrigation_control=args.irrigation_control,
-            drain_target_fraction=args.drain_target_fraction,
-        ),
-    )
+    if args.mode == "forward":
+        run = run_project_greenhouse_unit_forward_case(
+            args.project,
+            case_name=args.case,
+            run_id=args.run_id,
+            output_dir=args.output_dir,
+            data_root=args.data_root,
+            solver=args.solver,
+            ivp_method=args.ivp_method,
+            ivp_relative_tolerance=args.ivp_rtol,
+            ivp_absolute_tolerance=args.ivp_atol,
+            initial_air_temperature_c=args.initial_air_temperature_c,
+            initial_relative_humidity_percent=args.initial_rh_percent,
+            initial_co2_ppm=args.initial_co2_ppm,
+            plots=args.plots,
+            calibration_profile_name=args.calibration_profile,
+        )
+    else:
+        run = run_project_greenhouse_unit_case(
+            args.project,
+            case_name=args.case,
+            run_id=args.run_id,
+            output_dir=args.output_dir,
+            data_root=args.data_root,
+            use_measured_controls=not args.constant_controls,
+            solver=args.solver,
+            ivp_method=args.ivp_method,
+            ivp_relative_tolerance=args.ivp_rtol,
+            ivp_absolute_tolerance=args.ivp_atol,
+            initial_air_temperature_c=args.initial_air_temperature_c,
+            initial_relative_humidity_percent=args.initial_rh_percent,
+            initial_co2_ppm=args.initial_co2_ppm,
+            plots=args.plots,
+            calibration_profile_name=args.calibration_profile,
+            controls=GreenhouseUnitWeatherControls(
+                outside_co2_mg_m3=args.outside_co2_mg_m3,
+                roof_opening=args.roof_opening,
+                screen_closure=args.screen_closure,
+                heating_power_w_m2=args.heating_power_w_m2,
+                lighting_power_w_m2=args.lighting_power_w_m2,
+                co2_injection_mg_m2_s=args.co2_injection_mg_m2_s,
+                crop_water_stress=args.crop_water_stress,
+                dehumidifier_control=args.dehumidifier_control,
+                fogging_control=args.fogging_control,
+                irrigation_control=args.irrigation_control,
+                drain_target_fraction=args.drain_target_fraction,
+            ),
+        )
     final = run.result.final_state
+    print(f"mode={args.mode}")
     print(f"project_id={run.project.project_id}")
     print(f"case={run.case_name}")
     print(f"run_id={run.run_id}")

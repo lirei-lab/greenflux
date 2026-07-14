@@ -5,12 +5,13 @@ from __future__ import annotations
 import csv
 import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from greenflux.analysis.metrics import DynamicRegressionMetrics
 from greenflux.analysis.resource_statistics import (
+    ResourceMacroStatistics,
     assess_resource_macro_statistics,
     compare_resource_macro_statistics,
     greenhouse_unit_resource_flux_sample,
@@ -19,21 +20,29 @@ from greenflux.analysis.resource_statistics import (
     write_resource_comparison_outputs,
     write_resource_statistics_outputs,
 )
+from greenflux.components.air import AirState
 from greenflux.io.calibration_data import load_agc_resource_records
 from greenflux.projects.builder import (
     CalibrationControlDataset,
     GreenhouseUnitWeatherControls,
+    _apply_profile_to_project,
+    _resolve_calibration_profile,
+    build_greenhouse_unit,
+    greenhouse_unit_weather_input_schedule,
     initial_greenhouse_unit_state,
     resolve_project_control_dataset,
+    resolve_project_weather,
     simulate_project_greenhouse_unit,
 )
 from greenflux.projects.paths import project_results_dir, timestamp_run_id
 from greenflux.projects.schema import GreenhouseProject
 from greenflux.projects.store import load_project
-from greenflux.simulators.core import SimulationResult
+from greenflux.simulators.core import SimulationRecord, SimulationResult
+from greenflux.simulators.forward import simulate_forward
+from greenflux.simulators.scipy import ScipyIVPOptions
 from greenflux.constants import co2_mg_m3_to_ppm
 from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure, water_vapour_pressure
-from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState, GreenhouseUnitStep
+from greenflux.systems.greenhouse_unit import GreenhouseUnit, GreenhouseUnitInputs, GreenhouseUnitState, GreenhouseUnitStep
 from greenflux.weather.schema import WeatherDataset
 
 if TYPE_CHECKING:
@@ -345,6 +354,190 @@ def run_project_greenhouse_unit_case(
     )
 
 
+def forward_result_to_simulation_result(unit, forward_result):
+    """Rebuild a SimulationResult from a forward run by re-stepping each interval to recover
+    the flux record. The trajectory state is the forward state; only ``step.fluxes`` come
+    from the re-step (mirrors ``_greenhouse_unit_ivp_to_simulation_result``)."""
+
+    records = forward_result.records
+    # The forward initial record carries no inputs (no actuator has run yet); reuse the
+    # first interval's inputs for its weather/actuator columns (piecewise-constant forcing),
+    # so the timeseries writer (which reads record.inputs) has a value at t0.
+    first_inputs = records[0].inputs
+    if first_inputs is None and len(records) > 1:
+        first_inputs = records[1].inputs
+    sim_records = [
+        SimulationRecord(time_s=records[0].time_s, state=records[0].state, inputs=first_inputs, step=None)
+    ]
+    for previous, current in zip(records, records[1:]):
+        dt_s = current.time_s - previous.time_s
+        diagnostic_step = unit.step(previous.state, current.inputs, dt_s=dt_s, time_s=previous.time_s)
+        step = GreenhouseUnitStep(
+            state=current.state,
+            fluxes=diagnostic_step.fluxes,
+            air=AirState(
+                temperature_k=current.state.air_temperature_k,
+                vapour_pressure_pa=current.state.vapour_pressure_pa,
+            ),
+        )
+        sim_records.append(
+            SimulationRecord(time_s=current.time_s, state=current.state, inputs=current.inputs, step=step)
+        )
+    return SimulationResult(
+        records=tuple(sim_records),
+        diagnostics={
+            "type": "forward",
+            "saturated_step_count": forward_result.saturated_step_count,
+            "ventilation_saturated_step_count": forward_result.ventilation_saturated_step_count,
+            "co2_saturated_step_count": forward_result.co2_saturated_step_count,
+        },
+    )
+
+
+def resource_statistics_from_forward_ledger(
+    ledger, *, record_count: int, duration_days: float, irrigation_l_m2: float = 0.0, drain_fraction: float = 0.0
+) -> ResourceMacroStatistics:
+    """Build a ResourceMacroStatistics from the forward consumption ledger (integrated
+    totals) rather than re-integrating per-step fluxes."""
+
+    days = duration_days if duration_days > 0.0 else 1.0
+    drain_l_m2 = irrigation_l_m2 * drain_fraction
+    return ResourceMacroStatistics(
+        record_count=record_count,
+        duration_days=duration_days,
+        heat_kwh_m2=ledger.heat_delivered_kwh_m2,
+        electricity_high_kwh_m2=0.0,
+        electricity_low_kwh_m2=0.0,
+        electricity_total_kwh_m2=ledger.fan_electricity_kwh_m2,
+        co2_kg_m2=ledger.co2_dosed_kg_m2,
+        irrigation_l_m2=irrigation_l_m2,
+        drain_l_m2=drain_l_m2,
+        drain_fraction=drain_fraction,
+        heat_daily_kwh_m2=ledger.heat_delivered_kwh_m2 / days,
+        electricity_daily_kwh_m2=ledger.fan_electricity_kwh_m2 / days,
+        co2_daily_kg_m2=ledger.co2_dosed_kg_m2 / days,
+        irrigation_daily_l_m2=irrigation_l_m2 / days,
+        drain_daily_l_m2=drain_l_m2 / days,
+    )
+
+
+def _require_forward_control(project: GreenhouseProject):
+    if project.forward_control is None:
+        raise ValueError("--mode forward requires a forward_control block on the project")
+    return project.forward_control
+
+
+def run_project_greenhouse_unit_forward_case(
+    project_path: str | Path,
+    *,
+    case_name: str | None = None,
+    run_id: str | None = None,
+    output_dir: str | Path | None = None,
+    data_root: str | Path = "data/raw",
+    solver: str = "ivp",
+    ivp_method: str = "RK45",
+    ivp_relative_tolerance: float = 1e-6,
+    ivp_absolute_tolerance: float = 1e-9,
+    initial_air_temperature_c: float = 20.0,
+    initial_relative_humidity_percent: float = 70.0,
+    initial_co2_ppm: float = 400.0,
+    plots: bool = False,
+    calibration_profile_name: str | None = None,
+) -> ProjectRunResult:
+    """Run a project case in closed-loop forward mode (heating + ventilation + CO2 actuators
+    from ``project.forward_control``) over the resolved weather forcing, writing the standard
+    project outputs with ledger-derived resource statistics."""
+
+    path = Path(project_path)
+    project = load_project(path)
+    forward_control = _require_forward_control(project)
+    selected_case = case_name or default_project_case(project)
+    selected_run_id = run_id or timestamp_run_id()
+    case = project.simulation_case(selected_case)
+    if case.stop_s <= case.start_s:
+        raise ValueError("forward run requires the case stop_s to be greater than start_s")
+    destination = (
+        Path(output_dir)
+        if output_dir is not None
+        else project_results_dir(path, case_name=selected_case, run_id=selected_run_id)
+    )
+
+    # Weather-only forcing (no measured-control overlay -> it does not fight the actuators).
+    dataset = resolve_project_weather(project, case_name=selected_case, data_root=Path(data_root), project_root=path.parent)
+    schedule = greenhouse_unit_weather_input_schedule(dataset, controls=GreenhouseUnitWeatherControls())
+
+    # Unit with the calibration profile + the fan flow from forward_control.
+    profile = _resolve_calibration_profile(project, calibration_profile_name)
+    unit_project = project if profile is None else _apply_profile_to_project(project, profile)
+    unit = build_greenhouse_unit(unit_project)
+    resolved = forward_control.resolve(project)
+    unit = GreenhouseUnit(
+        parameters=replace(unit.parameters, forced_ventilation_flow_m3_s=resolved.forced_ventilation_flow_m3_s),
+        crop_model=unit.crop_model,
+        solar_model=unit.solar_model,
+    )
+
+    initial_state = _project_run_initial_state(
+        project,
+        air_temperature_c=initial_air_temperature_c,
+        relative_humidity_percent=initial_relative_humidity_percent,
+        co2_ppm=initial_co2_ppm,
+        measured_controls=None,
+    )
+
+    ivp_options = ScipyIVPOptions(
+        method=ivp_method,
+        relative_tolerance=ivp_relative_tolerance,
+        absolute_tolerance=ivp_absolute_tolerance,
+    )
+    forward_result = simulate_forward(
+        unit,
+        input_schedule=schedule,
+        setpoint=resolved.heating_setpoint,
+        heating_actuator=resolved.heating_actuator,
+        ventilation_actuator=resolved.ventilation_actuator,
+        ventilation_setpoint=resolved.ventilation_setpoint,
+        humidity_setpoint=resolved.humidity_setpoint,
+        co2_actuator=resolved.co2_actuator,
+        co2_setpoint=resolved.co2_setpoint,
+        initial_state=initial_state,
+        start_s=case.start_s,
+        stop_s=case.stop_s,
+        dt_s=case.dt_s,
+        solver=solver,
+        ivp_options=ivp_options if solver == "ivp" else None,
+    )
+
+    sim_result = forward_result_to_simulation_result(unit, forward_result)
+    duration_days = max(0.0, (case.stop_s - case.start_s) / 86400.0)
+    stats = resource_statistics_from_forward_ledger(
+        # interval count (matches the replay flux-sample convention: records minus the seed)
+        forward_result.ledger, record_count=len(sim_result.records) - 1, duration_days=duration_days
+    )
+
+    paths = write_project_greenhouse_unit_outputs(
+        project,
+        case_name=selected_case,
+        run_id=selected_run_id,
+        result=sim_result,
+        output_dir=destination,
+        project_path=path,
+        controls=None,
+        solver=solver,
+        data_root=data_root,
+        plots=plots,
+        resource_statistics=stats,
+        extra_summary={"forward_consumption_ledger": asdict(forward_result.ledger)},
+    )
+    return ProjectRunResult(
+        project=project,
+        case_name=selected_case,
+        run_id=selected_run_id,
+        paths=paths,
+        result=sim_result,
+    )
+
+
 def write_project_greenhouse_unit_outputs(
     project: GreenhouseProject,
     *,
@@ -357,6 +550,8 @@ def write_project_greenhouse_unit_outputs(
     solver: str = "fixed",
     data_root: str | Path = "data/raw",
     plots: bool = False,
+    resource_statistics: ResourceMacroStatistics | None = None,
+    extra_summary: dict | None = None,
 ) -> ProjectRunPaths:
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
@@ -375,6 +570,7 @@ def write_project_greenhouse_unit_outputs(
         output_dir=destination / "resources",
         controls=controls,
         data_root=Path(data_root),
+        simulated=resource_statistics,
     )
     quality_paths = _write_project_quality_outputs(
         project,
@@ -385,21 +581,19 @@ def write_project_greenhouse_unit_outputs(
     )
     output_paths = {**resource_paths, **quality_paths}
     figures = write_project_greenhouse_unit_figures(result, destination) if plots else ()
+    summary = _greenhouse_unit_summary(
+        project,
+        case_name=case_name,
+        run_id=run_id,
+        result=result,
+        figures=figures,
+        resource_paths=output_paths,
+        solver=solver,
+    )
+    if extra_summary:
+        summary.update(extra_summary)
     summary_json.write_text(
-        json.dumps(
-            _greenhouse_unit_summary(
-                project,
-                case_name=case_name,
-                run_id=run_id,
-                result=result,
-                figures=figures,
-                resource_paths=output_paths,
-                solver=solver,
-            ),
-            indent=2,
-            sort_keys=True,
-        )
-        + "\n",
+        json.dumps(summary, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return ProjectRunPaths(
@@ -525,9 +719,14 @@ def _write_project_resource_outputs(
     output_dir: Path,
     controls: GreenhouseUnitWeatherControls | None,
     data_root: Path,
+    simulated: ResourceMacroStatistics | None = None,
 ) -> dict[str, Path]:
-    samples = _greenhouse_unit_resource_samples(project, result=result, controls=controls)
-    simulated = summarize_resource_fluxes(samples)
+    # The forward path supplies ledger-derived statistics directly (``simulated``); the
+    # replay path integrates them from per-step fluxes.
+    forward_supplied = simulated is not None
+    if simulated is None:
+        samples = _greenhouse_unit_resource_samples(project, result=result, controls=controls)
+        simulated = summarize_resource_fluxes(samples)
     assessment_json, assessment_report = write_resource_statistics_outputs(
         simulated,
         assessment=assess_resource_macro_statistics(simulated),
@@ -537,7 +736,7 @@ def _write_project_resource_outputs(
         "resource_statistics_json": assessment_json,
         "resource_statistics_report": assessment_report,
     }
-    measured_records = _load_measured_resource_records(project, case_name=case_name, data_root=data_root)
+    measured_records = None if forward_supplied else _load_measured_resource_records(project, case_name=case_name, data_root=data_root)
     if measured_records:
         measured = summarize_agc_resources(measured_records)
         comparison = compare_resource_macro_statistics(measured, simulated)
