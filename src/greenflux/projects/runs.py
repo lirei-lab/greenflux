@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from greenflux.analysis.metrics import DynamicRegressionMetrics
 from greenflux.analysis.resource_statistics import (
+    ResourceMacroStatistics,
     assess_resource_macro_statistics,
     compare_resource_macro_statistics,
     greenhouse_unit_resource_flux_sample,
@@ -19,6 +20,7 @@ from greenflux.analysis.resource_statistics import (
     write_resource_comparison_outputs,
     write_resource_statistics_outputs,
 )
+from greenflux.components.air import AirState
 from greenflux.io.calibration_data import load_agc_resource_records
 from greenflux.projects.builder import (
     CalibrationControlDataset,
@@ -30,7 +32,7 @@ from greenflux.projects.builder import (
 from greenflux.projects.paths import project_results_dir, timestamp_run_id
 from greenflux.projects.schema import GreenhouseProject
 from greenflux.projects.store import load_project
-from greenflux.simulators.core import SimulationResult
+from greenflux.simulators.core import SimulationRecord, SimulationResult
 from greenflux.constants import co2_mg_m3_to_ppm
 from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure, water_vapour_pressure
 from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState, GreenhouseUnitStep
@@ -345,6 +347,67 @@ def run_project_greenhouse_unit_case(
     )
 
 
+def forward_result_to_simulation_result(unit, forward_result):
+    """Rebuild a SimulationResult from a forward run by re-stepping each interval to recover
+    the flux record. The trajectory state is the forward state; only ``step.fluxes`` come
+    from the re-step (mirrors ``_greenhouse_unit_ivp_to_simulation_result``)."""
+
+    records = forward_result.records
+    sim_records = [
+        SimulationRecord(time_s=records[0].time_s, state=records[0].state, inputs=records[0].inputs, step=None)
+    ]
+    for previous, current in zip(records, records[1:]):
+        dt_s = current.time_s - previous.time_s
+        diagnostic_step = unit.step(previous.state, current.inputs, dt_s=dt_s, time_s=previous.time_s)
+        step = GreenhouseUnitStep(
+            state=current.state,
+            fluxes=diagnostic_step.fluxes,
+            air=AirState(
+                temperature_k=current.state.air_temperature_k,
+                vapour_pressure_pa=current.state.vapour_pressure_pa,
+            ),
+        )
+        sim_records.append(
+            SimulationRecord(time_s=current.time_s, state=current.state, inputs=current.inputs, step=step)
+        )
+    return SimulationResult(
+        records=tuple(sim_records),
+        diagnostics={
+            "type": "forward",
+            "saturated_step_count": forward_result.saturated_step_count,
+            "ventilation_saturated_step_count": forward_result.ventilation_saturated_step_count,
+            "co2_saturated_step_count": forward_result.co2_saturated_step_count,
+        },
+    )
+
+
+def resource_statistics_from_forward_ledger(
+    ledger, *, record_count: int, duration_days: float, irrigation_l_m2: float = 0.0, drain_fraction: float = 0.0
+) -> ResourceMacroStatistics:
+    """Build a ResourceMacroStatistics from the forward consumption ledger (integrated
+    totals) rather than re-integrating per-step fluxes."""
+
+    days = duration_days if duration_days > 0.0 else 1.0
+    drain_l_m2 = irrigation_l_m2 * drain_fraction
+    return ResourceMacroStatistics(
+        record_count=record_count,
+        duration_days=duration_days,
+        heat_kwh_m2=ledger.heat_delivered_kwh_m2,
+        electricity_high_kwh_m2=0.0,
+        electricity_low_kwh_m2=0.0,
+        electricity_total_kwh_m2=ledger.fan_electricity_kwh_m2,
+        co2_kg_m2=ledger.co2_dosed_kg_m2,
+        irrigation_l_m2=irrigation_l_m2,
+        drain_l_m2=drain_l_m2,
+        drain_fraction=drain_fraction,
+        heat_daily_kwh_m2=ledger.heat_delivered_kwh_m2 / days,
+        electricity_daily_kwh_m2=ledger.fan_electricity_kwh_m2 / days,
+        co2_daily_kg_m2=ledger.co2_dosed_kg_m2 / days,
+        irrigation_daily_l_m2=irrigation_l_m2 / days,
+        drain_daily_l_m2=drain_l_m2 / days,
+    )
+
+
 def write_project_greenhouse_unit_outputs(
     project: GreenhouseProject,
     *,
@@ -357,6 +420,8 @@ def write_project_greenhouse_unit_outputs(
     solver: str = "fixed",
     data_root: str | Path = "data/raw",
     plots: bool = False,
+    resource_statistics: ResourceMacroStatistics | None = None,
+    extra_summary: dict | None = None,
 ) -> ProjectRunPaths:
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
@@ -375,6 +440,7 @@ def write_project_greenhouse_unit_outputs(
         output_dir=destination / "resources",
         controls=controls,
         data_root=Path(data_root),
+        simulated=resource_statistics,
     )
     quality_paths = _write_project_quality_outputs(
         project,
@@ -385,21 +451,19 @@ def write_project_greenhouse_unit_outputs(
     )
     output_paths = {**resource_paths, **quality_paths}
     figures = write_project_greenhouse_unit_figures(result, destination) if plots else ()
+    summary = _greenhouse_unit_summary(
+        project,
+        case_name=case_name,
+        run_id=run_id,
+        result=result,
+        figures=figures,
+        resource_paths=output_paths,
+        solver=solver,
+    )
+    if extra_summary:
+        summary.update(extra_summary)
     summary_json.write_text(
-        json.dumps(
-            _greenhouse_unit_summary(
-                project,
-                case_name=case_name,
-                run_id=run_id,
-                result=result,
-                figures=figures,
-                resource_paths=output_paths,
-                solver=solver,
-            ),
-            indent=2,
-            sort_keys=True,
-        )
-        + "\n",
+        json.dumps(summary, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return ProjectRunPaths(
@@ -525,9 +589,14 @@ def _write_project_resource_outputs(
     output_dir: Path,
     controls: GreenhouseUnitWeatherControls | None,
     data_root: Path,
+    simulated: ResourceMacroStatistics | None = None,
 ) -> dict[str, Path]:
-    samples = _greenhouse_unit_resource_samples(project, result=result, controls=controls)
-    simulated = summarize_resource_fluxes(samples)
+    # The forward path supplies ledger-derived statistics directly (``simulated``); the
+    # replay path integrates them from per-step fluxes.
+    forward_supplied = simulated is not None
+    if simulated is None:
+        samples = _greenhouse_unit_resource_samples(project, result=result, controls=controls)
+        simulated = summarize_resource_fluxes(samples)
     assessment_json, assessment_report = write_resource_statistics_outputs(
         simulated,
         assessment=assess_resource_macro_statistics(simulated),
@@ -537,7 +606,7 @@ def _write_project_resource_outputs(
         "resource_statistics_json": assessment_json,
         "resource_statistics_report": assessment_report,
     }
-    measured_records = _load_measured_resource_records(project, case_name=case_name, data_root=data_root)
+    measured_records = None if forward_supplied else _load_measured_resource_records(project, case_name=case_name, data_root=data_root)
     if measured_records:
         measured = summarize_agc_resources(measured_records)
         comparison = compare_resource_macro_statistics(measured, simulated)
