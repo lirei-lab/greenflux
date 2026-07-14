@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -25,17 +25,24 @@ from greenflux.io.calibration_data import load_agc_resource_records
 from greenflux.projects.builder import (
     CalibrationControlDataset,
     GreenhouseUnitWeatherControls,
+    _apply_profile_to_project,
+    _resolve_calibration_profile,
+    build_greenhouse_unit,
+    greenhouse_unit_weather_input_schedule,
     initial_greenhouse_unit_state,
     resolve_project_control_dataset,
+    resolve_project_weather,
     simulate_project_greenhouse_unit,
 )
 from greenflux.projects.paths import project_results_dir, timestamp_run_id
 from greenflux.projects.schema import GreenhouseProject
 from greenflux.projects.store import load_project
 from greenflux.simulators.core import SimulationRecord, SimulationResult
+from greenflux.simulators.forward import simulate_forward
+from greenflux.simulators.scipy import ScipyIVPOptions
 from greenflux.constants import co2_mg_m3_to_ppm
 from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure, water_vapour_pressure
-from greenflux.systems.greenhouse_unit import GreenhouseUnitInputs, GreenhouseUnitState, GreenhouseUnitStep
+from greenflux.systems.greenhouse_unit import GreenhouseUnit, GreenhouseUnitInputs, GreenhouseUnitState, GreenhouseUnitStep
 from greenflux.weather.schema import WeatherDataset
 
 if TYPE_CHECKING:
@@ -405,6 +412,120 @@ def resource_statistics_from_forward_ledger(
         co2_daily_kg_m2=ledger.co2_dosed_kg_m2 / days,
         irrigation_daily_l_m2=irrigation_l_m2 / days,
         drain_daily_l_m2=drain_l_m2 / days,
+    )
+
+
+def _require_forward_control(project: GreenhouseProject):
+    if project.forward_control is None:
+        raise ValueError("--mode forward requires a forward_control block on the project")
+    return project.forward_control
+
+
+def run_project_greenhouse_unit_forward_case(
+    project_path: str | Path,
+    *,
+    case_name: str | None = None,
+    run_id: str | None = None,
+    output_dir: str | Path | None = None,
+    data_root: str | Path = "data/raw",
+    solver: str = "ivp",
+    ivp_method: str = "RK45",
+    ivp_relative_tolerance: float = 1e-6,
+    ivp_absolute_tolerance: float = 1e-9,
+    initial_air_temperature_c: float = 20.0,
+    initial_relative_humidity_percent: float = 70.0,
+    initial_co2_ppm: float = 400.0,
+    plots: bool = False,
+    calibration_profile_name: str | None = None,
+) -> ProjectRunResult:
+    """Run a project case in closed-loop forward mode (heating + ventilation + CO2 actuators
+    from ``project.forward_control``) over the resolved weather forcing, writing the standard
+    project outputs with ledger-derived resource statistics."""
+
+    path = Path(project_path)
+    project = load_project(path)
+    forward_control = _require_forward_control(project)
+    selected_case = case_name or default_project_case(project)
+    selected_run_id = run_id or timestamp_run_id()
+    case = project.simulation_case(selected_case)
+    destination = (
+        Path(output_dir)
+        if output_dir is not None
+        else project_results_dir(path, case_name=selected_case, run_id=selected_run_id)
+    )
+
+    # Weather-only forcing (no measured-control overlay -> it does not fight the actuators).
+    dataset = resolve_project_weather(project, case_name=selected_case, data_root=Path(data_root), project_root=path.parent)
+    schedule = greenhouse_unit_weather_input_schedule(dataset, controls=GreenhouseUnitWeatherControls())
+
+    # Unit with the calibration profile + the fan flow from forward_control.
+    profile = _resolve_calibration_profile(project, calibration_profile_name)
+    unit_project = project if profile is None else _apply_profile_to_project(project, profile)
+    unit = build_greenhouse_unit(unit_project)
+    resolved = forward_control.resolve(project)
+    unit = GreenhouseUnit(
+        parameters=replace(unit.parameters, forced_ventilation_flow_m3_s=resolved.forced_ventilation_flow_m3_s),
+        crop_model=unit.crop_model,
+        solar_model=unit.solar_model,
+    )
+
+    initial_state = _project_run_initial_state(
+        project,
+        air_temperature_c=initial_air_temperature_c,
+        relative_humidity_percent=initial_relative_humidity_percent,
+        co2_ppm=initial_co2_ppm,
+        measured_controls=None,
+    )
+
+    ivp_options = ScipyIVPOptions(
+        method=ivp_method,
+        relative_tolerance=ivp_relative_tolerance,
+        absolute_tolerance=ivp_absolute_tolerance,
+    )
+    forward_result = simulate_forward(
+        unit,
+        input_schedule=schedule,
+        setpoint=resolved.heating_setpoint,
+        heating_actuator=resolved.heating_actuator,
+        ventilation_actuator=resolved.ventilation_actuator,
+        ventilation_setpoint=resolved.ventilation_setpoint,
+        humidity_setpoint=resolved.humidity_setpoint,
+        co2_actuator=resolved.co2_actuator,
+        co2_setpoint=resolved.co2_setpoint,
+        initial_state=initial_state,
+        start_s=case.start_s,
+        stop_s=case.stop_s,
+        dt_s=case.dt_s,
+        solver=solver,
+        ivp_options=ivp_options if solver == "ivp" else None,
+    )
+
+    sim_result = forward_result_to_simulation_result(unit, forward_result)
+    duration_days = max(0.0, (case.stop_s - case.start_s) / 86400.0)
+    stats = resource_statistics_from_forward_ledger(
+        forward_result.ledger, record_count=len(sim_result.records), duration_days=duration_days
+    )
+
+    paths = write_project_greenhouse_unit_outputs(
+        project,
+        case_name=selected_case,
+        run_id=selected_run_id,
+        result=sim_result,
+        output_dir=destination,
+        project_path=path,
+        controls=None,
+        solver=solver,
+        data_root=data_root,
+        plots=plots,
+        resource_statistics=stats,
+        extra_summary={"forward_consumption_ledger": asdict(forward_result.ledger)},
+    )
+    return ProjectRunResult(
+        project=project,
+        case_name=selected_case,
+        run_id=selected_run_id,
+        paths=paths,
+        result=sim_result,
     )
 
 
