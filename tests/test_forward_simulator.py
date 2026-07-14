@@ -373,5 +373,33 @@ class ForwardCO2Test(unittest.TestCase):
         )
 
 
+class ForwardRecordInputsTest(unittest.TestCase):
+    def test_records_carry_inputs(self):
+        unit = GreenhouseUnit()
+        state0 = GreenhouseUnitState(
+            air_temperature_k=celsius_to_kelvin(12.0),
+            vapour_pressure_pa=1200.0,
+            co2_mg_m3=700.0,
+            crop=StagedTomatoCropModel().initial_state(),
+        )
+        result = simulate_forward(
+            unit,
+            input_schedule=_base_inputs,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(19.0)),
+            heating_actuator=_actuator(),
+            initial_state=state0,
+            start_s=0.0,
+            stop_s=900.0,
+            dt_s=300.0,
+            solver="fixed",
+        )
+        self.assertIsNone(result.records[0].inputs)  # initial record
+        self.assertIsNotNone(result.records[1].inputs)
+        self.assertAlmostEqual(
+            result.records[1].inputs.heating_power_w_m2,
+            result.records[1].actuator.delivered_heat_w_m2,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

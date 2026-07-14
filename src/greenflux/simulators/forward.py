@@ -59,6 +59,7 @@ class ForwardRecord:
     time_s: float
     state: GreenhouseUnitState
     actuator: HeatingActuatorStep | None
+    inputs: GreenhouseUnitInputs | None = None
 
 
 @dataclass(frozen=True)
@@ -264,7 +265,7 @@ def simulate_forward(
         controller_state = actuator_step.controller_state
         previous_output_w_m2 = actuator_step.delivered_heat_w_m2
         time_s += step_dt
-        records.append(ForwardRecord(time_s=time_s, state=state, actuator=actuator_step))
+        records.append(ForwardRecord(time_s=time_s, state=state, actuator=actuator_step, inputs=inputs))
 
     ledger = ForwardConsumptionLedger(
         heat_delivered_kwh_m2=heat_kwh,
