@@ -31,7 +31,11 @@ from greenflux.equipment.heating import PipeHeatingNetwork
 from greenflux.equipment.sizing import capacity_per_floor_area
 from greenflux.flows.mass_transfer import cover_condensation_vapour_sink_kg_m2_s
 from greenflux.io.calibration_data import CalibrationClimateRecord
-from greenflux.projects.builder import build_greenhouse_unit, initial_greenhouse_unit_state
+from greenflux.projects.builder import (
+    apply_greenlight_calibration_to_project,
+    build_greenhouse_unit,
+    initial_greenhouse_unit_state,
+)
 from greenflux.projects.schema import (
     CO2MixingDefinition,
     CO2SourceDefinition,
@@ -881,78 +885,30 @@ def _project_with_greenlight_calibration(
     dehumidifier_capacity_kg_m2_s: float,
     fogging_capacity_kg_m2_s: float,
 ) -> GreenhouseProject:
-    if vent_area_multiplier <= 0.0:
-        raise ValueError("vent_area_multiplier must be positive")
-    if vent_flow_resistance_coefficient < 0.0:
-        raise ValueError("vent_flow_resistance_coefficient must be non-negative")
-    if co2_capacity_multiplier < 0.0:
-        raise ValueError("co2_capacity_multiplier must be non-negative")
-    if co2_ventilation_loss_multiplier < 0.0:
-        raise ValueError("co2_ventilation_loss_multiplier must be non-negative")
-    if dehumidifier_capacity_kg_m2_s < 0.0:
-        raise ValueError("dehumidifier_capacity_kg_m2_s must be non-negative")
-    if fogging_capacity_kg_m2_s < 0.0:
-        raise ValueError("fogging_capacity_kg_m2_s must be non-negative")
-    co2_mixing = CO2MixingDefinition(
-        local_volume_fraction=co2_local_volume_fraction,
-        exchange_rate_s=co2_local_exchange_rate_s,
-        injection_capture_fraction=co2_local_injection_capture_fraction,
-        sensor_global_weight=co2_sensor_global_weight,
-    )
-    co2_mixing.validate()
-    calibrated_envelope = replace(
-        project.envelope,
-        cover_condensation_enabled=dynamic_condensation_enabled,
+    # Delegates to the shared source of truth in projects.builder so the replay and
+    # project-run calibration transforms cannot diverge. Byte-identical to the former
+    # inline implementation.
+    return apply_greenlight_calibration_to_project(
+        project,
+        effective_envelope_u_w_m2_k=effective_envelope_u_w_m2_k,
+        vent_area_multiplier=vent_area_multiplier,
+        vent_discharge_coefficient=vent_discharge_coefficient,
+        vent_flow_resistance_coefficient=vent_flow_resistance_coefficient,
+        wind_pressure_coefficient=wind_pressure_coefficient,
+        co2_capacity_multiplier=co2_capacity_multiplier,
+        co2_ventilation_loss_multiplier=co2_ventilation_loss_multiplier,
+        co2_local_volume_fraction=co2_local_volume_fraction,
+        co2_local_exchange_rate_s=co2_local_exchange_rate_s,
+        co2_local_injection_capture_fraction=co2_local_injection_capture_fraction,
+        co2_sensor_global_weight=co2_sensor_global_weight,
+        dynamic_condensation_enabled=dynamic_condensation_enabled,
         cover_condensation_area_fraction=cover_condensation_area_fraction,
         cover_condensation_air_temperature_weight=cover_condensation_air_temperature_weight,
         cover_condensation_time_constant_s=cover_condensation_time_constant_s,
         cover_condensation_heat_exchange_base_w_m2_k=cover_condensation_heat_exchange_base_w_m2_k,
         cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s=cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s,
-    )
-    calibrated_envelope.validate()
-    ventilation = project.equipment.ventilation
-    calibrated_roof_ratio = ventilation.effective_roof_to_floor_area_ratio(
-        floor_area_m2=project.geometry.floor_area_m2,
-    ) * vent_area_multiplier
-    calibrated_project = replace(
-        project,
-        envelope=calibrated_envelope,
-        equipment=replace(
-            project.equipment,
-            ventilation=replace(
-                ventilation,
-                roof_to_floor_area_ratio=calibrated_roof_ratio,
-                roof_vent_area_m2=None,
-                discharge_coefficient=(
-                    ventilation.discharge_coefficient
-                    if vent_discharge_coefficient is None
-                    else vent_discharge_coefficient
-                ),
-                flow_resistance_coefficient=vent_flow_resistance_coefficient,
-                wind_pressure_coefficient=wind_pressure_coefficient,
-            ),
-            co2=replace(
-                project.equipment.co2,
-                capacity_multiplier=co2_capacity_multiplier,
-                ventilation_loss_multiplier=co2_ventilation_loss_multiplier,
-            ),
-            co2_mixing=co2_mixing,
-            humidity=replace(
-                project.equipment.humidity,
-                dehumidifier_capacity_kg_m2_s=dehumidifier_capacity_kg_m2_s,
-                fogging_capacity_kg_m2_s=fogging_capacity_kg_m2_s,
-            ),
-        ),
-    )
-    if effective_envelope_u_w_m2_k is None:
-        return calibrated_project
-    return replace(
-        calibrated_project,
-        envelope=replace(
-            calibrated_envelope,
-            cover_u_w_m2_k=effective_envelope_u_w_m2_k,
-            boundaries=(),
-        ),
+        dehumidifier_capacity_kg_m2_s=dehumidifier_capacity_kg_m2_s,
+        fogging_capacity_kg_m2_s=fogging_capacity_kg_m2_s,
     )
 
 
