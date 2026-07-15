@@ -1,0 +1,21 @@
+{
+  "study_id": "anomaly_led_demo",
+  "name": "Operational anomaly detection (LED demo)",
+  "project_id": "greenlight_led_bleiswijk",
+  "type": "anomaly_detection",
+  "params": {
+    "window_start_day": 80,
+    "window_days": 3.0,
+    "dt_s": 900.0,
+    "rated_heat_w_m2": 250.0,
+    "setpoint_c": 19.0,
+    "cusum_slack": 0.2,
+    "cusum_threshold": 2.0,
+    "faults": [
+      {"type": "sensor_drift", "channel": "air_temperature_k", "rate_per_hour": 0.5, "start_hour": 12.0},
+      {"type": "equipment_degradation", "capacity_fraction": 0.35},
+      {"type": "ventilation_overexchange", "day_opening": 0.9}
+    ]
+  },
+  "metadata": {}
+}

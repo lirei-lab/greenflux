@@ -43,3 +43,6 @@ vendor/
 .vscode/
 .env
 .env.*
+
+# Study run outputs
+studies/*/results/
