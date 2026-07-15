@@ -11,6 +11,9 @@ from greenflux.projects.runs import (
     run_project_greenhouse_unit_forward_case,
 )
 from greenflux.scenarios.tomato import run_tomato_scenario, validate_tomato_scenario, write_tomato_scenario_outputs
+from greenflux.studies.paths import study_results_dir
+from greenflux.studies.runners import run_study
+from greenflux.studies.store import load_study
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -65,6 +68,17 @@ def build_parser() -> argparse.ArgumentParser:
         "the project's forward_control block)",
     )
     project_run.set_defaults(func=_project_run)
+
+    study = subparsers.add_parser("study", help="run a declarative study over a project")
+    study_sub = study.add_subparsers(dest="study_command", required=True)
+    study_run = study_sub.add_parser("run", help="run a studies/<id>/study.json")
+    study_run.add_argument("study", type=Path, help="path to studies/<id>/study.json")
+    study_run.add_argument("--projects-root", type=Path, default=Path("projects"),
+                           help="root directory holding <project_id>/project.json")
+    study_run.add_argument("--data-root", type=Path, default=Path("data/raw"),
+                           help="root for external measured datasets")
+    study_run.add_argument("--run-id", help="result folder name; defaults to a UTC timestamp")
+    study_run.set_defaults(func=_study_run)
     return parser
 
 
@@ -157,6 +171,21 @@ def _project_run(args: argparse.Namespace) -> int:
         print(f"resource_comparison={run.paths.resource_comparison_report}")
     for path in run.paths.figures:
         print(f"figure={path}")
+    return 0
+
+
+def _study_run(args: argparse.Namespace) -> int:
+    import json
+
+    study = load_study(args.study)
+    result = run_study(
+        study, projects_root=args.projects_root, data_root=args.data_root, run_id=args.run_id
+    )
+    out_dir = study_results_dir(args.study, run_id=args.run_id)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    result_path = out_dir / "result.json"
+    result_path.write_text(json.dumps(result, indent=2, sort_keys=True))
+    print(f"study '{study.study_id}' -> {result_path}")
     return 0
 
 
