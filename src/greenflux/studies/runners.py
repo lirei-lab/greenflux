@@ -1,0 +1,321 @@
+"""Study runners: resolve a project + weather, then run the typed analysis."""
+
+from __future__ import annotations
+
+import statistics
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+
+from greenflux.analysis.anomaly.classify import classify_anomaly
+from greenflux.analysis.anomaly.detectors import cusum_first_alarm
+from greenflux.analysis.anomaly.faults import SensorDrift
+from greenflux.analysis.anomaly.residuals import build_residuals
+from greenflux.analysis.planning_surrogate import MacroObservation, fit_macro_coefficients
+from greenflux.analysis.scenarios import aggregate_weather_to_periods, build_scenarios
+from greenflux.analysis.stochastic_planning import PlanningInputs, solve_stochastic_plan
+from greenflux.constants import celsius_to_kelvin, kelvin_to_celsius
+from greenflux.control.heating_actuator import HeatingActuator
+from greenflux.control.heating_setpoint import ConstantSetpoint
+from greenflux.control.pi_controller import PIControllerParameters
+from greenflux.crop.model import StagedTomatoCropModel
+from greenflux.projects.builder import (
+    GreenhouseUnitWeatherControls,
+    _resolve_forcing_source,
+    build_greenhouse_unit,
+    greenhouse_unit_weather_input_schedule,
+    resolve_project_weather,
+)
+from greenflux.projects.store import load_project
+from greenflux.simulators.forward import ForwardRecord, simulate_forward
+from greenflux.studies.params import AnomalyStudyParams, PlanningStudyParams
+from greenflux.studies.schema import StudyDefinition
+from greenflux.systems.greenhouse_unit import GreenhouseUnitState
+
+
+def _resolve_project(project_id: str, *, projects_root: str | Path):
+    path = Path(projects_root) / project_id / "project.json"
+    if not path.exists():
+        raise FileNotFoundError(f"project not found for study: {path}")
+    return load_project(path)
+
+
+def _resolve_weather(project, *, data_root):
+    # prefer the project's first-case forcing; fall back to a direct greenlight source so the
+    # study gets the full-season dataset rather than a single-day case subset.
+    source = None
+    if project.simulations:
+        source = project.simulations[0].forcing_source
+    if not source:
+        source = project.site.weather_source or "greenlight:LED"
+    if ":" not in source:
+        # a bare weather_source label (e.g. "greenlight_led_hps") -> use the greenlight LED feed
+        source = "greenlight:LED"
+    resolved = _resolve_forcing_source(source, data_root=Path(data_root))
+    if resolved is not None:
+        return resolved
+    return resolve_project_weather(project, data_root=data_root)
+
+
+def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) -> dict:
+    """Validate, resolve the project, and dispatch to the study-type runner."""
+
+    study.validate()
+    project = _resolve_project(study.project_id, projects_root=projects_root)
+    if study.type == "stochastic_planning":
+        return run_planning_study(project, study.params, data_root=data_root)
+    if study.type == "anomaly_detection":
+        return run_anomaly_study(project, study.params, data_root=data_root)
+    raise ValueError(f"unknown study type '{study.type}'")
+
+
+# --- planning runner (ported from the stochastic-planning example) ---
+
+def _degree_days(states, times_s, base_c):
+    total = 0.0
+    for i in range(1, len(states)):
+        t_air = kelvin_to_celsius(states[i - 1].air_temperature_k)
+        total += max(t_air - base_c, 0.0) * (times_s[i] - times_s[i - 1]) / 86400.0
+    return total
+
+
+def _mean_air_temperature_c(states):
+    return statistics.mean(kelvin_to_celsius(s.air_temperature_k) for s in states)
+
+
+def _biomass_kg_m2(state):
+    crop = state.crop
+    fruit = float(np.sum(crop.fruit.fruit_biomass_mg_m2))
+    return (
+        crop.buffer_mg_m2 + crop.leaf_mg_m2 + crop.stem_mg_m2 + fruit + crop.harvested_mg_m2
+    ) / 1e6
+
+
+def _planning_forward(unit, weather, setpoint_c, lamp_w, start_s, stop_s, p: PlanningStudyParams):
+    actuator = HeatingActuator(
+        rated_capacity_w_m2=p.rated_heat_w_m2,
+        efficiency=p.boiler_efficiency,
+        controller=PIControllerParameters(
+            proportional_gain=150.0, integral_gain=0.25, output_max=p.rated_heat_w_m2
+        ),
+    )
+    schedule = greenhouse_unit_weather_input_schedule(
+        weather, controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=lamp_w)
+    )
+    state0 = GreenhouseUnitState(
+        air_temperature_k=celsius_to_kelvin(setpoint_c),
+        vapour_pressure_pa=1200.0,
+        co2_mg_m3=700.0,
+        crop=StagedTomatoCropModel().initial_state(),
+    )
+    return simulate_forward(
+        unit,
+        input_schedule=schedule,
+        setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(setpoint_c)),
+        heating_actuator=actuator,
+        initial_state=state0,
+        start_s=start_s,
+        stop_s=stop_s,
+        dt_s=p.calibration_dt_s,
+        solver="ivp",
+    )
+
+
+def run_planning_study(project, params, *, data_root) -> dict:
+    p = PlanningStudyParams.from_mapping(params)
+    weather = _resolve_weather(project, data_root=data_root)
+    periods = aggregate_weather_to_periods(weather, period_days=p.period_days)
+    if len(periods) < p.n_periods:
+        raise ValueError(f"weather covers {len(periods)} periods; study needs {p.n_periods}")
+    periods = periods[: p.n_periods]
+    unit = build_greenhouse_unit(project)
+    t0 = weather.records[0].time_s
+    warm = max(range(len(periods)), key=lambda i: periods[i].mean_outdoor_temperature_c)
+    calib_start = t0 + warm * p.period_days * 86400.0
+    calib_stop = calib_start + p.period_days * 86400.0
+    solar_dli = periods[warm].solar_light_sum_mol_m2_day
+    outdoor = periods[warm].mean_outdoor_temperature_c
+
+    observations = []
+    for setpoint_c, lamp_w in zip(p.calibration_setpoints_c, p.calibration_light_w_m2):
+        res = _planning_forward(unit, weather, setpoint_c, lamp_w, calib_start, calib_stop, p)
+        states = res.states()
+        observations.append(
+            MacroObservation(
+                target_temperature_c=_mean_air_temperature_c(states),
+                outdoor_temperature_c=outdoor,
+                light_sum_mol_m2_day=solar_dli + p.light_w_to_mol_m2_day * lamp_w,
+                co2_ppm_above_ambient=0.0,
+                days=p.period_days,
+                gas_kwh_m2=res.ledger.fuel_gas_kwh_m2,
+                biomass_gain_kg_m2=_biomass_kg_m2(states[-1]) - _biomass_kg_m2(states[0]),
+            )
+        )
+    coeffs = fit_macro_coefficients(observations, boiler_efficiency=p.boiler_efficiency)
+
+    scenarios = build_scenarios(
+        periods,
+        temperature_offsets_c=p.temperature_offsets_c,
+        solar_scales=p.solar_scales,
+        gas_prices_per_kwh=p.gas_prices_per_kwh,
+        seed=p.seed,
+    )
+    inputs = PlanningInputs(
+        n_periods=p.n_periods,
+        period_days=p.period_days,
+        base_temperature_c=p.base_temperature_c,
+        min_temperature_c=p.min_temperature_c,
+        max_temperature_c=p.max_temperature_c,
+        max_light_w_m2=p.max_light_w_m2,
+        light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
+        max_co2_ppm=p.max_co2_ppm,
+        electricity_price_per_kwh=p.electricity_price_per_kwh,
+        co2_price_per_kg=p.co2_price_per_kg,
+        spot_price_per_kg=p.spot_price_per_kg,
+        boiler_efficiency=p.boiler_efficiency,
+        light_kwh_per_w=p.light_kwh_per_w,
+        co2_kg_per_ppm=p.co2_kg_per_ppm,
+        cdd_required_per_contract={c.due_period: p.cdd_required for c in p.contracts},
+        coefficients=coeffs,
+        scenarios=scenarios,
+        contracts=p.contracts,
+    )
+    plan = solve_stochastic_plan(inputs)
+
+    planned_t0 = plan.temperature_c[0] if plan.temperature_c else 18.0
+    val = _planning_forward(unit, weather, planned_t0, 0.0, calib_start, calib_stop, p)
+    dd_sim = _degree_days(val.states(), val.times_s, p.base_temperature_c)
+    return {
+        "status": plan.status,
+        "expected_margin": plan.expected_margin,
+        "plan_temperature_c": list(plan.temperature_c),
+        "plan_light_w_m2": list(plan.light_w_m2),
+        "plan_co2_ppm": list(plan.co2_ppm),
+        "coefficients": {
+            "gas_kwh_per_degreeday_m2": coeffs.gas_kwh_per_degreeday_m2,
+            "biomass_kg_per_light_mol": coeffs.biomass_kg_per_light_mol,
+            "biomass_kg_per_co2_ppm": coeffs.biomass_kg_per_co2_ppm,
+        },
+        "validation": {
+            "planned_period0_temperature_c": planned_t0,
+            "gas_macro_at_realized_dd_kwh_m2": coeffs.gas_kwh_per_degreeday_m2 * dd_sim,
+            "gas_simulator_kwh_m2": val.ledger.fuel_gas_kwh_m2,
+            "degree_days_planned_setpoint_basis": max(planned_t0 - outdoor, 0.0) * p.period_days,
+            "degree_days_simulator_realized": dd_sim,
+        },
+    }
+
+
+# --- anomaly runner (ported from the anomaly-detection example) ---
+
+def _anomaly_forward(unit, schedule, rated, setpoint_c, dt_s, start_s, stop_s):
+    actuator = HeatingActuator(
+        rated_capacity_w_m2=rated,
+        efficiency=0.9,
+        controller=PIControllerParameters(
+            proportional_gain=150.0, integral_gain=0.25, output_max=rated
+        ),
+    )
+    state0 = GreenhouseUnitState(
+        air_temperature_k=celsius_to_kelvin(18.0),
+        vapour_pressure_pa=1200.0,
+        co2_mg_m3=700.0,
+        crop=StagedTomatoCropModel().initial_state(),
+    )
+    return simulate_forward(
+        unit,
+        input_schedule=schedule,
+        setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(setpoint_c)),
+        heating_actuator=actuator,
+        initial_state=state0,
+        start_s=start_s,
+        stop_s=stop_s,
+        dt_s=dt_s,
+        solver="ivp",
+    )
+
+
+def _apply_sensor_drift(records, drift: SensorDrift, window_start_s):
+    out = []
+    for r in records:
+        offset = drift.offset_at(time_s=r.time_s - window_start_s)
+        new_state = replace(r.state, **{drift.channel: getattr(r.state, drift.channel) + offset})
+        out.append(
+            ForwardRecord(time_s=r.time_s, state=new_state, actuator=r.actuator, inputs=r.inputs)
+        )
+    return tuple(out)
+
+
+def _daytime_vent_schedule(base_schedule, day_opening):
+    def schedule(time_s, state):
+        base = base_schedule(time_s, state)
+        tod = time_s % 86400.0
+        return replace(base, roof_opening=day_opening if 8 * 3600 <= tod < 18 * 3600 else 0.0)
+
+    return schedule
+
+
+def run_anomaly_study(project, params, *, data_root) -> dict:
+    p = AnomalyStudyParams.from_mapping(params)
+    weather = _resolve_weather(project, data_root=data_root)
+    unit = build_greenhouse_unit(project)
+    t0 = weather.records[0].time_s
+    start_s = t0 + p.window_start_day * 86400.0
+    stop_s = start_s + p.window_days * 86400.0
+    base_schedule = greenhouse_unit_weather_input_schedule(
+        weather, controls=GreenhouseUnitWeatherControls()
+    )
+    expected = _anomaly_forward(
+        unit, base_schedule, p.rated_heat_w_m2, p.setpoint_c, p.dt_s, start_s, stop_s
+    ).records
+
+    scenarios = [("none", expected)]
+    for fault in p.faults:
+        if fault.type == "sensor_drift":
+            drift = SensorDrift(
+                channel=fault.fields["channel"],
+                rate_per_hour=float(fault.fields["rate_per_hour"]),
+                start_hour=float(fault.fields.get("start_hour", 0.0)),
+            )
+            scenarios.append(("sensor_drift", _apply_sensor_drift(expected, drift, start_s)))
+        elif fault.type == "equipment_degradation":
+            rated = p.rated_heat_w_m2 * float(fault.fields["capacity_fraction"])
+            observed = _anomaly_forward(
+                unit, base_schedule, rated, p.setpoint_c, p.dt_s, start_s, stop_s
+            ).records
+            scenarios.append(("equipment_degradation", observed))
+        elif fault.type == "ventilation_overexchange":
+            sched = _daytime_vent_schedule(base_schedule, float(fault.fields["day_opening"]))
+            observed = _anomaly_forward(
+                unit, sched, p.rated_heat_w_m2, p.setpoint_c, p.dt_s, start_s, stop_s
+            ).records
+            scenarios.append(("ventilation_overexchange", observed))
+
+    results = []
+    for injected, observed in scenarios:
+        bundle = build_residuals(expected=expected, observed=observed)
+        diag = classify_anomaly(bundle)
+        dominant = max(bundle.residual, key=lambda ch: bundle.channel_drift_magnitude(ch))
+        alarm = cusum_first_alarm(
+            bundle.residual[dominant], slack=p.cusum_slack, threshold=p.cusum_threshold
+        )
+        latency_h = None if alarm is None else bundle.times_s[alarm] / 3600.0 - start_s / 3600.0
+        results.append(
+            {
+                "injected": injected,
+                "classified": diag.anomaly_type,
+                "subject": diag.subject,
+                "correct": diag.anomaly_type == injected,
+                "detected": (alarm is not None) if injected != "none" else (alarm is None),
+                "latency_hours": latency_h,
+                "dominant_channel": dominant,
+                "observed_saturation": bundle.observed_saturation,
+                "expected_saturation": bundle.expected_saturation,
+            }
+        )
+    return {
+        "scenarios": results,
+        "correct": sum(1 for r in results if r["correct"]),
+        "total": len(results),
+    }
