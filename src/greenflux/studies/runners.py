@@ -148,17 +148,26 @@ def _planning_forward(unit, weather, setpoint_c, lamp_w, start_s, stop_s, p: Pla
 def run_planning_study(project, params, *, data_root) -> dict:
     p = PlanningStudyParams.from_mapping(params)
     weather = _resolve_weather(project, data_root=data_root)
-    periods = aggregate_weather_to_periods(weather, period_days=p.period_days)
-    if len(periods) < p.n_periods:
-        raise ValueError(f"weather covers {len(periods)} periods; study needs {p.n_periods}")
-    periods = periods[: p.n_periods]
+    # Daily-resolution dynamics: aggregate weather to one bucket per day.
+    days = aggregate_weather_to_periods(weather, period_days=1.0)
+    if len(days) < p.horizon_days:
+        raise ValueError(f"weather covers {len(days)} days; study needs {p.horizon_days}")
+    days = days[: p.horizon_days]
     unit = build_greenhouse_unit(project)
     t0 = weather.records[0].time_s
-    warm = max(range(len(periods)), key=lambda i: periods[i].mean_outdoor_temperature_c)
-    calib_start = t0 + warm * p.period_days * 86400.0
-    calib_stop = calib_start + p.period_days * 86400.0
-    solar_dli = periods[warm].solar_light_sum_mol_m2_day
-    outdoor = periods[warm].mean_outdoor_temperature_c
+
+    # Calibrate on the warmest calibration window (least heating saturation).
+    window = int(round(p.calibration_window_days))
+    span = max(1, len(days) - window + 1)
+    warm_start = max(
+        range(span),
+        key=lambda i: sum(d.mean_outdoor_temperature_c for d in days[i : i + window]),
+    )
+    calib_days = days[warm_start : warm_start + window]
+    calib_start = t0 + warm_start * 86400.0
+    calib_stop = calib_start + p.calibration_window_days * 86400.0
+    calib_outdoor = statistics.mean(d.mean_outdoor_temperature_c for d in calib_days)
+    calib_solar_dli = statistics.mean(d.solar_light_sum_mol_m2_day for d in calib_days)
 
     observations = []
     for setpoint_c, lamp_w in zip(p.calibration_setpoints_c, p.calibration_light_w_m2):
@@ -167,26 +176,27 @@ def run_planning_study(project, params, *, data_root) -> dict:
         observations.append(
             MacroObservation(
                 target_temperature_c=_mean_air_temperature_c(states),
-                outdoor_temperature_c=outdoor,
-                light_sum_mol_m2_day=solar_dli + p.light_w_to_mol_m2_day * lamp_w,
+                outdoor_temperature_c=calib_outdoor,
+                light_sum_mol_m2_day=calib_solar_dli + p.light_w_to_mol_m2_day * lamp_w,
                 co2_ppm_above_ambient=0.0,
-                days=p.period_days,
+                days=p.calibration_window_days,
                 gas_kwh_m2=res.ledger.fuel_gas_kwh_m2,
                 biomass_gain_kg_m2=_biomass_kg_m2(states[-1]) - _biomass_kg_m2(states[0]),
             )
         )
     coeffs = fit_macro_coefficients(observations, boiler_efficiency=p.boiler_efficiency)
 
+    # Scenarios carry per-day outdoor temperature + solar DLI over the horizon.
     scenarios = build_scenarios(
-        periods,
+        days,
         temperature_offsets_c=p.temperature_offsets_c,
         solar_scales=p.solar_scales,
         gas_prices_per_kwh=p.gas_prices_per_kwh,
         seed=p.seed,
     )
     inputs = PlanningInputs(
-        n_periods=p.n_periods,
-        period_days=p.period_days,
+        n_days=p.horizon_days,
+        regime_length_days=p.regime_length_days,
         base_temperature_c=p.base_temperature_c,
         min_temperature_c=p.min_temperature_c,
         max_temperature_c=p.max_temperature_c,
@@ -206,13 +216,16 @@ def run_planning_study(project, params, *, data_root) -> dict:
     )
     plan = solve_stochastic_plan(inputs)
 
-    planned_t0 = plan.temperature_c[0] if plan.temperature_c else 18.0
-    val = _planning_forward(unit, weather, planned_t0, 0.0, calib_start, calib_stop, p)
+    # Validate: run the first committed weekly regime through the simulator over the
+    # calibration window; compare realized gas/degree-days to the macro prediction.
+    planned_regime0 = plan.temperature_c[0] if plan.temperature_c else 18.0
+    val = _planning_forward(unit, weather, planned_regime0, 0.0, calib_start, calib_stop, p)
     dd_sim = _degree_days(val.states(), val.times_s, p.base_temperature_c)
     return {
         "status": plan.status,
         "expected_margin": plan.expected_margin,
-        "plan_temperature_c": list(plan.temperature_c),
+        "regime_length_days": p.regime_length_days,
+        "plan_temperature_c": list(plan.temperature_c),  # one value per weekly regime
         "plan_light_w_m2": list(plan.light_w_m2),
         "plan_co2_ppm": list(plan.co2_ppm),
         "coefficients": {
@@ -221,10 +234,11 @@ def run_planning_study(project, params, *, data_root) -> dict:
             "biomass_kg_per_co2_ppm": coeffs.biomass_kg_per_co2_ppm,
         },
         "validation": {
-            "planned_period0_temperature_c": planned_t0,
+            "planned_regime0_temperature_c": planned_regime0,
             "gas_macro_at_realized_dd_kwh_m2": coeffs.gas_kwh_per_degreeday_m2 * dd_sim,
             "gas_simulator_kwh_m2": val.ledger.fuel_gas_kwh_m2,
-            "degree_days_planned_setpoint_basis": max(planned_t0 - outdoor, 0.0) * p.period_days,
+            "degree_days_planned_setpoint_basis": max(planned_regime0 - calib_outdoor, 0.0)
+            * p.calibration_window_days,
             "degree_days_simulator_realized": dd_sim,
         },
     }

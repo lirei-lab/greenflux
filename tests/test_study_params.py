@@ -5,7 +5,8 @@ from greenflux.studies.params import AnomalyStudyParams, PlanningStudyParams
 
 def _planning_params(**over):
     base = dict(
-        n_periods=12, period_days=7.0, base_temperature_c=10.0, boiler_efficiency=0.9,
+        horizon_days=84, regime_length_days=7, calibration_window_days=7.0,
+        base_temperature_c=10.0, boiler_efficiency=0.9,
         rated_heat_w_m2=300.0, calibration_dt_s=900.0,
         calibration_setpoints_c=[16.0, 18.0, 20.0, 22.0],
         calibration_light_w_m2=[0.0, 0.0, 60.0, 120.0],
@@ -15,7 +16,7 @@ def _planning_params(**over):
         light_kwh_per_w=0.024, co2_kg_per_ppm=1e-4, cdd_required=400.0,
         temperature_offsets_c=[-3.0, 0.0, 3.0], solar_scales=[1.0],
         gas_prices_per_kwh=[0.04, 0.08], seed=7,
-        contracts=[{"quantity_kg_m2": 1.5, "due_period": 12, "price_per_kg": 3.0,
+        contracts=[{"quantity_kg_m2": 1.5, "due_day": 84, "price_per_kg": 3.0,
                     "shortfall_penalty_per_kg": 6.0}],
     )
     base.update(over)
@@ -40,9 +41,11 @@ def _anomaly_params(**over):
 class PlanningParamsTest(unittest.TestCase):
     def test_parses_valid(self):
         p = PlanningStudyParams.from_mapping(_planning_params())
-        self.assertEqual(p.n_periods, 12)
+        self.assertEqual(p.horizon_days, 84)
+        self.assertEqual(p.regime_length_days, 7)
         self.assertEqual(len(p.contracts), 1)
         self.assertEqual(p.contracts[0].quantity_kg_m2, 1.5)
+        self.assertEqual(p.contracts[0].due_period, 84)  # due_day mapped to the day index
 
     def test_mismatched_calibration_lists_rejected(self):
         with self.assertRaises(ValueError):
@@ -52,6 +55,13 @@ class PlanningParamsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             PlanningStudyParams.from_mapping(
                 _planning_params(min_temperature_c=25.0, max_temperature_c=24.0)
+            )
+
+    def test_contract_due_day_beyond_horizon_rejected(self):
+        with self.assertRaises(ValueError):
+            PlanningStudyParams.from_mapping(
+                _planning_params(contracts=[{"quantity_kg_m2": 1.0, "due_day": 999,
+                                             "price_per_kg": 1.0, "shortfall_penalty_per_kg": 1.0}])
             )
 
 

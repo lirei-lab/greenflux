@@ -16,10 +16,16 @@ _ANOMALY_FAULT_TYPES = (
 
 @dataclass(frozen=True)
 class PlanningStudyParams:
-    """Everything the stochastic-planning runner needs (was hardcoded in the example)."""
+    """Everything the stochastic-planning runner needs.
 
-    n_periods: int
-    period_days: float
+    Dynamics run at **daily** resolution over ``horizon_days`` days; committed setpoints are
+    piecewise-constant over ``regime_length_days``-day regimes. ``calibration_window_days`` is
+    the length of each calibration forward run (decoupled from the daily dynamics step).
+    """
+
+    horizon_days: int
+    regime_length_days: int
+    calibration_window_days: float
     base_temperature_c: float
     boiler_efficiency: float
     rated_heat_w_m2: float
@@ -49,15 +55,16 @@ class PlanningStudyParams:
         contracts = tuple(
             CropContract(
                 quantity_kg_m2=float(c["quantity_kg_m2"]),
-                due_period=int(c["due_period"]),
+                due_period=int(c["due_day"]),  # daily index within the horizon
                 price_per_kg=float(c["price_per_kg"]),
                 shortfall_penalty_per_kg=float(c["shortfall_penalty_per_kg"]),
             )
             for c in m["contracts"]
         )
         params = cls(
-            n_periods=int(m["n_periods"]),
-            period_days=float(m["period_days"]),
+            horizon_days=int(m["horizon_days"]),
+            regime_length_days=int(m["regime_length_days"]),
+            calibration_window_days=float(m["calibration_window_days"]),
             base_temperature_c=float(m["base_temperature_c"]),
             boiler_efficiency=float(m["boiler_efficiency"]),
             rated_heat_w_m2=float(m["rated_heat_w_m2"]),
@@ -85,8 +92,10 @@ class PlanningStudyParams:
         return params
 
     def validate(self) -> None:
-        if self.n_periods <= 0:
-            raise ValueError("n_periods must be positive")
+        if self.horizon_days <= 0:
+            raise ValueError("horizon_days must be positive")
+        if self.regime_length_days <= 0:
+            raise ValueError("regime_length_days must be positive")
         if self.min_temperature_c >= self.max_temperature_c:
             raise ValueError("min_temperature_c must be below max_temperature_c")
         if len(self.calibration_setpoints_c) != len(self.calibration_light_w_m2):
@@ -99,6 +108,9 @@ class PlanningStudyParams:
             raise ValueError("scenario grid axes must be non-empty")
         if not self.contracts:
             raise ValueError("at least one contract is required")
+        for contract in self.contracts:
+            if not (1 <= contract.due_period <= self.horizon_days):
+                raise ValueError("contract due_day must be within [1, horizon_days]")
 
 
 @dataclass(frozen=True)
