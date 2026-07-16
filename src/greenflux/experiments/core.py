@@ -9,6 +9,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from greenflux.problems.greenhouse import GreenhouseProblem, GreenhouseProblemResult
+from greenflux.provenance import RunProvenance
 from greenflux.weather.schema import WeatherDataset
 
 
@@ -72,6 +73,16 @@ class GreenhouseExperimentResult:
             "tags": list(self.experiment.tags),
             "parameters": dict(self.experiment.parameters),
             "notes": self.experiment.notes,
+            "provenance": RunProvenance.create(
+                kind="experiment",
+                run_id=self.experiment.experiment_id,
+                project_id=self.experiment.problem.project.project_id,
+                metrics={} if objective is None else {"objective_score": objective.score},
+                tags=self.experiment.tags,
+                notes=self.experiment.notes,
+                created_at_utc=self.created_at_utc,
+                greenflux_version=self.greenflux_version,
+            ).to_dict(),
         }
 
     def write_summary(self, path: str | Path) -> Path:

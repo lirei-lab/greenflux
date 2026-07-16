@@ -97,6 +97,10 @@ class ProblemExperimentTest(unittest.TestCase):
         self.assertEqual(summary["problem_id"], "experiment_problem")
         self.assertEqual(summary["record_count"], 3)
         self.assertIn("final_observation", summary)
+        # shared run-record provenance (same envelope as studies)
+        self.assertEqual(summary["provenance"]["kind"], "experiment")
+        self.assertEqual(summary["provenance"]["run_id"], "short_replay")
+        self.assertEqual(summary["provenance"]["project_id"], summary["project_id"])
         with tempfile.TemporaryDirectory() as directory:
             path = result.write_summary(Path(directory) / "summary.json")
             self.assertTrue(path.exists())
