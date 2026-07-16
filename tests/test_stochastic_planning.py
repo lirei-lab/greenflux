@@ -14,7 +14,7 @@ except ImportError:
     HAS_CVXPY = False
 
 
-def _inputs(n_periods=4):
+def _inputs(n_days=8, regime_length_days=4):
     coeffs = MacroCoefficients(
         gas_kwh_per_degreeday_m2=0.5,
         biomass_kg_per_light_mol=0.02,
@@ -22,14 +22,14 @@ def _inputs(n_periods=4):
     )
     scenarios = (
         PlanningScenario(
-            period_outdoor_temperature_c=(8.0,) * n_periods,
-            period_solar_light_sum_mol_m2_day=(15.0,) * n_periods,
+            period_outdoor_temperature_c=(8.0,) * n_days,
+            period_solar_light_sum_mol_m2_day=(15.0,) * n_days,
             gas_price_per_kwh=0.04,
             probability=0.5,
         ),
         PlanningScenario(
-            period_outdoor_temperature_c=(6.0,) * n_periods,
-            period_solar_light_sum_mol_m2_day=(12.0,) * n_periods,
+            period_outdoor_temperature_c=(6.0,) * n_days,
+            period_solar_light_sum_mol_m2_day=(12.0,) * n_days,
             gas_price_per_kwh=0.08,
             probability=0.5,
         ),
@@ -37,14 +37,14 @@ def _inputs(n_periods=4):
     contracts = (
         CropContract(
             quantity_kg_m2=2.0,
-            due_period=n_periods,
+            due_period=n_days,  # due on the last day (day index)
             price_per_kg=3.0,
             shortfall_penalty_per_kg=5.0,
         ),
     )
     return PlanningInputs(
-        n_periods=n_periods,
-        period_days=7.0,
+        n_days=n_days,
+        regime_length_days=regime_length_days,
         base_temperature_c=10.0,
         min_temperature_c=16.0,
         max_temperature_c=24.0,
@@ -57,7 +57,7 @@ def _inputs(n_periods=4):
         boiler_efficiency=0.9,
         light_kwh_per_w=0.024,
         co2_kg_per_ppm=1e-4,
-        cdd_required_per_contract={n_periods: 300.0},
+        cdd_required_per_contract={n_days: 40.0},
         coefficients=coeffs,
         scenarios=scenarios,
         contracts=contracts,
@@ -66,13 +66,19 @@ def _inputs(n_periods=4):
 
 @unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
 class SolveStochasticPlanTest(unittest.TestCase):
-    def test_solves_to_optimal_and_respects_bounds(self):
-        result = solve_stochastic_plan(_inputs())
+    def test_solves_and_returns_one_value_per_regime(self):
+        result = solve_stochastic_plan(_inputs(n_days=8, regime_length_days=4))
         self.assertEqual(result.status, "optimal")
+        # 8 days / 4-day regime -> 2 committed regime values (weekly-style commitment)
+        self.assertEqual(len(result.temperature_c), 2)
         for t in result.temperature_c:
             self.assertGreaterEqual(t, 16.0 - 1e-6)
             self.assertLessEqual(t, 24.0 + 1e-6)
-        self.assertEqual(len(result.temperature_c), 4)
+
+    def test_partial_last_regime_counted(self):
+        # 10 days / 4-day regime -> 3 regimes (4 + 4 + 2)
+        result = solve_stochastic_plan(_inputs(n_days=10, regime_length_days=4))
+        self.assertEqual(len(result.temperature_c), 3)
 
     def test_higher_gas_price_weakly_lowers_temperature(self):
         cheap = _inputs()
