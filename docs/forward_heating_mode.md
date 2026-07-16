@@ -97,5 +97,3 @@ CO2 / lighting / ventilation / heat-pump as closed-loop capacity-limited actuato
 `project-run --mode forward` CLI flag; on/off-hysteresis control; active cooling. Each
 reuses the actuator + controller + ledger pattern established here.
 
-Spec: `docs/superpowers/specs/2026-07-09-forward-heating-mode-design.md`.
-Plan: `docs/superpowers/plans/2026-07-09-forward-heating-mode.md`.

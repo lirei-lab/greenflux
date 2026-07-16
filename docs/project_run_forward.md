@@ -64,7 +64,5 @@ totals: `heat_delivered_kwh_m2`, `fuel_gas_kwh_m2`, `fan_electricity_kwh_m2`,
 the "usable models with realistic consumptions" deliverable — driven by capacity-limited,
 efficiency-accounted actuators rather than replayed measured signals.
 
-Design docs: `docs/superpowers/specs/2026-07-13-forward-control-schema-design.md` (4a),
-`docs/superpowers/specs/2026-07-14-project-run-forward-mode-design.md` (4b). Actuator
-internals: `docs/forward_heating_mode.md`, `docs/forward_ventilation_mode.md`,
+Actuator internals: `docs/forward_heating_mode.md`, `docs/forward_ventilation_mode.md`,
 `docs/forward_co2_mode.md`.

@@ -84,5 +84,3 @@ Closed-loop CO2 dosing (and, with it, the deferred CO2 signal-shaping reconcilia
 needs a stateful builder input schedule); on/off-hysteresis control; a `project-run
 --mode forward` CLI flag.
 
-Spec: `docs/superpowers/specs/2026-07-10-forward-ventilation-cooling-design.md`.
-Plan: `docs/superpowers/plans/2026-07-10-forward-ventilation-cooling.md`.

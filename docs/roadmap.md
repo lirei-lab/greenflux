@@ -46,25 +46,22 @@ the study layer makes it declarative, parameterized and CLI-runnable.
   scenarios. The forward simulator only **calibrates** the macro coefficients and **validates**
   realizability; the low-level control follows. Modules: `analysis/economics.py`,
   `analysis/scenarios.py`, `analysis/planning_surrogate.py`, `analysis/stochastic_planning.py`.
-  Spec/plan: `docs/superpowers/{specs,plans}/2026-07-14-stochastic-optimal-planning*.md`.
 - **Anomaly detection** (`type: anomaly_detection`, `studies/anomaly_led_demo/`). Injects sensor
   drift, equipment degradation, and ventilation over-exchange into a forward run; detects via
   residual CUSUM/z-score and **classifies** the subsystem using physics discriminators
   (cross-channel consistency + controller saturation + vent correlation). Subpackage
   `analysis/anomaly/` (faults, detectors, residuals, classify). Ground-truth scored
-  (4/4 in the shipped scenario). Spec/plan:
-  `docs/superpowers/{specs,plans}/2026-07-14-anomaly-detection*.md`.
+  (4/4 in the shipped scenario).
 
-The `studies/` layer itself (schema/params/store/paths/runners + `greenflux study run`) is
-specced at `docs/superpowers/{specs,plans}/2026-07-15-first-class-studies*.md`.
+### Reconciled: `studies/` and the experiment framework share one run-record
 
-### Deferred: reconcile `studies/` with the experiment framework
-
-`studies/` overlaps with the existing `Project → Problem → Experiment → Benchmark` layer
-(`greenflux.{problems,experiments,benchmarks}`) — both are "a reproducible question over a
-project." Studies are the declarative/CLI front; experiments are the programmatic run-record.
-A future refactor could have study runners emit `GreenhouseExperiment` provenance so the two
-share one run-record shape. Deferred; not urgent. See [experiment_framework.md](experiment_framework.md).
+`studies/` and the `Project → Problem → Experiment → Benchmark` layer
+(`greenflux.{problems,experiments,benchmarks}`) both express "a reproducible question over a
+project" — at different granularities (a study is a multi-run analysis; an experiment is one
+problem-run). They are reconciled through a shared provenance envelope
+(`greenflux.provenance.RunProvenance`): an experiment summary carries a `provenance` block and a
+study result is `{"provenance": {...}, "result": {...}}` with the same block. See
+[studies.md](studies.md) and [experiment_framework.md](experiment_framework.md).
 
 ### Follow-ups these studies surfaced (deferred)
 

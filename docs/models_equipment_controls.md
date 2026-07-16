@@ -214,4 +214,3 @@ See `docs/usable_physical_models.md`, `docs/calibration_forcing_reconciliation.m
 - Running forward: `docs/project_run_forward.md`.
 - Calibration: `docs/usable_physical_models.md`,
   `docs/calibration_forcing_reconciliation.md`.
-- Design specs & plans: `docs/superpowers/specs/`, `docs/superpowers/plans/`.

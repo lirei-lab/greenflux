@@ -154,10 +154,14 @@ The `Problem → Experiment → Benchmark` layer is the **programmatic** workflo
 step-able environments, provenance and metric thresholds). There is also a **declarative**
 sibling — `studies/<id>/study.json`, run with `greenflux study run` — that packages a named
 analysis *pipeline* (stochastic planning, anomaly detection) with its parameters and writes a
-result file, without writing Python. The two overlap ("a reproducible question over a project");
-studies are the declarative/CLI front, experiments the programmatic run-record. See
-[studies.md](studies.md); reconciling the two (study runners emitting experiment provenance) is
-a deferred roadmap item.
+result file, without writing Python. The two express "a reproducible question over a project" at
+different granularities (a study is a multi-run analysis; an experiment is one problem-run).
+
+They share **one run-record shape**: `greenflux.provenance.RunProvenance`. An experiment summary
+carries a `provenance` block; a study result is `{"provenance": {...}, "result": {...}}` with the
+same block (`kind`, `run_id`, `project_id`, `greenflux_version`, `created_at_utc`, `metrics`). A
+report or benchmark consumer sees the same provenance envelope from either layer. See
+[studies.md](studies.md).
 
 ## Dataset Generation Contract
 

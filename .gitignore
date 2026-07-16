@@ -46,3 +46,6 @@ vendor/
 
 # Study run outputs
 studies/*/results/
+
+# AI process artifacts (superpowers specs/plans) — kept local, not published
+docs/superpowers/

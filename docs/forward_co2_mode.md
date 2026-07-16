@@ -77,5 +77,3 @@ via the stateful `CO2DosingMemory`) — that is an independent follow-up needing
 builder input schedule. Other follow-ups: on/off-hysteresis; a `project-run --mode forward`
 CLI flag; local/sensor-blend CO2 control (this doser acts on global air CO2).
 
-Spec: `docs/superpowers/specs/2026-07-13-forward-co2-dosing-design.md`.
-Plan: `docs/superpowers/plans/2026-07-13-forward-co2-dosing.md`.

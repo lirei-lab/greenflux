@@ -46,12 +46,16 @@ project." They differ in shape and intended user:
 | Best for | Control/RL, dataset generation, metric benchmarking | "Run this named analysis on a project with these params, give me a result file" |
 | Extends | An objective + environment you compose | A fixed set of study types (currently two) |
 
-A study runner today drives a whole self-contained pipeline (e.g. *calibrate → plan →
-validate*), not a single environment step, which is why it is a distinct layer rather than a
-thin wrapper over `experiments`. The honest overlap is noted as a roadmap follow-up
-([roadmap.md](roadmap.md)): study runners could in future emit `GreenhouseExperiment`
-provenance so the two layers share one run-record shape. That reconciliation is deferred, not
-done.
+A study runner drives a whole self-contained pipeline (e.g. *calibrate → plan → validate*), not
+a single environment step, which is why it is a distinct layer rather than a thin wrapper over
+`experiments`.
+
+**Shared run-record.** The two layers are reconciled through one provenance envelope
+(`greenflux.provenance.RunProvenance`): an experiment summary carries a `provenance` block, and a
+study result *is* `{"provenance": {...}, "result": {...}}` with the same block. Both record
+`kind` (`"experiment"` / `"study"`), `run_id`, `project_id`, `greenflux_version`,
+`created_at_utc` and headline `metrics`. So the two layers differ in granularity but share one
+run-record shape — a benchmark or report consumer sees the same provenance from either.
 
 ## The `study.json` schema
 
@@ -80,8 +84,11 @@ greenflux study run studies/anomaly_led_demo/study.json --run-id my_run
 ```
 
 Flags: `--projects-root` (default `projects`), `--data-root` (default `data/raw`), `--run-id`
-(default a UTC timestamp). The result is written to
-`studies/<study_id>/results/<run_id>/result.json` (these result folders are git-ignored).
+(default a UTC timestamp). The run-record is written to
+`studies/<study_id>/results/<run_id>/result.json` as
+`{"provenance": {...}, "result": {...}}` — the `provenance` block is the shared envelope
+described above; the `result` block is the analysis output documented per type below. Result
+folders are git-ignored.
 
 Programmatic:
 
@@ -107,7 +114,6 @@ development timing (linear delivery-timing constraints), while daily light integ
 govern production quantity. The nonlinear forward simulator only **calibrates** the macro
 coefficients and **validates** that the plan is realizable — the low-level control follows.
 
-Design detail: [superpowers/specs/2026-07-14-stochastic-optimal-planning-design.md](superpowers/specs/2026-07-14-stochastic-optimal-planning-design.md).
 
 `params` (see `greenflux.studies.params.PlanningStudyParams`):
 
@@ -138,7 +144,6 @@ Injects operational anomalies into a forward run and detects/classifies them fro
 model-vs-observed residuals plus controller-saturation signals. Ground truth is known (the fault
 is injected), so detection is scored: detected?, correct type?, latency.
 
-Design detail: [superpowers/specs/2026-07-14-anomaly-detection-design.md](superpowers/specs/2026-07-14-anomaly-detection-design.md).
 
 Three fault types, each a physics discriminator:
 
