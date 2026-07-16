@@ -18,14 +18,16 @@ For the schema and how to run any study, see [../../docs/studies.md](../../docs/
 ### The macro crop model (the decision model)
 
 The optimizer does **not** reason about hourly thermodynamics. It uses a *macro* crop model
-built on two agronomic aggregates:
+built on two agronomic aggregates, both of which are naturally **daily** quantities:
 
 - **Degree-days (thermal time).** Development speed of a tomato crop is driven by accumulated
   temperature above a base (here `base_temperature_c = 10 °C`). More degree-days ⇒ faster
   maturation ⇒ a delivery can be met earlier. Degree-days govern **timing**.
 - **Daily Light Integral (DLI) + CO₂.** Assimilation (biomass production) is driven by the
-  light sum reaching the crop (solar + supplemental lamps) and CO₂ enrichment. These govern
-  the **quantity** produced.
+  daily light sum reaching the crop (solar + supplemental lamps) and CO₂ enrichment. These
+  govern the **quantity** produced. The classic greenhouse rule of thumb is *1 % more light →
+  ~0.7–1 % more yield* ([Marcelis et al., 2006](https://research.wur.nl/en/publications/improving-radiation-use-efficiency-in-greenhouse-production-syste/)),
+  a relationship on the **daily** light integral.
 
 Both relationships are calibrated to be *linear*, which is what makes the plan a small, exactly
 solvable optimization instead of a search over a nonlinear simulator.
@@ -47,17 +49,37 @@ ensemble — not a single forecast.
 
 ## 2. Management / decision methodology
 
-The decision is a **two-stage stochastic program** (a standard operations-research method for
-committing to a plan before uncertainty resolves):
+### Temporal resolution (why daily dynamics, weekly commitment)
 
-- **First stage — here-and-now (the plan we commit to).** Weekly management targets, chosen
-  *before* knowing which scenario occurs, and identical across scenarios:
-  - `temperature_c[week]` → sets degree-days and heating cost,
-  - `light_w_m2[week]` → supplemental lighting (adds to DLI, costs electricity),
-  - `co2_ppm[week]` → enrichment (adds to production, costs CO₂).
+The decision follows the standard **two-time-scale decomposition** of greenhouse optimal
+control ([van Henten & Bontsema](https://www.sciencedirect.com/science/article/pii/S1474667017486502)):
+a *slow* crop/decision layer and a *fast* sub-daily climate layer. This study is the slow
+layer; the fast climate dynamics are left to the forward simulator.
+
+- **Dynamics and drivers run at DAILY resolution.** Degree-days, DLI, energy cost and weather
+  are daily aggregates — this integrates the real day-to-day weather (cold snaps, cloudy days)
+  that a weekly average would smear away, and it matches the standard practice of sampling the
+  crop layer every 24 h so the setpoint is a *daily* target
+  ([daily-setpoint optimization, MDPI Agriculture 2025](https://www.mdpi.com/2077-0472/15/9/939)).
+- **Committed targets are piecewise-constant over weekly regimes.** The plan commits one
+  temperature / light / CO₂ value per `regime_length_days` (= 7) block, not a fresh value each
+  day. This matches how growers commit tactical setpoints and the ~7-day tomato truss rhythm,
+  and avoids a plan that thrashes day-to-day.
+- **Contracts are due on specific days**, layered on the daily cumulative state — matching the
+  weekly cadence of harvest-forecast/supply-planning systems
+  ([itk PRESTO](https://www.itk.fr/en/featured/presto-tomato-harvest-forecast-is-key-to-plan-supply-chain-and-market-price-of-tomatoes/)).
+
+### Two-stage stochastic program
+
+- **First stage — here-and-now (the plan we commit to).** Per-**regime** (weekly) management
+  targets, chosen *before* knowing which scenario occurs, identical across scenarios:
+  - `temperature_c[regime]` → sets daily degree-days and heating cost,
+  - `light_w_m2[regime]` → supplemental lighting (adds to DLI, costs electricity),
+  - `co2_ppm[regime]` → enrichment (adds to production, costs CO₂).
+  Each committed value applies to every day in its 7-day regime.
 - **Second stage — recourse (how each scenario plays out).** Given the committed plan, each
-  scenario realizes its own harvest, deliveries and shortfalls. These adapt to the scenario;
-  the first-stage plan does not.
+  scenario realizes its own **daily** harvest, deliveries and shortfalls. These adapt to the
+  scenario; the first-stage plan does not.
 
 The objective maximizes the **expected net margin** across scenarios:
 
@@ -101,7 +123,7 @@ is the decision output:
 
 | Output | Field | Meaning |
 |---|---|---|
-| **The plan (the decision)** | `plan_temperature_c[]`, `plan_light_w_m2[]`, `plan_co2_ppm[]` | The committed weekly management targets — the answer. |
+| **The plan (the decision)** | `plan_temperature_c[]`, `plan_light_w_m2[]`, `plan_co2_ppm[]` | The committed targets — **one value per weekly regime** (`regime_length_days`), applied to every day in the block. |
 | **Objective value** | `expected_margin` | Expected net margin (currency/m²) of the plan across scenarios. |
 | **Learned model** | `coefficients` | The macro coefficients fitted from the plant (gas/°·day, biomass/light-mol, biomass/CO₂-ppm). |
 | **Trust check** | `validation` | Macro-vs-simulator comparison: the gas-per-degree-day coefficient at realized degree-days vs. the simulator, and the planning-basis vs. realized degree-day gap. |
@@ -115,16 +137,17 @@ deliveries, read them from `PlanningResult.per_scenario_delivered_kg_m2` /
 ### Worked example (this study's actual output)
 
 ```
-status                 : optimal
-expected_margin        : -11.518   (currency/m²)
-plan_temperature_c     : [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]
+status                 : optimal   (84 daily steps, 12 weekly regimes)
+expected_margin        : -11.388   (currency/m²)
+plan_temperature_c     : [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]   (one value per week)
 plan_light_w_m2        : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 coefficients           : gas/°·day 0.0568, biomass/light-mol 0.00015, biomass/CO₂-ppm 0.0
-validation             : gas 3.141 vs 2.704 kWh/m²;  degree-days 27.0 (plan basis) vs 55.3 (realized)
+validation             : gas 3.14 vs 2.29 kWh/m²;  degree-days 25.1 (plan basis) vs 54.4 (realized)
 ```
 
-**How to read this decision.** The optimal plan sits at the **temperature floor (16 °C)** with
-**no supplemental light** every week. That is an economically defensible conclusion, not a
+**How to read this decision.** The plan runs the dynamics over **84 daily steps** but commits
+**one target per week** (12 regimes). The optimum sits at the **temperature floor (16 °C)**
+with **no supplemental light** every week — an economically defensible conclusion, not a
 degenerate one: in this cold-but-well-lit LED season the crop accumulates enough thermal time
 for the contract near the minimum setpoint, and at these prices extra heating or lighting costs
 more than the produce is worth — hence a negative expected margin. The management takeaway is
@@ -136,7 +159,7 @@ more than the produce is worth — hence a negative expected margin. The managem
 
 - The plan is optimal **for the linear macro model**, not the true plant; the `validation`
   block quantifies the gap. The macro degree-day estimate uses the temperature *setpoint*,
-  while solar gain pushes realized indoor degree-days higher (27 vs 55 above).
+  while solar gain pushes realized indoor degree-days higher (25 vs 54 above).
 - With CO₂ held at ambient during calibration, `biomass_kg_per_co2_ppm ≈ 0`, so the CO₂ lever
   carries no fitted benefit here; activating it needs calibration runs that vary interior CO₂.
 - "Production" is short-cycle dry-biomass gain, not harvested fruit; prices/contracts are

@@ -107,30 +107,35 @@ Stochastic planning needs the optional `planning` extra (cvxpy); both studies ne
 
 ## Study type: `stochastic_planning`
 
-Plans weekly macro climate targets (temperature/degree-days, supplemental light, CO2) to fulfil
-fixed delivery contracts at minimum expected cost, under weather × gas-price uncertainty. It is
-a **two-stage stochastic convex program** (cvxpy) over a *macro crop model*: degree-days govern
+Plans macro climate targets (temperature/degree-days, supplemental light, CO2) to fulfil fixed
+delivery contracts at minimum expected cost, under weather × gas-price uncertainty. It is a
+**two-stage stochastic convex program** (cvxpy) over a *macro crop model*: degree-days govern
 development timing (linear delivery-timing constraints), while daily light integral and CO2
 govern production quantity. The nonlinear forward simulator only **calibrates** the macro
 coefficients and **validates** that the plan is realizable — the low-level control follows.
+
+Following the two-time-scale decomposition of greenhouse optimal control, the dynamics and
+drivers run at **daily** resolution (integrating day-to-day weather), while committed setpoints
+are **piecewise-constant over weekly regimes** (`regime_length_days`) and contracts are due by
+day. See `studies/plan_led_demo/README.md` for the methodology, decision outputs and literature.
 
 
 `params` (see `greenflux.studies.params.PlanningStudyParams`):
 
 | Group | Keys |
 |---|---|
-| Horizon | `n_periods`, `period_days`, `base_temperature_c` |
-| Calibration | `rated_heat_w_m2`, `boiler_efficiency`, `calibration_dt_s`, `calibration_setpoints_c[]`, `calibration_light_w_m2[]` (paired, equal length) |
+| Horizon | `horizon_days`, `regime_length_days`, `base_temperature_c` |
+| Calibration | `rated_heat_w_m2`, `boiler_efficiency`, `calibration_dt_s`, `calibration_window_days`, `calibration_setpoints_c[]`, `calibration_light_w_m2[]` (paired, equal length) |
 | Levers/bounds | `min_temperature_c`, `max_temperature_c`, `max_light_w_m2`, `light_w_to_mol_m2_day`, `max_co2_ppm` |
 | Economics | `electricity_price_per_kwh`, `co2_price_per_kg`, `spot_price_per_kg`, `light_kwh_per_w`, `co2_kg_per_ppm` |
 | Development | `cdd_required` |
 | Scenarios | `temperature_offsets_c[]`, `solar_scales[]`, `gas_prices_per_kwh[]`, `seed` |
-| Contracts | `contracts[]` = `{quantity_kg_m2, due_period, price_per_kg, shortfall_penalty_per_kg}` |
+| Contracts | `contracts[]` = `{quantity_kg_m2, due_day, price_per_kg, shortfall_penalty_per_kg}` |
 
-Result: LP `status`, `expected_margin`, the committed `plan_temperature_c` / `plan_light_w_m2`
-/ `plan_co2_ppm`, the fitted macro `coefficients`, and a `validation` block comparing the
-gas-per-degree-day coefficient at realized degree-days against the simulator, plus the
-planning-basis vs. realized degree-day gap.
+Result: LP `status`, `expected_margin`, `regime_length_days`, the committed `plan_temperature_c`
+/ `plan_light_w_m2` / `plan_co2_ppm` (**one value per weekly regime**), the fitted macro
+`coefficients`, and a `validation` block comparing the gas-per-degree-day coefficient at
+realized degree-days against the simulator, plus the planning-basis vs. realized degree-day gap.
 
 Honest limitations: the macro model treats the temperature decision as the heating setpoint, so
 solar gain makes realized indoor degree-days exceed the setpoint-basis estimate (the validation
