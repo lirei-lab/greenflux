@@ -137,6 +137,20 @@ measured actuator traces when available: roof vents, screens, lighting, CO2
 dosing and a grow-pipe heating proxy. Pass `--constant-controls` to ignore those
 traces and use the CLI control arguments instead.
 
+### Run a Study
+
+A study is a declarative analysis over a project — `studies/<id>/study.json` names a project,
+picks an analysis `type` (stochastic planning or anomaly detection) and supplies its parameters.
+
+```bash
+uv run --extra simulation --extra planning greenflux study run studies/plan_led_demo/study.json
+uv run --extra simulation greenflux study run studies/anomaly_led_demo/study.json
+```
+
+Results land in `studies/<id>/results/<run_id>/result.json`. See
+[docs/studies.md](docs/studies.md) for the schema, both study types and how studies relate to
+the `Project -> Problem -> Experiment -> Benchmark` framework.
+
 ### Generate ML Datasets
 
 Use projects, scenarios or experiments to generate clean baseline traces,
@@ -195,6 +209,11 @@ layers provide deterministic simulation environments that can later be adapted
 to stochastic control, optimal control, MPC, reinforcement learning,
 observability analysis and sensor-placement experiments.
 
+For declarative, CLI-runnable analyses over a project, the `studies/` layer ships
+two study types today — `stochastic_planning` (a two-stage convex program) and
+`anomaly_detection` (residual-diagnostic fault detection). See
+[docs/studies.md](docs/studies.md).
+
 See [docs/data_generation_and_ml.md](docs/data_generation_and_ml.md) for the
 recommended dataset-generation philosophy.
 
@@ -227,6 +246,7 @@ component inventory and a full interval time series.
 
 - `simulation`: SciPy-backed adaptive ODE integration and bounded calibration.
 - `optimization`: Optuna-backed bounded parameter search.
+- `planning`: cvxpy convex solver for the `stochastic_planning` study type.
 - `data`: xarray/pandas result export.
 - `config`: Pydantic settings for strict external configuration.
 - `scenarios`: YAML scenario loading.
@@ -297,6 +317,8 @@ See [docs/flow_coupling_validation.md](docs/flow_coupling_validation.md) for the
 crop, vapour, CO2 and ventilation exchange checks.
 See [docs/experiment_framework.md](docs/experiment_framework.md) for the
 Project -> Problem -> Experiment -> Benchmark workflow.
+See [docs/studies.md](docs/studies.md) for declarative `studies/<id>/study.json`
+analyses (`greenflux study run`) and how they relate to that framework.
 See [docs/data_generation_and_ml.md](docs/data_generation_and_ml.md) for
 dataset generation, anomaly/fault, control and observability workflows.
 See [docs/data_access.md](docs/data_access.md) for instructions to obtain the

@@ -148,6 +148,17 @@ replay cases, crop calibration cases, smoke tests, anomaly-detection datasets,
 fault-diagnosis scenarios, controller comparisons and future multi-model
 comparisons.
 
+## Relationship to declarative studies
+
+The `Problem → Experiment → Benchmark` layer is the **programmatic** workflow (Python objects,
+step-able environments, provenance and metric thresholds). There is also a **declarative**
+sibling — `studies/<id>/study.json`, run with `greenflux study run` — that packages a named
+analysis *pipeline* (stochastic planning, anomaly detection) with its parameters and writes a
+result file, without writing Python. The two overlap ("a reproducible question over a project");
+studies are the declarative/CLI front, experiments the programmatic run-record. See
+[studies.md](studies.md); reconciling the two (study runners emitting experiment provenance) is
+a deferred roadmap item.
+
 ## Dataset Generation Contract
 
 When an experiment is used to generate ML-ready data, it should keep these

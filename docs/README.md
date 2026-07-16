@@ -15,6 +15,9 @@ sensor observability research.
 - [Experiment Framework](experiment_framework.md): the
   `Project -> Problem -> Experiment -> Benchmark` workflow for reproducible
   studies.
+- [Studies](studies.md): declarative `studies/<id>/study.json` analyses run over
+  a project with `greenflux study run` (stochastic planning, anomaly detection),
+  and how they relate to the experiment framework.
 - [Data Generation And ML Workflows](data_generation_and_ml.md): how to use
   GreenFlux as a simulation-based data generator for downstream algorithms.
 - [Causal And Parameter Inference](causal_and_parameter_inference.md): causal

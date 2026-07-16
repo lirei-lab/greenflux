@@ -1,0 +1,203 @@
+# Studies
+
+A **study** is a declarative analysis that runs *over* a project. It is data
+(`studies/<id>/study.json`) that names a project, picks an analysis `type`, and supplies its
+parameters. Studies are runnable from the CLI (`greenflux study run …`) and write a result
+file — no Python editing required.
+
+## The layering
+
+```
+physics model (code, systems/)                — HOW a greenhouse is simulated
+      ▲ referenced by a simulation case ("greenhouse_unit" | "greenhouse_1")
+project = greenhouse + cases (projects/<id>/project.json)   — WHICH greenhouse
+      ▲ consumed by
+study (studies/<id>/study.json)               — WHICH analysis is run on it
+```
+
+- A **project** (`greenflux.projects`) describes a greenhouse: site, geometry, envelope,
+  equipment, crop, calibration profiles and named simulation cases. It answers *what greenhouse
+  are we modelling?* See [project_structure.md](project_structure.md).
+- A **model** is the physics engine a case selects (`greenhouse_unit` or `greenhouse_1`); it is
+  code in `systems/`, referenced by name from a case. A project is not a model — it configures
+  one.
+- A **study** references a project by `project_id` and asks a concrete question of it (optimal
+  plan? operational anomaly?). It is the analysis layer, not a new greenhouse — so it does not
+  live in `projects/`.
+
+## Relationship to the experiment framework
+
+GreenFlux already has a programmatic workflow —
+`Project → Problem → Experiment → Benchmark` (see
+[experiment_framework.md](experiment_framework.md)):
+
+- `greenflux.problems` — a step-able, RL-style **environment** (project + case + objective +
+  actions/observations). The abstraction for control loops, MPC, RL and observability.
+- `greenflux.experiments` — one **reproducible run** of a problem, with provenance + metrics.
+- `greenflux.benchmarks` — many experiments compared against metric thresholds.
+
+**Studies overlap with this framework** — both are "a reproducible question asked of a
+project." They differ in shape and intended user:
+
+| | Experiment framework | Studies (`studies/`) |
+|---|---|---|
+| Form | Programmatic (Python objects) | Declarative (`study.json`) + CLI |
+| Granularity | A generic single problem-run / step-loop | A named analysis *pipeline* (many runs) behind one `type` |
+| Best for | Control/RL, dataset generation, metric benchmarking | "Run this named analysis on a project with these params, give me a result file" |
+| Extends | An objective + environment you compose | A fixed set of study types (currently two) |
+
+A study runner today drives a whole self-contained pipeline (e.g. *calibrate → plan →
+validate*), not a single environment step, which is why it is a distinct layer rather than a
+thin wrapper over `experiments`. The honest overlap is noted as a roadmap follow-up
+([roadmap.md](roadmap.md)): study runners could in future emit `GreenhouseExperiment`
+provenance so the two layers share one run-record shape. That reconciliation is deferred, not
+done.
+
+## The `study.json` schema
+
+`greenflux.studies.schema.StudyDefinition`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `study_id` | str | Identity; also the results folder name. |
+| `name` | str | Human-readable title. |
+| `project_id` | str | References `projects/<project_id>/project.json`. |
+| `type` | str | `"stochastic_planning"` or `"anomaly_detection"`. |
+| `params` | object | Type-specific; parsed + validated by the runner (see below). |
+| `metadata` | object | Free-form string map. |
+
+`validate()` rejects an unknown `type`, an empty `project_id`, unknown top-level fields, and
+(via the typed params) a malformed `params` bag.
+
+## Running a study
+
+CLI (console script or module):
+
+```bash
+greenflux study run studies/plan_led_demo/study.json
+greenflux study run studies/anomaly_led_demo/study.json --run-id my_run
+# equivalently: uv run python -m greenflux.cli study run studies/<id>/study.json
+```
+
+Flags: `--projects-root` (default `projects`), `--data-root` (default `data/raw`), `--run-id`
+(default a UTC timestamp). The result is written to
+`studies/<study_id>/results/<run_id>/result.json` (these result folders are git-ignored).
+
+Programmatic:
+
+```python
+from greenflux.studies.runners import run_study
+from greenflux.studies.store import load_study
+
+study = load_study("studies/plan_led_demo/study.json")
+result = run_study(study, projects_root="projects", data_root="data/raw")
+```
+
+`examples/run_study.py` is a minimal wrapper around exactly this.
+
+Stochastic planning needs the optional `planning` extra (cvxpy); both studies need the
+`simulation` extra (SciPy IVP). Install with `uv pip install -e ".[planning,simulation]"`.
+
+## Study type: `stochastic_planning`
+
+Plans weekly macro climate targets (temperature/degree-days, supplemental light, CO2) to fulfil
+fixed delivery contracts at minimum expected cost, under weather × gas-price uncertainty. It is
+a **two-stage stochastic convex program** (cvxpy) over a *macro crop model*: degree-days govern
+development timing (linear delivery-timing constraints), while daily light integral and CO2
+govern production quantity. The nonlinear forward simulator only **calibrates** the macro
+coefficients and **validates** that the plan is realizable — the low-level control follows.
+
+Design detail: [superpowers/specs/2026-07-14-stochastic-optimal-planning-design.md](superpowers/specs/2026-07-14-stochastic-optimal-planning-design.md).
+
+`params` (see `greenflux.studies.params.PlanningStudyParams`):
+
+| Group | Keys |
+|---|---|
+| Horizon | `n_periods`, `period_days`, `base_temperature_c` |
+| Calibration | `rated_heat_w_m2`, `boiler_efficiency`, `calibration_dt_s`, `calibration_setpoints_c[]`, `calibration_light_w_m2[]` (paired, equal length) |
+| Levers/bounds | `min_temperature_c`, `max_temperature_c`, `max_light_w_m2`, `light_w_to_mol_m2_day`, `max_co2_ppm` |
+| Economics | `electricity_price_per_kwh`, `co2_price_per_kg`, `spot_price_per_kg`, `light_kwh_per_w`, `co2_kg_per_ppm` |
+| Development | `cdd_required` |
+| Scenarios | `temperature_offsets_c[]`, `solar_scales[]`, `gas_prices_per_kwh[]`, `seed` |
+| Contracts | `contracts[]` = `{quantity_kg_m2, due_period, price_per_kg, shortfall_penalty_per_kg}` |
+
+Result: LP `status`, `expected_margin`, the committed `plan_temperature_c` / `plan_light_w_m2`
+/ `plan_co2_ppm`, the fitted macro `coefficients`, and a `validation` block comparing the
+gas-per-degree-day coefficient at realized degree-days against the simulator, plus the
+planning-basis vs. realized degree-day gap.
+
+Honest limitations: the macro model treats the temperature decision as the heating setpoint, so
+solar gain makes realized indoor degree-days exceed the setpoint-basis estimate (the validation
+block reports this). With CO2 held at ambient during calibration, `biomass_kg_per_co2_ppm ≈ 0`
+(the CO2 lever carries no fitted benefit until calibration varies interior CO2). Production is
+short-cycle dry-biomass gain, not harvested fruit.
+
+## Study type: `anomaly_detection`
+
+Injects operational anomalies into a forward run and detects/classifies them from
+model-vs-observed residuals plus controller-saturation signals. Ground truth is known (the fault
+is injected), so detection is scored: detected?, correct type?, latency.
+
+Design detail: [superpowers/specs/2026-07-14-anomaly-detection-design.md](superpowers/specs/2026-07-14-anomaly-detection-design.md).
+
+Three fault types, each a physics discriminator:
+
+- **sensor drift** — additive drift on one measured channel; the *plant is unaffected*, so
+  cross-channel consistency (other channels stay self-consistent) separates it from a real event.
+- **equipment degradation** — boiler capacity loss; the *plant is affected*, so channels shift
+  coherently and the controller saturates far more than expected.
+- **ventilation over-exchange** — a roof-opening amplification (stuck/leaky vent) whose
+  over-cooling/over-drying residual correlates with the vent state. Mirrors the documented
+  structural over-exchange finding as a self-contained injectable fault. A *constant* leak is
+  genuinely indistinguishable from under-heating; the discriminator only separates a *modulated*
+  (e.g. daytime) leak.
+
+`params` (see `greenflux.studies.params.AnomalyStudyParams`):
+
+| Group | Keys |
+|---|---|
+| Window | `window_start_day`, `window_days`, `dt_s` |
+| Plant | `rated_heat_w_m2`, `setpoint_c` |
+| Detector | `cusum_slack`, `cusum_threshold` |
+| Faults | `faults[]` — `{type: sensor_drift, channel, rate_per_hour, start_hour}` / `{type: equipment_degradation, capacity_fraction}` / `{type: ventilation_overexchange, day_opening}` |
+
+Result: per-scenario `injected` vs. `classified`, `correct`, `detected`, `latency_hours`,
+`dominant_channel`, and saturation counts, plus a `correct`/`total` tally. The shipped
+`anomaly_led_demo` scores 4/4 with no false alarm.
+
+Honest limitations: scoring is simulator-vs-simulator (injected, not field, noise); the
+classifier thresholds are tuned to the shipped scenario, not field-calibrated.
+
+## Bundled studies
+
+- `studies/plan_led_demo/study.json` — stochastic planning on `greenlight_led_bleiswijk`.
+- `studies/anomaly_led_demo/study.json` — anomaly detection on `greenlight_led_bleiswijk`.
+
+Both reproduce exactly what the (now removed) `examples/plan_stochastic_setpoints.py` and
+`examples/detect_operational_anomalies.py` scripts produced.
+
+## Adding a study type
+
+Deliberately minimal (no plugin registry). To add a type:
+
+1. Add its name to `STUDY_TYPES` in `studies/schema.py`.
+2. Add a `*StudyParams` dataclass in `studies/params.py` (typed parse + `validate()`).
+3. Add a `run_<type>_study(project, params, *, data_root)` runner in `studies/runners.py` that
+   wraps the relevant `analysis/` library, and an `elif` branch in `run_study`.
+4. Ship a `studies/<id>/study.json` and unit-test the params + dispatch.
+
+The heavy analysis logic belongs in `analysis/`; the study layer only makes it declarative,
+parameterized and CLI-runnable. Layering stays acyclic: `studies` imports from `analysis`,
+`projects`, `systems`, `weather`, `control` — never the reverse
+(guarded by `tests/test_architecture.py`).
+
+## Module map
+
+| Module | Responsibility |
+|---|---|
+| `studies/schema.py` | `StudyDefinition` + validation |
+| `studies/params.py` | `PlanningStudyParams` / `AnomalyStudyParams` typed parse |
+| `studies/store.py` | `load_study` / `save_study` |
+| `studies/paths.py` | `study_results_dir` |
+| `studies/runners.py` | `run_study` dispatch + the two runners |
+| `cli.py` | `greenflux study run` subcommand |
