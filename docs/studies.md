@@ -181,6 +181,9 @@ classifier thresholds are tuned to the shipped scenario, not field-calibrated.
 Both reproduce exactly what the (now removed) `examples/plan_stochastic_setpoints.py` and
 `examples/detect_operational_anomalies.py` scripts produced.
 
+Each bundled study has a folder `README.md` explaining its concepts, models, methodology and
+decision outputs: `studies/plan_led_demo/README.md`, `studies/anomaly_led_demo/README.md`.
+
 ## Adding a study type
 
 Deliberately minimal (no plugin registry). To add a type:
