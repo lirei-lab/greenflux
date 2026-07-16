@@ -28,6 +28,7 @@ from greenflux.projects.builder import (
     resolve_project_weather,
 )
 from greenflux.projects.store import load_project
+from greenflux.provenance import RunProvenance
 from greenflux.simulators.forward import ForwardRecord, simulate_forward
 from greenflux.studies.params import AnomalyStudyParams, PlanningStudyParams
 from greenflux.studies.schema import StudyDefinition
@@ -58,16 +59,38 @@ def _resolve_weather(project, *, data_root):
     return resolve_project_weather(project, data_root=data_root)
 
 
+def _study_metrics(study_type: str, result: dict) -> dict:
+    """A few headline scalars from a study result, for the provenance envelope."""
+
+    if study_type == "stochastic_planning":
+        return {k: result.get(k) for k in ("status", "expected_margin") if k in result}
+    if study_type == "anomaly_detection":
+        return {k: result.get(k) for k in ("correct", "total") if k in result}
+    return {}
+
+
 def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) -> dict:
-    """Validate, resolve the project, and dispatch to the study-type runner."""
+    """Validate, resolve the project, dispatch, and wrap the analysis in a run-record.
+
+    Returns a run-record ``{"provenance": {...}, "result": {...}}`` whose provenance block is
+    the same envelope emitted by the experiment framework — one shared run-record shape.
+    """
 
     study.validate()
     project = _resolve_project(study.project_id, projects_root=projects_root)
     if study.type == "stochastic_planning":
-        return run_planning_study(project, study.params, data_root=data_root)
-    if study.type == "anomaly_detection":
-        return run_anomaly_study(project, study.params, data_root=data_root)
-    raise ValueError(f"unknown study type '{study.type}'")
+        result = run_planning_study(project, study.params, data_root=data_root)
+    elif study.type == "anomaly_detection":
+        result = run_anomaly_study(project, study.params, data_root=data_root)
+    else:
+        raise ValueError(f"unknown study type '{study.type}'")
+    provenance = RunProvenance.create(
+        kind="study",
+        run_id=study.study_id,
+        project_id=study.project_id,
+        metrics=_study_metrics(study.type, result),
+    )
+    return {"provenance": provenance.to_dict(), "result": result}
 
 
 # --- planning runner (ported from the stochastic-planning example) ---
