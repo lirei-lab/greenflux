@@ -14,8 +14,8 @@ def _planning_params(**over):
         light_w_to_mol_m2_day=0.05, max_co2_ppm=400.0,
         electricity_price_per_kwh=0.20, co2_price_per_kg=0.10, spot_price_per_kg=1.0,
         light_kwh_per_w=0.024, co2_kg_per_ppm=1e-4, cdd_required=400.0,
-        temperature_offsets_c=[-3.0, 0.0, 3.0], solar_scales=[1.0],
-        gas_prices_per_kwh=[0.04, 0.08], seed=7,
+        n_scenarios=24, temperature_season_sigma_c=2.0, temperature_ar1_rho=0.7,
+        gas_price_mean=0.06, gas_price_sigma_log=0.3, seed=7,
         contracts=[{"quantity_kg_m2": 1.5, "due_day": 84, "price_per_kg": 3.0,
                     "shortfall_penalty_per_kg": 6.0}],
     )
@@ -43,9 +43,15 @@ class PlanningParamsTest(unittest.TestCase):
         p = PlanningStudyParams.from_mapping(_planning_params())
         self.assertEqual(p.horizon_days, 84)
         self.assertEqual(p.regime_length_days, 7)
+        self.assertEqual(p.n_scenarios, 24)
+        self.assertEqual(p.temperature_ar1_rho, 0.7)
         self.assertEqual(len(p.contracts), 1)
         self.assertEqual(p.contracts[0].quantity_kg_m2, 1.5)
         self.assertEqual(p.contracts[0].due_period, 84)  # due_day mapped to the day index
+
+    def test_nonpositive_scenarios_rejected(self):
+        with self.assertRaises(ValueError):
+            PlanningStudyParams.from_mapping(_planning_params(n_scenarios=0))
 
     def test_mismatched_calibration_lists_rejected(self):
         with self.assertRaises(ValueError):

@@ -43,9 +43,11 @@ class PlanningStudyParams:
     light_kwh_per_w: float
     co2_kg_per_ppm: float
     cdd_required: float
-    temperature_offsets_c: tuple[float, ...]
-    solar_scales: tuple[float, ...]
-    gas_prices_per_kwh: tuple[float, ...]
+    n_scenarios: int
+    temperature_season_sigma_c: float
+    temperature_ar1_rho: float
+    gas_price_mean: float
+    gas_price_sigma_log: float
     seed: int
     contracts: tuple[CropContract, ...]
 
@@ -82,9 +84,11 @@ class PlanningStudyParams:
             light_kwh_per_w=float(m["light_kwh_per_w"]),
             co2_kg_per_ppm=float(m["co2_kg_per_ppm"]),
             cdd_required=float(m["cdd_required"]),
-            temperature_offsets_c=tuple(float(x) for x in m["temperature_offsets_c"]),
-            solar_scales=tuple(float(x) for x in m["solar_scales"]),
-            gas_prices_per_kwh=tuple(float(x) for x in m["gas_prices_per_kwh"]),
+            n_scenarios=int(m["n_scenarios"]),
+            temperature_season_sigma_c=float(m["temperature_season_sigma_c"]),
+            temperature_ar1_rho=float(m["temperature_ar1_rho"]),
+            gas_price_mean=float(m["gas_price_mean"]),
+            gas_price_sigma_log=float(m["gas_price_sigma_log"]),
             seed=int(m["seed"]),
             contracts=contracts,
         )
@@ -104,8 +108,10 @@ class PlanningStudyParams:
             )
         if not self.calibration_setpoints_c:
             raise ValueError("need at least one calibration run")
-        if not (self.temperature_offsets_c and self.solar_scales and self.gas_prices_per_kwh):
-            raise ValueError("scenario grid axes must be non-empty")
+        if self.n_scenarios <= 0:
+            raise ValueError("n_scenarios must be positive")
+        if not (0.0 <= self.temperature_ar1_rho < 1.0):
+            raise ValueError("temperature_ar1_rho must be in [0, 1)")
         if not self.contracts:
             raise ValueError("at least one contract is required")
         for contract in self.contracts:

@@ -24,9 +24,11 @@
     "light_kwh_per_w": 0.024,
     "co2_kg_per_ppm": 1e-4,
     "cdd_required": 403.2,
-    "temperature_offsets_c": [-3.0, 0.0, 3.0],
-    "solar_scales": [1.0],
-    "gas_prices_per_kwh": [0.04, 0.08],
+    "n_scenarios": 24,
+    "temperature_season_sigma_c": 2.0,
+    "temperature_ar1_rho": 0.7,
+    "gas_price_mean": 0.06,
+    "gas_price_sigma_log": 0.3,
     "seed": 7,
     "contracts": [
       {"quantity_kg_m2": 1.5, "due_day": 84, "price_per_kg": 3.0, "shortfall_penalty_per_kg": 6.0}

@@ -13,7 +13,11 @@ from greenflux.analysis.anomaly.detectors import cusum_first_alarm
 from greenflux.analysis.anomaly.faults import SensorDrift
 from greenflux.analysis.anomaly.residuals import build_residuals
 from greenflux.analysis.planning_surrogate import MacroObservation, fit_macro_coefficients
-from greenflux.analysis.scenarios import aggregate_weather_to_periods, build_scenarios
+from greenflux.analysis.scenarios import (
+    aggregate_weather_to_periods,
+    estimate_weather_variability,
+    sample_scenarios,
+)
 from greenflux.analysis.stochastic_planning import PlanningInputs, solve_stochastic_plan
 from greenflux.constants import celsius_to_kelvin, kelvin_to_celsius
 from greenflux.control.heating_actuator import HeatingActuator
@@ -186,13 +190,20 @@ def run_planning_study(project, params, *, data_root) -> dict:
         )
     coeffs = fit_macro_coefficients(observations, boiler_efficiency=p.boiler_efficiency)
 
-    # Scenarios carry per-day outdoor temperature + solar DLI over the horizon.
-    scenarios = build_scenarios(
+    # Monte Carlo scenarios: per-day weather (temperature AR(1) + seasonal offset, lognormal
+    # solar) + lognormal gas price, each weighted 1/N. Day-to-day variability is estimated
+    # from the dataset itself; seasonal/price uncertainty is parameterized.
+    temp_daily_sigma, solar_rel_sigma = estimate_weather_variability(days)
+    scenarios = sample_scenarios(
         days,
-        temperature_offsets_c=p.temperature_offsets_c,
-        solar_scales=p.solar_scales,
-        gas_prices_per_kwh=p.gas_prices_per_kwh,
+        n_scenarios=p.n_scenarios,
         seed=p.seed,
+        temperature_season_sigma_c=p.temperature_season_sigma_c,
+        temperature_ar1_rho=p.temperature_ar1_rho,
+        temperature_daily_sigma_c=temp_daily_sigma,
+        solar_relative_sigma=solar_rel_sigma,
+        gas_price_mean=p.gas_price_mean,
+        gas_price_sigma_log=p.gas_price_sigma_log,
     )
     inputs = PlanningInputs(
         n_days=p.horizon_days,
