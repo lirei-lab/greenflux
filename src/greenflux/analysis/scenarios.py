@@ -1,13 +1,18 @@
-"""Per-period weather aggregation + a seeded scenario ensemble for planning.
+"""Per-period weather aggregation + a Monte Carlo scenario ensemble for planning.
 
-Aggregates raw weather into weekly (mean outdoor temperature, solar light sum) tuples,
-then builds a discrete ensemble of (weather offset, solar scale, gas price) scenarios.
-The RNG is seeded for reproducibility. Probabilities are uniform over the grid.
+Aggregates raw weather into per-day (mean outdoor temperature, solar light sum) buckets, then
+draws a Monte Carlo ensemble of (weather, gas-price) scenarios. Each sampled scenario carries
+uniform weight 1/N — the Monte Carlo / sample-average-approximation estimator of the
+expectation, so no per-scenario probability need be computed. The RNG is seeded for
+reproducibility. Weather perturbations use day-to-day variability estimated from the dataset
+itself (temperature via a stationary AR(1) process for realistic cold/warm spells, plus a
+per-scenario seasonal offset; solar via a per-day lognormal multiplier); the gas price is a
+per-scenario lognormal draw.
 """
 
 from __future__ import annotations
 
-import itertools
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -76,32 +81,86 @@ def aggregate_weather_to_periods(
     return tuple(periods)
 
 
-def build_scenarios(
+def estimate_weather_variability(
+    base_periods: tuple[PeriodWeather, ...],
+) -> tuple[float, float]:
+    """Estimate day-to-day (temperature °C, solar relative) innovation scales from the data.
+
+    Uses first differences of the daily series as a trend-robust estimate of the day-to-day
+    innovation standard deviation (dividing by √2 assumes roughly independent daily innovations).
+    Returns ``(temperature_daily_sigma_c, solar_relative_sigma)``.
+    """
+
+    temps = np.asarray([p.mean_outdoor_temperature_c for p in base_periods], dtype=float)
+    solars = np.asarray([p.solar_light_sum_mol_m2_day for p in base_periods], dtype=float)
+    if len(temps) < 2:
+        return 0.0, 0.0
+    temp_sigma = float(np.std(np.diff(temps)) / math.sqrt(2.0))
+    mean_solar = float(np.mean(solars))
+    solar_sigma = float(np.std(np.diff(solars)) / math.sqrt(2.0))
+    solar_relative_sigma = solar_sigma / mean_solar if mean_solar > 0 else 0.0
+    return temp_sigma, solar_relative_sigma
+
+
+def sample_scenarios(
     base_periods: tuple[PeriodWeather, ...],
     *,
-    temperature_offsets_c: tuple[float, ...],
-    solar_scales: tuple[float, ...],
-    gas_prices_per_kwh: tuple[float, ...],
+    n_scenarios: int,
     seed: int,
+    temperature_season_sigma_c: float,
+    temperature_ar1_rho: float,
+    temperature_daily_sigma_c: float,
+    solar_relative_sigma: float,
+    gas_price_mean: float,
+    gas_price_sigma_log: float,
 ) -> tuple[PlanningScenario, ...]:
-    """Cartesian ensemble of (temp offset, solar scale, gas price) over base periods."""
+    """Draw a Monte Carlo ensemble of weather × gas-price scenarios (each weighted 1/N).
 
-    rng = np.random.default_rng(seed)  # deterministic; reserved for future stochastic jitter
-    _ = rng
-    combos = list(itertools.product(temperature_offsets_c, solar_scales, gas_prices_per_kwh))
-    prob = 1.0 / len(combos)
+    Per scenario: a seasonal temperature offset ``N(0, σ_season)`` plus a stationary AR(1)
+    daily deviation (marginal std ``σ_day``, persistence ``ρ``) → realistic cold/warm spells;
+    a per-day lognormal solar multiplier with relative std ``σ_solar`` (mean 1); and a
+    lognormal gas price with mean ``gas_price_mean`` and log-std ``σ_log``.
+    """
+
+    if n_scenarios <= 0:
+        raise ValueError("n_scenarios must be positive")
+    rng = np.random.default_rng(seed)
+    n_days = len(base_periods)
+    base_temp = np.asarray([p.mean_outdoor_temperature_c for p in base_periods], dtype=float)
+    base_solar = np.asarray([p.solar_light_sum_mol_m2_day for p in base_periods], dtype=float)
+    rho = float(temperature_ar1_rho)
+    innov_std = temperature_daily_sigma_c * math.sqrt(max(0.0, 1.0 - rho * rho))
+    probability = 1.0 / n_scenarios
+
     scenarios = []
-    for d_temp, s_scale, price in combos:
+    for _ in range(n_scenarios):
+        # seasonal offset (inter-scenario shift) + AR(1) daily deviations
+        offset = rng.normal(0.0, temperature_season_sigma_c)
+        deviations = np.empty(n_days)
+        prev = rng.normal(0.0, temperature_daily_sigma_c) if n_days else 0.0
+        for day in range(n_days):
+            if day == 0:
+                deviations[day] = prev
+            else:
+                prev = rho * prev + rng.normal(0.0, innov_std)
+                deviations[day] = prev
+        temperature = base_temp + offset + deviations
+
+        # per-day lognormal solar multiplier with mean 1 and relative std ~ σ_solar
+        s = solar_relative_sigma
+        solar_mult = np.exp(rng.normal(0.0, s, size=n_days) - 0.5 * s * s)
+        solar = np.maximum(0.0, base_solar * solar_mult)
+
+        # lognormal gas price with mean gas_price_mean
+        g = gas_price_sigma_log
+        gas_price = gas_price_mean * math.exp(rng.normal(0.0, g) - 0.5 * g * g)
+
         scenarios.append(
             PlanningScenario(
-                period_outdoor_temperature_c=tuple(
-                    p.mean_outdoor_temperature_c + d_temp for p in base_periods
-                ),
-                period_solar_light_sum_mol_m2_day=tuple(
-                    p.solar_light_sum_mol_m2_day * s_scale for p in base_periods
-                ),
-                gas_price_per_kwh=price,
-                probability=prob,
+                period_outdoor_temperature_c=tuple(float(x) for x in temperature),
+                period_solar_light_sum_mol_m2_day=tuple(float(x) for x in solar),
+                gas_price_per_kwh=float(gas_price),
+                probability=probability,
             )
         )
     return tuple(scenarios)
