@@ -34,16 +34,43 @@ solvable optimization instead of a search over a nonlinear simulator.
 
 ### Delivery contracts (the management objective)
 
-The greenhouse commits to delivering quantities `Q_k` of produce by given weeks `w_k`, at a
-contract price. Under-delivery is penalized; surplus is sold at a lower spot price. This is the
-economic driver: the plan trades **energy cost** against **contract fulfilment**.
+We model a **marketing / forward contract**, the common instrument in fresh-produce supply:
+a price, quantity and delivery schedule fixed *before* harvest, which removes the grower's
+price and market-access uncertainty
+([USDA ERS](https://www.ers.usda.gov/amber-waves/2019/july/marketing-and-production-contracts-are-widely-used-in-u-s-agriculture),
+[NC State Extension](https://smallgrains.ces.ncsu.edu/news/grain-marketing-forward-price-contracts/)).
+Two properties of real contracts drive the model:
 
-### Uncertainty (what makes it *stochastic*)
+- **The grower must fill the contract even on a production shortfall** — otherwise the buyer
+  seeks damages ([Choices — Risk and Contracts by Vegetable Growers](https://www.choicesmagazine.org/choices-magazine/theme-articles/current-issues-in-agricultural-contracts/risk-and-the-use-of-contracts-by-vegetable-growers)).
+  → unmet quantity is penalized (`shortfall_penalty_per_kg`, a linear proxy for damages).
+- **The spot market buffers surplus/irregular volume** ([MDPI — options + spot](https://www.mdpi.com/2079-8954/12/5/150)).
+  → harvest beyond contract is sold at a lower `spot_price`.
 
-The future is represented as a small ensemble of **scenarios** = (weather realization) ×
-(gas-price realization). Here: 3 temperature offsets × 1 solar scale × 2 gas prices = **6
-scenarios**, each equally likely. The plan is optimized against the *expectation* over this
-ensemble — not a single forecast.
+So each contract is `{quantity_kg_m2, due_day, price_per_kg, shortfall_penalty_per_kg}`
+([economics.py](../../src/greenflux/analysis/economics.py) `contract_settlement`):
+`revenue = price · min(delivered, quantity)`, `penalty = shortfall_penalty · max(quantity −
+delivered, 0)`, plus `spot · surplus`. The plan trades **energy cost** against **contract
+fulfilment**. *Simplifications:* the contract is a given input (not negotiated); no quality
+premiums, transport, or perishability/storage limits (harvest can be held until its due day).
+
+### Uncertainty — a Monte Carlo ensemble (what makes it *stochastic*)
+
+The future is represented by **`n_scenarios` Monte Carlo draws** of the exogenous drivers, each
+carrying uniform weight `1/N`. Because the draws *are* the distribution, the expectation is just
+their average — no per-scenario probability is computed (this is the Monte Carlo /
+sample-average-approximation estimator). Each scenario samples:
+
+- **Temperature** — a per-scenario seasonal offset `N(0, σ_season)` plus a stationary **AR(1)**
+  daily deviation (persistence `ρ`, marginal `σ_day`), giving realistic multi-day cold/warm
+  spells rather than a flat season-wide shift.
+- **Solar** — a per-day lognormal multiplier (mean 1, relative std `σ_solar`) for cloudy/clear
+  days.
+- **Gas price** — a per-scenario lognormal draw (mean `gas_price_mean`, log-std `σ_log`).
+
+The day-to-day variability (`σ_day`, `σ_solar`) is **estimated from the project's own weather
+dataset** (first-difference innovation scale); the seasonal-shift and price parameters are set
+in `study.json`. The RNG is seeded, so the ensemble is reproducible.
 
 ---
 
@@ -81,13 +108,34 @@ layer; the fast climate dynamics are left to the forward simulator.
   scenario realizes its own **daily** harvest, deliveries and shortfalls. These adapt to the
   scenario; the first-stage plan does not.
 
-The objective maximizes the **expected net margin** across scenarios:
+The objective maximizes the **expected net margin** across scenarios (risk-neutral —
+expected-value optimization):
 
 ```
-maximize  Σ_scenarios  probability × [ contract revenue + spot surplus
-                                       − shortfall penalty
-                                       − gas cost − electricity cost − CO₂ cost ]
+maximize  Σ_scenarios  (1/N) × [ contract revenue + spot surplus
+                                 − shortfall penalty
+                                 − gas cost − electricity cost − CO₂ cost ]
 ```
+
+### How decisions are made, and non-anticipativity
+
+The **non-anticipativity principle** says the here-and-now decision may not depend on which
+scenario will occur — you commit *before* observing the weather/price. In this LP it is
+enforced **by construction**, not by explicit constraints:
+
+- There is exactly **one set of first-stage variables** (`temperature`, `light`, `co2`), and
+  that same variable object appears in **every** scenario's terms in the objective. Being one
+  shared object, the committed plan is necessarily identical across scenarios — *that shared
+  variable is the non-anticipativity constraint.*
+- The **recourse variables** (`harvest`, `deliver`, `shortfall`) are created **per scenario**,
+  so each scenario adapts freely (it is decided after the scenario is known).
+
+cvxpy then solves the LP: it chooses the shared first-stage values that maximize the
+`1/N`-weighted sum of scenario margins. **The decision is that argmax** — the committed plan;
+the recourse is the optimal per-scenario response evaluated at that plan. This is the canonical
+horticultural two-stage structure ("a planting plan common to all scenarios + a harvesting
+schedule per scenario"; [SpringerPlus 2016](https://link.springer.com/article/10.1186/s40064-016-2556-z),
+[JORS](https://link.springer.com/article/10.1057/palgrave.jors.2600858)).
 
 Key modelling choices that keep it a convex **linear program** (solved with cvxpy):
 
@@ -138,7 +186,7 @@ deliveries, read them from `PlanningResult.per_scenario_delivered_kg_m2` /
 
 ```
 status                 : optimal   (84 daily steps, 12 weekly regimes)
-expected_margin        : -11.388   (currency/m²)
+expected_margin        : -11.06    (currency/m²; mean over 24 Monte Carlo scenarios)
 plan_temperature_c     : [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]   (one value per week)
 plan_light_w_m2        : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 coefficients           : gas/°·day 0.0568, biomass/light-mol 0.00015, biomass/CO₂-ppm 0.0
@@ -174,9 +222,10 @@ uv run --extra simulation --extra planning \
   greenflux study run studies/plan_led_demo/study.json
 ```
 
-Tune the decision by editing [`study.json`](study.json): tighten `contracts`, change
-`gas_prices_per_kwh` / scenario offsets, or widen the `temperature`/`light`/`co2` bounds, then
-re-run to see how the committed plan and expected margin respond.
+Tune the decision by editing [`study.json`](study.json): tighten `contracts`, raise
+`n_scenarios` or the uncertainty spread (`temperature_season_sigma_c`, `gas_price_sigma_log`),
+or widen the `temperature`/`light`/`co2` bounds, then re-run to see how the committed plan and
+expected margin respond.
 
 Implementation: `greenflux.studies.runners.run_planning_study` +
 `greenflux.analysis.{economics,scenarios,planning_surrogate,stochastic_planning}`.
