@@ -141,8 +141,10 @@ scenarios; per-scenario recourse). See `studies/plan_led_demo/README.md`.
 
 Result: LP `status`, `expected_margin`, `regime_length_days`, the committed `plan_temperature_c`
 / `plan_light_w_m2` / `plan_co2_ppm` (**one value per weekly regime**), the fitted macro
-`coefficients`, and a `validation` block comparing the gas-per-degree-day coefficient at
-realized degree-days against the simulator, plus the planning-basis vs. realized degree-day gap.
+`coefficients`, a `validation` block comparing the gas-per-degree-day coefficient at realized
+degree-days against the simulator, and a `stochastic_value` block quantifying the **Value of the
+Stochastic Solution** — `rp`/`eev`/`ws` margins with `vss = rp − eev` (gain over the
+mean-forecast plan) and `evpi = ws − rp` (value of perfect information).
 
 Honest limitations: the macro model treats the temperature decision as the heating setpoint, so
 solar gain makes realized indoor degree-days exceed the setpoint-basis estimate (the validation

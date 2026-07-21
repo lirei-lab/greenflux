@@ -175,6 +175,7 @@ is the decision output:
 | **Objective value** | `expected_margin` | Expected net margin (currency/m²) of the plan across scenarios. |
 | **Learned model** | `coefficients` | The macro coefficients fitted from the plant (gas/°·day, biomass/light-mol, biomass/CO₂-ppm). |
 | **Trust check** | `validation` | Macro-vs-simulator comparison: the gas-per-degree-day coefficient at realized degree-days vs. the simulator, and the planning-basis vs. realized degree-day gap. |
+| **Does stochastic help?** | `stochastic_value` | `rp` (stochastic margin), `eev` (mean-forecast plan margin), `ws` (wait-and-see), `vss = rp − eev`, `evpi = ws − rp`. See below. |
 | **Provenance** | `provenance` | Shared run-record envelope (kind=study, run_id, project_id, greenflux_version, timestamp, headline metrics `status`/`expected_margin`). |
 
 The recourse quantities (per-scenario deliveries and shortfalls) are computed inside the solve;
@@ -191,7 +192,29 @@ plan_temperature_c     : [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]   (one
 plan_light_w_m2        : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 coefficients           : gas/°·day 0.0568, biomass/light-mol 0.00015, biomass/CO₂-ppm 0.0
 validation             : gas 3.14 vs 2.29 kWh/m²;  degree-days 25.1 (plan basis) vs 54.4 (realized)
+stochastic_value       : RP -11.06 = EEV -11.06 = WS -11.06  →  VSS 0.0,  EVPI 0.0
 ```
+
+### Does stochastic optimization actually help here? (VSS / EVPI)
+
+The `stochastic_value` block answers *"what does planning under uncertainty buy over just using
+the mean forecast?"* — the standard **Value of the Stochastic Solution**:
+
+- **RP** — expected margin of the stochastic plan (optimized over all scenarios).
+- **EEV** — margin of the plan you get by optimizing on the *mean* weather/price, then facing the
+  real ensemble.
+- **WS** — wait-and-see: the (unattainable) average of per-scenario perfect-information optima.
+- **VSS = RP − EEV** (≥ 0): gain from stochastic planning. **EVPI = WS − RP** (≥ 0): value of a
+  perfect forecast.
+
+**In this instance both are exactly 0.** That is an honest, informative result, not a bug: the
+optimum is a *corner* solution (temperature floor, no light) dictated by the contract-timing
+constraint, and it stays optimal in every scenario — the modeled weather/price uncertainty never
+flips the here-and-now decision, so neither stochastic planning nor perfect information changes
+it. Stochastic value only appears when uncertainty makes *different first-stage decisions optimal
+in different scenarios* — e.g. a tighter contract where bad-weather scenarios risk a shortfall,
+so the plan must hedge. This instance does not create that tension; a tighter `contracts` or wider
+uncertainty spread would.
 
 **How to read this decision.** The plan runs the dynamics over **84 daily steps** but commits
 **one target per week** (12 regimes). The optimum sits at the **temperature floor (16 °C)**
