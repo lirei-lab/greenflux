@@ -18,7 +18,11 @@ from greenflux.analysis.scenarios import (
     estimate_weather_variability,
     sample_scenarios,
 )
-from greenflux.analysis.stochastic_planning import PlanningInputs, solve_stochastic_plan
+from greenflux.analysis.stochastic_planning import (
+    PlanningInputs,
+    solve_stochastic_plan,
+    stochastic_value_metrics,
+)
 from greenflux.constants import celsius_to_kelvin, kelvin_to_celsius
 from greenflux.control.heating_actuator import HeatingActuator
 from greenflux.control.heating_setpoint import ConstantSetpoint
@@ -226,6 +230,7 @@ def run_planning_study(project, params, *, data_root) -> dict:
         contracts=p.contracts,
     )
     plan = solve_stochastic_plan(inputs)
+    value = stochastic_value_metrics(inputs)
 
     # Validate: run the first committed weekly regime through the simulator over the
     # calibration window; compare realized gas/degree-days to the macro prediction.
@@ -236,6 +241,13 @@ def run_planning_study(project, params, *, data_root) -> dict:
         "status": plan.status,
         "expected_margin": plan.expected_margin,
         "regime_length_days": p.regime_length_days,
+        "stochastic_value": {
+            "rp_stochastic_margin": value.rp,
+            "eev_mean_forecast_margin": value.eev,
+            "ws_wait_and_see_margin": value.ws,
+            "vss": value.vss,
+            "evpi": value.evpi,
+        },
         "plan_temperature_c": list(plan.temperature_c),  # one value per weekly regime
         "plan_light_w_m2": list(plan.light_w_m2),
         "plan_co2_ppm": list(plan.co2_ppm),

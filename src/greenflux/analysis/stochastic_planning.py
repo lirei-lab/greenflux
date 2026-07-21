@@ -17,7 +17,7 @@ deliberately avoided — it is bilinear/non-convex). Objective: maximize expecte
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -82,51 +82,68 @@ def _regime_map(n_days: int, regime_length_days: int) -> np.ndarray:
     return matrix
 
 
-def solve_stochastic_plan(inputs: PlanningInputs) -> PlanningResult:
-    """Assemble and solve the two-stage daily/regime LP; return the committed plan."""
+@dataclass(frozen=True)
+class _Assembled:
+    """Internal: a built LP plus handles needed to read the solution."""
 
-    cp = require_cvxpy()
+    problem: object
+    temperature: object
+    light: object
+    co2: object
+    delivered: list
+    shortfall: list
+
+
+def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_Assembled":
+    """Build the two-stage daily/regime LP over ``scenarios``.
+
+    First-stage levers are always cvxpy variables; when ``fixed_plan`` is given they are pinned
+    by equality constraints (so only the recourse is free) — used to evaluate a fixed plan's
+    expected cost. This keeps one assembly path for every metric.
+    """
+
     n_days = inputs.n_days
     n_regimes = inputs.n_regimes()
     regime_map = _regime_map(n_days, inputs.regime_length_days)
     c = inputs.coefficients
 
-    # First-stage decision variables: one committed value per weekly regime.
     temperature = cp.Variable(n_regimes, name="temperature_c")
     light = cp.Variable(n_regimes, name="light_w_m2", nonneg=True)
     co2 = cp.Variable(n_regimes, name="co2_ppm", nonneg=True)
 
-    # Expand committed regime values to daily series (piecewise-constant).
+    if fixed_plan is None:
+        constraints = [
+            temperature >= inputs.min_temperature_c,
+            temperature <= inputs.max_temperature_c,
+            light <= inputs.max_light_w_m2,
+            co2 <= inputs.max_co2_ppm,
+        ]
+    else:
+        # pin the first stage to a given plan; only recourse remains free
+        constraints = [
+            temperature == np.asarray(fixed_plan[0], dtype=float),
+            light == np.asarray(fixed_plan[1], dtype=float),
+            co2 == np.asarray(fixed_plan[2], dtype=float),
+        ]
+
     temperature_daily = regime_map @ temperature
     light_daily = regime_map @ light
     co2_daily = regime_map @ co2
 
-    constraints = [
-        temperature >= inputs.min_temperature_c,
-        temperature <= inputs.max_temperature_c,
-        light <= inputs.max_light_w_m2,
-        co2 <= inputs.max_co2_ppm,
-    ]
-
-    # Daily degree-days (days=1 per step) and cumulative degree-days.
-    degree_days = temperature_daily - inputs.base_temperature_c
-    cumulative_dd = cp.cumsum(degree_days)
-
-    # Delivery-timing feasibility: enough thermal time accumulated by each contract's due day.
+    cumulative_dd = cp.cumsum(temperature_daily - inputs.base_temperature_c)
     for due_day, cdd_req in inputs.cdd_required_per_contract.items():
         constraints.append(cumulative_dd[due_day - 1] >= cdd_req)
 
     expected_terms = []
     delivered_out = []
     shortfall_out = []
-
-    for scenario in inputs.scenarios:
+    for scenario in scenarios:
         outdoor = np.asarray(scenario.period_outdoor_temperature_c, dtype=float)
         solar_dli = np.asarray(scenario.period_solar_light_sum_mol_m2_day, dtype=float)
 
         dli_daily = solar_dli + inputs.light_w_to_mol_m2_day * light_daily
         biomass_rate = c.biomass_kg_per_light_mol * dli_daily + c.biomass_kg_per_co2_ppm * co2_daily
-        potential_yield = cp.cumsum(biomass_rate)  # kg/m² accumulated (days=1)
+        potential_yield = cp.cumsum(biomass_rate)
 
         harvest = cp.Variable(n_days, nonneg=True)
         cumulative_harvest = cp.cumsum(harvest)
@@ -155,7 +172,6 @@ def solve_stochastic_plan(inputs: PlanningInputs) -> PlanningResult:
         surplus = cumulative_harvest[n_days - 1] - cumulative_contract_delivery
         scenario_revenue = scenario_revenue + inputs.spot_price_per_kg * surplus
 
-        # Energy cost (daily gas per degree of outdoor deficit; days=1).
         deficit = cp.pos(temperature_daily - cp.Constant(outdoor))
         gas_kwh = c.gas_kwh_per_degreeday_m2 * cp.sum(deficit) / inputs.boiler_efficiency
         gas_cost = scenario.gas_price_per_kwh * gas_kwh
@@ -167,7 +183,15 @@ def solve_stochastic_plan(inputs: PlanningInputs) -> PlanningResult:
 
     objective = cp.Maximize(cp.sum(cp.hstack(expected_terms)))
     problem = cp.Problem(objective, constraints)
-    problem.solve()
+    return _Assembled(problem, temperature, light, co2, delivered_out, shortfall_out)
+
+
+def solve_stochastic_plan(inputs: PlanningInputs) -> PlanningResult:
+    """Assemble and solve the two-stage daily/regime LP; return the committed plan."""
+
+    cp = require_cvxpy()
+    built = _assemble(cp, inputs.scenarios, inputs)
+    built.problem.solve()
 
     def _scalars(variables):
         return tuple(float(v.value) if v.value is not None else 0.0 for v in variables)
@@ -176,11 +200,88 @@ def solve_stochastic_plan(inputs: PlanningInputs) -> PlanningResult:
         return tuple(float(x) for x in variable.value) if variable.value is not None else tuple()
 
     return PlanningResult(
-        status=problem.status,
-        expected_margin=float(problem.value) if problem.value is not None else float("nan"),
-        temperature_c=_vector(temperature),
-        light_w_m2=_vector(light),
-        co2_ppm=_vector(co2),
-        per_scenario_delivered_kg_m2=_scalars(delivered_out),
-        per_scenario_shortfall_kg_m2=_scalars(shortfall_out),
+        status=built.problem.status,
+        expected_margin=float(built.problem.value)
+        if built.problem.value is not None
+        else float("nan"),
+        temperature_c=_vector(built.temperature),
+        light_w_m2=_vector(built.light),
+        co2_ppm=_vector(built.co2),
+        per_scenario_delivered_kg_m2=_scalars(built.delivered),
+        per_scenario_shortfall_kg_m2=_scalars(built.shortfall),
     )
+
+
+@dataclass(frozen=True)
+class StochasticValueMetrics:
+    """Value-of-stochastic-solution diagnostics (all in currency/m², margins).
+
+    RP  — recourse-problem value: expected margin of the stochastic plan.
+    EEV — expected result of the expected-value (mean-forecast) plan.
+    WS  — wait-and-see: mean of per-scenario perfect-information optima.
+    VSS = RP - EEV (gain from planning stochastically vs. the mean forecast; >= 0).
+    EVPI = WS - RP (value of perfect information; >= 0).
+    """
+
+    rp: float
+    eev: float
+    ws: float
+    vss: float
+    evpi: float
+
+
+def _mean_scenario(scenarios) -> PlanningScenario:
+    """Collapse the ensemble to one mean scenario (per-day mean weather, mean gas price)."""
+
+    temps = np.mean([s.period_outdoor_temperature_c for s in scenarios], axis=0)
+    solar = np.mean([s.period_solar_light_sum_mol_m2_day for s in scenarios], axis=0)
+    gas = float(np.mean([s.gas_price_per_kwh for s in scenarios]))
+    return PlanningScenario(
+        period_outdoor_temperature_c=tuple(float(x) for x in temps),
+        period_solar_light_sum_mol_m2_day=tuple(float(x) for x in solar),
+        gas_price_per_kwh=gas,
+        probability=1.0,
+    )
+
+
+def solve_mean_value_plan(inputs: PlanningInputs) -> tuple:
+    """Solve the deterministic problem on the mean scenario; return the (T, light, CO2) plan."""
+
+    cp = require_cvxpy()
+    built = _assemble(cp, (_mean_scenario(inputs.scenarios),), inputs)
+    built.problem.solve()
+    return (
+        tuple(float(x) for x in built.temperature.value),
+        tuple(float(x) for x in built.light.value),
+        tuple(float(x) for x in built.co2.value),
+    )
+
+
+def evaluate_fixed_plan(inputs: PlanningInputs, plan: tuple) -> float:
+    """Expected margin over the full ensemble with the first stage pinned to ``plan``."""
+
+    cp = require_cvxpy()
+    built = _assemble(cp, inputs.scenarios, inputs, fixed_plan=plan)
+    built.problem.solve()
+    return float(built.problem.value)
+
+
+def wait_and_see_value(inputs: PlanningInputs) -> float:
+    """Mean of per-scenario perfect-information optima (each solved with probability 1)."""
+
+    cp = require_cvxpy()
+    total = 0.0
+    for scenario in inputs.scenarios:
+        built = _assemble(cp, (replace(scenario, probability=1.0),), inputs)
+        built.problem.solve()
+        total += scenario.probability * float(built.problem.value)
+    return total
+
+
+def stochastic_value_metrics(inputs: PlanningInputs) -> StochasticValueMetrics:
+    """Compute RP, EEV, WS and the derived VSS / EVPI for the planning instance."""
+
+    rp = solve_stochastic_plan(inputs).expected_margin
+    eev = evaluate_fixed_plan(inputs, solve_mean_value_plan(inputs))
+    ws = wait_and_see_value(inputs)
+    return StochasticValueMetrics(rp=rp, eev=eev, ws=ws, vss=rp - eev, evpi=ws - rp)

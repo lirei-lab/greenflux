@@ -4,7 +4,11 @@ from dataclasses import replace
 from greenflux.analysis.economics import CropContract
 from greenflux.analysis.planning_surrogate import MacroCoefficients
 from greenflux.analysis.scenarios import PlanningScenario
-from greenflux.analysis.stochastic_planning import PlanningInputs, solve_stochastic_plan
+from greenflux.analysis.stochastic_planning import (
+    PlanningInputs,
+    solve_stochastic_plan,
+    stochastic_value_metrics,
+)
 
 try:
     import cvxpy  # noqa: F401
@@ -91,6 +95,30 @@ class SolveStochasticPlanTest(unittest.TestCase):
         low = solve_stochastic_plan(cheap)
         high = solve_stochastic_plan(expensive)
         self.assertLessEqual(sum(high.temperature_c), sum(low.temperature_c) + 1e-2)
+
+
+@unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
+class StochasticValueMetricsTest(unittest.TestCase):
+    def test_vss_and_evpi_nonnegative(self):
+        m = stochastic_value_metrics(_inputs())
+        # RP is the stochastic optimum; theory: VSS >= 0 and EVPI >= 0.
+        self.assertGreaterEqual(m.vss, -1e-6)
+        self.assertGreaterEqual(m.evpi, -1e-6)
+        # identities
+        self.assertAlmostEqual(m.vss, m.rp - m.eev, places=6)
+        self.assertAlmostEqual(m.evpi, m.ws - m.rp, places=6)
+        # WS >= RP >= EEV (wait-and-see dominates; stochastic beats mean-forecast plan)
+        self.assertGreaterEqual(m.ws + 1e-6, m.rp)
+        self.assertGreaterEqual(m.rp + 1e-6, m.eev)
+
+    def test_no_uncertainty_gives_zero_value(self):
+        # all scenarios identical -> no value to stochastic planning or perfect information
+        base = _inputs()
+        s0 = base.scenarios[0]
+        identical = replace(base, scenarios=tuple(replace(s0, probability=1.0 / 3) for _ in range(3)))
+        m = stochastic_value_metrics(identical)
+        self.assertAlmostEqual(m.vss, 0.0, places=4)
+        self.assertAlmostEqual(m.evpi, 0.0, places=4)
 
 
 if __name__ == "__main__":
