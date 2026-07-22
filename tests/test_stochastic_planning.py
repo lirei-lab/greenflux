@@ -120,6 +120,60 @@ class StochasticValueMetricsTest(unittest.TestCase):
         self.assertAlmostEqual(m.vss, 0.0, places=4)
         self.assertAlmostEqual(m.evpi, 0.0, places=4)
 
+    def test_vss_positive_when_uncertainty_bites(self):
+        # A tight contract + solar uncertainty + steep shortfall penalty makes the stochastic
+        # plan HEDGE (commit supplemental light the mean-forecast plan would not), so VSS > 0.
+        n_days = 8
+        coeffs = MacroCoefficients(
+            gas_kwh_per_degreeday_m2=0.1,
+            biomass_kg_per_light_mol=0.01,
+            biomass_kg_per_co2_ppm=0.0,
+        )
+        low_solar = PlanningScenario(
+            period_outdoor_temperature_c=(8.0,) * n_days,
+            period_solar_light_sum_mol_m2_day=(5.0,) * n_days,
+            gas_price_per_kwh=0.05,
+            probability=0.5,
+        )
+        high_solar = PlanningScenario(
+            period_outdoor_temperature_c=(8.0,) * n_days,
+            period_solar_light_sum_mol_m2_day=(25.0,) * n_days,
+            gas_price_per_kwh=0.05,
+            probability=0.5,
+        )
+        inputs = PlanningInputs(
+            n_days=n_days,
+            regime_length_days=n_days,  # one committed regime -> a single light decision
+            base_temperature_c=10.0,
+            min_temperature_c=16.0,
+            max_temperature_c=16.0,  # temperature pinned; light is the only lever
+            max_light_w_m2=200.0,
+            light_w_to_mol_m2_day=0.05,
+            max_co2_ppm=0.0,
+            electricity_price_per_kwh=0.30,  # light is costly -> mean-forecast plan won't hedge
+            co2_price_per_kg=0.10,
+            spot_price_per_kg=0.10,  # surplus barely rewarded -> penalty asymmetry dominates
+            boiler_efficiency=0.9,
+            light_kwh_per_w=0.001,
+            co2_kg_per_ppm=0.0,
+            cdd_required_per_contract={n_days: 40.0},
+            coefficients=coeffs,
+            scenarios=(low_solar, high_solar),
+            contracts=(
+                CropContract(
+                    quantity_kg_m2=1.0,
+                    due_period=n_days,
+                    price_per_kg=2.0,
+                    shortfall_penalty_per_kg=10.0,
+                ),
+            ),
+        )
+        m = stochastic_value_metrics(inputs)
+        self.assertGreater(m.vss, 1e-2)  # stochastic planning strictly beats the mean forecast
+        self.assertGreater(m.evpi, 1e-3)  # and perfect information would help further
+        self.assertGreaterEqual(m.ws + 1e-6, m.rp)
+        self.assertGreaterEqual(m.rp + 1e-6, m.eev)
+
 
 if __name__ == "__main__":
     unittest.main()
