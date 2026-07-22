@@ -129,13 +129,13 @@ day. See `studies/plan_led_demo/README.md` for the methodology, decision outputs
 | Levers/bounds | `min_temperature_c`, `max_temperature_c`, `max_light_w_m2`, `light_w_to_mol_m2_day`, `max_co2_ppm` |
 | Economics | `electricity_price_per_kwh`, `co2_price_per_kg`, `spot_price_per_kg`, `light_kwh_per_w`, `co2_kg_per_ppm` |
 | Development | `cdd_required` |
-| Scenarios (Monte Carlo) | `n_scenarios`, `temperature_season_sigma_c`, `temperature_ar1_rho`, `gas_price_mean`, `gas_price_sigma_log`, `seed` |
+| Scenarios (Monte Carlo) | `n_scenarios`, `temperature_season_sigma_c`, `temperature_ar1_rho`, `solar_season_sigma`, `gas_price_mean`, `gas_price_sigma_log`, `seed` |
 | Contracts | `contracts[]` = `{quantity_kg_m2, due_day, price_per_kg, shortfall_penalty_per_kg}` |
 
 Uncertainty is a **Monte Carlo ensemble**: `n_scenarios` draws of the weather (temperature via a
-seasonal offset + AR(1) daily deviation, solar via a lognormal multiplier — day-to-day
-variability estimated from the project's own dataset) and a lognormal gas price, each weighted
-`1/n_scenarios`. The objective is the risk-neutral expected margin (the Monte Carlo average).
+seasonal offset + AR(1) daily deviation; solar via a per-scenario seasonal scale — cloudy/sunny
+seasons — times a per-day lognormal multiplier; day-to-day variability estimated from the
+project's own dataset) and a lognormal gas price, each weighted `1/n_scenarios`. The objective is the risk-neutral expected margin (the Monte Carlo average).
 Non-anticipativity is enforced by construction (one shared first-stage plan across all
 scenarios; per-scenario recourse). See `studies/plan_led_demo/README.md`.
 
