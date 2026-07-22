@@ -206,6 +206,7 @@ def run_planning_study(project, params, *, data_root) -> dict:
         temperature_ar1_rho=p.temperature_ar1_rho,
         temperature_daily_sigma_c=temp_daily_sigma,
         solar_relative_sigma=solar_rel_sigma,
+        solar_season_sigma=p.solar_season_sigma,
         gas_price_mean=p.gas_price_mean,
         gas_price_sigma_log=p.gas_price_sigma_log,
     )

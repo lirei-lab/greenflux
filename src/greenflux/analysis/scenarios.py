@@ -111,6 +111,7 @@ def sample_scenarios(
     temperature_ar1_rho: float,
     temperature_daily_sigma_c: float,
     solar_relative_sigma: float,
+    solar_season_sigma: float,
     gas_price_mean: float,
     gas_price_sigma_log: float,
 ) -> tuple[PlanningScenario, ...]:
@@ -118,8 +119,11 @@ def sample_scenarios(
 
     Per scenario: a seasonal temperature offset ``N(0, σ_season)`` plus a stationary AR(1)
     daily deviation (marginal std ``σ_day``, persistence ``ρ``) → realistic cold/warm spells;
-    a per-day lognormal solar multiplier with relative std ``σ_solar`` (mean 1); and a
-    lognormal gas price with mean ``gas_price_mean`` and log-std ``σ_log``.
+    a per-scenario seasonal solar scale (lognormal, log-std ``σ_solar_season``, correlated
+    across the whole horizon → cloudy/sunny seasons) times a per-day lognormal solar multiplier
+    (relative std ``σ_solar``, mean 1); and a lognormal gas price with mean ``gas_price_mean``
+    and log-std ``σ_log``. The seasonal solar scale is what creates scenario-level spread in
+    *cumulative* production (per-day noise averages out over a long horizon).
     """
 
     if n_scenarios <= 0:
@@ -146,10 +150,12 @@ def sample_scenarios(
                 deviations[day] = prev
         temperature = base_temp + offset + deviations
 
-        # per-day lognormal solar multiplier with mean 1 and relative std ~ σ_solar
+        # seasonal solar scale (correlated across the horizon) × per-day lognormal multiplier
+        ss = solar_season_sigma
+        season_scale = math.exp(rng.normal(0.0, ss) - 0.5 * ss * ss) if ss > 0 else 1.0
         s = solar_relative_sigma
         solar_mult = np.exp(rng.normal(0.0, s, size=n_days) - 0.5 * s * s)
-        solar = np.maximum(0.0, base_solar * solar_mult)
+        solar = np.maximum(0.0, base_solar * season_scale * solar_mult)
 
         # lognormal gas price with mean gas_price_mean
         g = gas_price_sigma_log

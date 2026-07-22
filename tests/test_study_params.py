@@ -15,7 +15,7 @@ def _planning_params(**over):
         electricity_price_per_kwh=0.20, co2_price_per_kg=0.10, spot_price_per_kg=1.0,
         light_kwh_per_w=0.024, co2_kg_per_ppm=1e-4, cdd_required=400.0,
         n_scenarios=24, temperature_season_sigma_c=2.0, temperature_ar1_rho=0.7,
-        gas_price_mean=0.06, gas_price_sigma_log=0.3, seed=7,
+        solar_season_sigma=0.25, gas_price_mean=0.06, gas_price_sigma_log=0.3, seed=7,
         contracts=[{"quantity_kg_m2": 1.5, "due_day": 84, "price_per_kg": 3.0,
                     "shortfall_penalty_per_kg": 6.0}],
     )

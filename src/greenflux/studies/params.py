@@ -46,6 +46,7 @@ class PlanningStudyParams:
     n_scenarios: int
     temperature_season_sigma_c: float
     temperature_ar1_rho: float
+    solar_season_sigma: float
     gas_price_mean: float
     gas_price_sigma_log: float
     seed: int
@@ -87,6 +88,7 @@ class PlanningStudyParams:
             n_scenarios=int(m["n_scenarios"]),
             temperature_season_sigma_c=float(m["temperature_season_sigma_c"]),
             temperature_ar1_rho=float(m["temperature_ar1_rho"]),
+            solar_season_sigma=float(m["solar_season_sigma"]),
             gas_price_mean=float(m["gas_price_mean"]),
             gas_price_sigma_log=float(m["gas_price_sigma_log"]),
             seed=int(m["seed"]),

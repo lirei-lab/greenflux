@@ -68,7 +68,7 @@ class SampleScenariosTest(unittest.TestCase):
     def _kw(self, **over):
         base = dict(
             n_scenarios=8, seed=1, temperature_season_sigma_c=2.0, temperature_ar1_rho=0.7,
-            temperature_daily_sigma_c=1.0, solar_relative_sigma=0.15,
+            temperature_daily_sigma_c=1.0, solar_relative_sigma=0.15, solar_season_sigma=0.2,
             gas_price_mean=0.06, gas_price_sigma_log=0.3,
         )
         base.update(over)
@@ -104,6 +104,15 @@ class SampleScenariosTest(unittest.TestCase):
     def test_gas_price_positive(self):
         s = sample_scenarios(self._base(), **self._kw(n_scenarios=50))
         self.assertTrue(all(x.gas_price_per_kwh > 0 for x in s))
+
+    def test_solar_season_sigma_widens_cumulative_spread(self):
+        # a seasonal solar scale (correlated across the horizon) creates scenario-level
+        # cloudy/sunny spread in CUMULATIVE production that per-day noise averages away
+        narrow = sample_scenarios(self._base(30), **self._kw(n_scenarios=200, solar_season_sigma=0.02, seed=5))
+        wide = sample_scenarios(self._base(30), **self._kw(n_scenarios=200, solar_season_sigma=0.4, seed=5))
+        spread_narrow = np.std([np.sum(x.period_solar_light_sum_mol_m2_day) for x in narrow])
+        spread_wide = np.std([np.sum(x.period_solar_light_sum_mol_m2_day) for x in wide])
+        self.assertGreater(spread_wide, spread_narrow)
 
 
 if __name__ == "__main__":
