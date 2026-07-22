@@ -211,10 +211,17 @@ the mean forecast?"* — the standard **Value of the Stochastic Solution**:
 optimum is a *corner* solution (temperature floor, no light) dictated by the contract-timing
 constraint, and it stays optimal in every scenario — the modeled weather/price uncertainty never
 flips the here-and-now decision, so neither stochastic planning nor perfect information changes
-it. Stochastic value only appears when uncertainty makes *different first-stage decisions optimal
-in different scenarios* — e.g. a tighter contract where bad-weather scenarios risk a shortfall,
-so the plan must hedge. This instance does not create that tension; a tighter `contracts` or wider
-uncertainty spread would.
+it.
+
+**When does stochastic value appear?** Only when uncertainty makes *different first-stage
+decisions optimal in different scenarios*, so the plan must **hedge**. A worked instance that
+creates that tension (a tight contract, solar uncertainty, a steep shortfall penalty, and costly
+light — see `test_vss_positive_when_uncertainty_bites` in
+`tests/test_stochastic_planning.py`): the mean-forecast plan commits **0 W** of light (the mean
+season meets the contract without it), and is then punished by shortfalls in low-solar scenarios;
+the stochastic plan **hedges with 150 W** to protect the contract, giving **VSS ≈ 3.3** and
+**EVPI ≈ 0.15**. That is the regime where planning under uncertainty is worth its complexity —
+the LED demo above simply is not in it.
 
 **How to read this decision.** The plan runs the dynamics over **84 daily steps** but commits
 **one target per week** (12 regimes). The optimum sits at the **temperature floor (16 °C)**
