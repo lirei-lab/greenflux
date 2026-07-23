@@ -44,7 +44,7 @@ project." They differ in shape and intended user:
 | Form | Programmatic (Python objects) | Declarative (`study.json`) + CLI |
 | Granularity | A generic single problem-run / step-loop | A named analysis *pipeline* (many runs) behind one `type` |
 | Best for | Control/RL, dataset generation, metric benchmarking | "Run this named analysis on a project with these params, give me a result file" |
-| Extends | An objective + environment you compose | A fixed set of study types (currently two) |
+| Extends | An objective + environment you compose | A fixed set of study types (currently three) |
 
 A study runner drives a whole self-contained pipeline (e.g. *calibrate → plan → validate*), not
 a single environment step, which is why it is a distinct layer rather than a thin wrapper over
@@ -187,10 +187,24 @@ Result: per-scenario `injected` vs. `classified`, `correct`, `detected`, `latenc
 Honest limitations: scoring is simulator-vs-simulator (injected, not field, noise); the
 classifier thresholds are tuned to the shipped scenario, not field-calibrated.
 
+## Study type: `stochastic_mpc`
+
+The closed-loop, receding-horizon counterpart of `stochastic_planning`: re-plan the weekly
+setpoints each week from the **realized** simulator state, execute only the first week in the
+full-physics plant under the real weather path, advance, repeat. Reuses `PlanningStudyParams`
+(the LP gains `initial_biomass_kg_m2` / `initial_degree_days` offsets so a remaining-horizon
+re-plan is correct mid-season). It runs three modes — `open_loop` (commit once), `stochastic_mpc`
+(re-plan over the ensemble), `deterministic_mpc` (re-plan on the mean) — and reports each mode's
+**realized** margin plus `value_of_feedback` (stochastic MPC − open-loop) and
+`value_of_stochastic_in_loop` (stochastic − deterministic MPC). The pure control-flow driver is
+`greenflux.analysis.receding_horizon`. See `studies/mpc_led_demo/README.md` — including the honest
+finding that a *single* realized path cannot fairly judge stochastic value.
+
 ## Bundled studies
 
 - `studies/plan_led_demo/study.json` — stochastic planning on `greenlight_led_bleiswijk`.
 - `studies/anomaly_led_demo/study.json` — anomaly detection on `greenlight_led_bleiswijk`.
+- `studies/mpc_led_demo/study.json` — stochastic MPC (receding horizon) on `greenlight_led_bleiswijk`.
 
 Both reproduce exactly what the (now removed) `examples/plan_stochastic_setpoints.py` and
 `examples/detect_operational_anomalies.py` scripts produced.

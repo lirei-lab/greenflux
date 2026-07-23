@@ -210,7 +210,8 @@ to stochastic control, optimal control, MPC, reinforcement learning,
 observability analysis and sensor-placement experiments.
 
 For declarative, CLI-runnable analyses over a project, the `studies/` layer ships
-two study types today — `stochastic_planning` (a two-stage convex program) and
+three study types today — `stochastic_planning` (a two-stage convex program),
+`stochastic_mpc` (receding-horizon closed loop), and
 `anomaly_detection` (residual-diagnostic fault detection). See
 [docs/studies.md](docs/studies.md).
 
