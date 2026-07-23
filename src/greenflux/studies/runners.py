@@ -18,8 +18,10 @@ from greenflux.analysis.scenarios import (
     estimate_weather_variability,
     sample_scenarios,
 )
+from greenflux.analysis.receding_horizon import StepOutcome, WeekSetpoints, run_closed_loop
 from greenflux.analysis.stochastic_planning import (
     PlanningInputs,
+    _mean_scenario,
     solve_stochastic_plan,
     stochastic_value_metrics,
 )
@@ -90,6 +92,8 @@ def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) 
         result = run_planning_study(project, study.params, data_root=data_root)
     elif study.type == "anomaly_detection":
         result = run_anomaly_study(project, study.params, data_root=data_root)
+    elif study.type == "stochastic_mpc":
+        result = run_stochastic_mpc_study(project, study.params, data_root=data_root)
     else:
         raise ValueError(f"unknown study type '{study.type}'")
     provenance = RunProvenance.create(
@@ -153,18 +157,21 @@ def _planning_forward(unit, weather, setpoint_c, lamp_w, start_s, stop_s, p: Pla
     )
 
 
-def run_planning_study(project, params, *, data_root) -> dict:
-    p = PlanningStudyParams.from_mapping(params)
-    weather = _resolve_weather(project, data_root=data_root)
-    # Daily-resolution dynamics: aggregate weather to one bucket per day.
-    days = aggregate_weather_to_periods(weather, period_days=1.0)
-    if len(days) < p.horizon_days:
-        raise ValueError(f"weather covers {len(days)} days; study needs {p.horizon_days}")
-    days = days[: p.horizon_days]
-    unit = build_greenhouse_unit(project)
-    t0 = weather.records[0].time_s
+def _initial_crop_state(temperature_c: float = 18.0):
+    return GreenhouseUnitState(
+        air_temperature_k=celsius_to_kelvin(temperature_c),
+        vapour_pressure_pa=1200.0,
+        co2_mg_m3=700.0,
+        crop=StagedTomatoCropModel().initial_state(),
+    )
 
-    # Calibrate on the warmest calibration window (least heating saturation).
+
+def _calibrate_macro(unit, weather, days, p, t0):
+    """Fit the macro coefficients from forward runs on the warmest window.
+
+    Returns ``(coeffs, calib_start, calib_stop, calib_outdoor)``.
+    """
+
     window = int(round(p.calibration_window_days))
     span = max(1, len(days) - window + 1)
     warm_start = max(
@@ -193,15 +200,17 @@ def run_planning_study(project, params, *, data_root) -> dict:
             )
         )
     coeffs = fit_macro_coefficients(observations, boiler_efficiency=p.boiler_efficiency)
+    return coeffs, calib_start, calib_stop, calib_outdoor
 
-    # Monte Carlo scenarios: per-day weather (temperature AR(1) + seasonal offset, lognormal
-    # solar) + lognormal gas price, each weighted 1/N. Day-to-day variability is estimated
-    # from the dataset itself; seasonal/price uncertainty is parameterized.
-    temp_daily_sigma, solar_rel_sigma = estimate_weather_variability(days)
-    scenarios = sample_scenarios(
-        days,
+
+def _sample_planning_scenarios(day_list, p, *, seed):
+    """Monte Carlo scenarios over ``day_list`` (variability estimated from that window)."""
+
+    temp_daily_sigma, solar_rel_sigma = estimate_weather_variability(day_list)
+    return sample_scenarios(
+        day_list,
         n_scenarios=p.n_scenarios,
-        seed=p.seed,
+        seed=seed,
         temperature_season_sigma_c=p.temperature_season_sigma_c,
         temperature_ar1_rho=p.temperature_ar1_rho,
         temperature_daily_sigma_c=temp_daily_sigma,
@@ -210,8 +219,21 @@ def run_planning_study(project, params, *, data_root) -> dict:
         gas_price_mean=p.gas_price_mean,
         gas_price_sigma_log=p.gas_price_sigma_log,
     )
-    inputs = PlanningInputs(
-        n_days=p.horizon_days,
+
+
+def _planning_inputs(
+    p,
+    coeffs,
+    scenarios,
+    *,
+    n_days,
+    contracts,
+    cdd_required_per_contract,
+    initial_biomass_kg_m2=0.0,
+    initial_degree_days=0.0,
+):
+    return PlanningInputs(
+        n_days=n_days,
         regime_length_days=p.regime_length_days,
         base_temperature_c=p.base_temperature_c,
         min_temperature_c=p.min_temperature_c,
@@ -225,10 +247,35 @@ def run_planning_study(project, params, *, data_root) -> dict:
         boiler_efficiency=p.boiler_efficiency,
         light_kwh_per_w=p.light_kwh_per_w,
         co2_kg_per_ppm=p.co2_kg_per_ppm,
-        cdd_required_per_contract={c.due_period: p.cdd_required for c in p.contracts},
+        cdd_required_per_contract=cdd_required_per_contract,
         coefficients=coeffs,
         scenarios=scenarios,
+        contracts=contracts,
+        initial_biomass_kg_m2=initial_biomass_kg_m2,
+        initial_degree_days=initial_degree_days,
+    )
+
+
+def run_planning_study(project, params, *, data_root) -> dict:
+    p = PlanningStudyParams.from_mapping(params)
+    weather = _resolve_weather(project, data_root=data_root)
+    # Daily-resolution dynamics: aggregate weather to one bucket per day.
+    days = aggregate_weather_to_periods(weather, period_days=1.0)
+    if len(days) < p.horizon_days:
+        raise ValueError(f"weather covers {len(days)} days; study needs {p.horizon_days}")
+    days = days[: p.horizon_days]
+    unit = build_greenhouse_unit(project)
+    t0 = weather.records[0].time_s
+
+    coeffs, calib_start, calib_stop, calib_outdoor = _calibrate_macro(unit, weather, days, p, t0)
+    scenarios = _sample_planning_scenarios(days, p, seed=p.seed)
+    inputs = _planning_inputs(
+        p,
+        coeffs,
+        scenarios,
+        n_days=p.horizon_days,
         contracts=p.contracts,
+        cdd_required_per_contract={c.due_period: p.cdd_required for c in p.contracts},
     )
     plan = solve_stochastic_plan(inputs)
     value = stochastic_value_metrics(inputs)
@@ -265,6 +312,146 @@ def run_planning_study(project, params, *, data_root) -> dict:
             * p.calibration_window_days,
             "degree_days_simulator_realized": dd_sim,
         },
+    }
+
+
+# --- stochastic MPC runner (receding horizon over the full-physics plant) ---
+
+def run_stochastic_mpc_study(project, params, *, data_root) -> dict:
+    p = PlanningStudyParams.from_mapping(params)
+    weather = _resolve_weather(project, data_root=data_root)
+    days = aggregate_weather_to_periods(weather, period_days=1.0)
+    if len(days) < p.horizon_days:
+        raise ValueError(f"weather covers {len(days)} days; study needs {p.horizon_days}")
+    days = days[: p.horizon_days]
+    unit = build_greenhouse_unit(project)
+    t0 = weather.records[0].time_s
+    coeffs, _cs, _ce, _co = _calibrate_macro(unit, weather, days, p, t0)
+    n_weeks = p.horizon_days // p.regime_length_days
+    contract = p.contracts[0]
+
+    def step_week(sim_state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
+        # advance the FULL simulator one week under the real weather, from the carried state
+        week_start = t0 + week * p.regime_length_days * 86400.0
+        week_stop = week_start + p.regime_length_days * 86400.0
+        schedule = greenhouse_unit_weather_input_schedule(
+            weather,
+            controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=setpoints.light_w_m2),
+        )
+        actuator = HeatingActuator(
+            rated_capacity_w_m2=p.rated_heat_w_m2,
+            efficiency=p.boiler_efficiency,
+            controller=PIControllerParameters(
+                proportional_gain=150.0, integral_gain=0.25, output_max=p.rated_heat_w_m2
+            ),
+        )
+        res = simulate_forward(
+            unit,
+            input_schedule=schedule,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(setpoints.temperature_c)),
+            heating_actuator=actuator,
+            initial_state=sim_state,
+            start_s=week_start,
+            stop_s=week_stop,
+            dt_s=p.calibration_dt_s,
+            solver="ivp",
+        )
+        states = res.states()
+        return StepOutcome(
+            new_state=states[-1],
+            biomass_gain_kg_m2=_biomass_kg_m2(states[-1]) - _biomass_kg_m2(states[0]),
+            gas_kwh_m2=res.ledger.fuel_gas_kwh_m2,
+            degree_days=_degree_days(states, res.times_s, p.base_temperature_c),
+        )
+
+    def make_plan_remaining(stochastic: bool):
+        def plan_remaining(week, initial_biomass, initial_degree_days) -> WeekSetpoints:
+            remaining_days = days[week * p.regime_length_days :]
+            n_remaining = len(remaining_days)
+            scenarios = _sample_planning_scenarios(remaining_days, p, seed=p.seed + week)
+            if not stochastic:
+                scenarios = (_mean_scenario(scenarios),)
+            remaining_due = min(
+                n_remaining, max(1, contract.due_period - week * p.regime_length_days)
+            )
+            inputs = _planning_inputs(
+                p,
+                coeffs,
+                scenarios,
+                n_days=n_remaining,
+                contracts=(replace(contract, due_period=remaining_due),),
+                cdd_required_per_contract={remaining_due: p.cdd_required},
+                initial_biomass_kg_m2=initial_biomass,
+                initial_degree_days=initial_degree_days,
+            )
+            plan = solve_stochastic_plan(inputs)
+            return WeekSetpoints(
+                temperature_c=plan.temperature_c[0] if plan.temperature_c else p.min_temperature_c,
+                light_w_m2=plan.light_w_m2[0] if plan.light_w_m2 else 0.0,
+                co2_ppm=plan.co2_ppm[0] if plan.co2_ppm else 0.0,
+            )
+
+        return plan_remaining
+
+    def plan_open_loop():
+        scenarios = _sample_planning_scenarios(days, p, seed=p.seed)
+        inputs = _planning_inputs(
+            p,
+            coeffs,
+            scenarios,
+            n_days=p.horizon_days,
+            contracts=p.contracts,
+            cdd_required_per_contract={c.due_period: p.cdd_required for c in p.contracts},
+        )
+        plan = solve_stochastic_plan(inputs)
+        return tuple(
+            WeekSetpoints(plan.temperature_c[i], plan.light_w_m2[i], plan.co2_ppm[i])
+            for i in range(n_weeks)
+        )
+
+    economics = dict(
+        contract=contract,
+        spot_price_per_kg=p.spot_price_per_kg,
+        gas_price_per_kwh=p.gas_price_mean,  # realized gas price = the true mean
+        electricity_price_per_kwh=p.electricity_price_per_kwh,
+        light_kwh_per_w=p.light_kwh_per_w,
+        co2_price_per_kg=p.co2_price_per_kg,
+        co2_kg_per_ppm=p.co2_kg_per_ppm,
+        week_days=float(p.regime_length_days),
+    )
+
+    modes = {}
+    for mode, stochastic in (
+        ("open_loop", True),
+        ("stochastic_mpc", True),
+        ("deterministic_mpc", False),
+    ):
+        r = run_closed_loop(
+            mode=mode,
+            n_weeks=n_weeks,
+            initial_state=_initial_crop_state(),
+            plan_open_loop=plan_open_loop,
+            plan_remaining=make_plan_remaining(stochastic),
+            step_week=step_week,
+            **economics,
+        )
+        modes[mode] = {
+            "realized_margin": r.realized_margin,
+            "realized_biomass_kg_m2": r.realized_biomass_kg_m2,
+            "shortfall_kg_m2": r.shortfall_kg_m2,
+            "weekly_light_w_m2": [round(s.light_w_m2, 1) for s in r.weekly_setpoints],
+        }
+
+    vof = modes["stochastic_mpc"]["realized_margin"] - modes["open_loop"]["realized_margin"]
+    vos = (
+        modes["stochastic_mpc"]["realized_margin"]
+        - modes["deterministic_mpc"]["realized_margin"]
+    )
+    return {
+        "modes": modes,
+        "value_of_feedback": vof,
+        "value_of_stochastic_in_loop": vos,
+        "coefficients": {"biomass_kg_per_light_mol": coeffs.biomass_kg_per_light_mol},
     }
 
 

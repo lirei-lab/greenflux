@@ -35,6 +35,15 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(record["result"]["ok"], "anom")
         self.assertEqual(record["provenance"]["kind"], "study")
 
+    def test_dispatches_stochastic_mpc(self):
+        with mock.patch("greenflux.studies.runners._resolve_project", return_value="PROJ"), \
+             mock.patch("greenflux.studies.runners.run_stochastic_mpc_study", return_value={"ok": "mpc"}) as mpc:
+            record = run_study(self._study("stochastic_mpc"),
+                               projects_root="projects", data_root="data/raw")
+        mpc.assert_called_once()
+        self.assertEqual(record["result"]["ok"], "mpc")
+        self.assertEqual(record["provenance"]["kind"], "study")
+
     def test_unknown_type_raises(self):
         study = StudyDefinition(study_id="s", name="n", project_id="p", type="x", params={})
         with self.assertRaises(ValueError):

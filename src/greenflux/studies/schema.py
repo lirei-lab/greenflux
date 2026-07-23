@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from typing import Any
 
-STUDY_TYPES = ("stochastic_planning", "anomaly_detection")
+STUDY_TYPES = ("stochastic_planning", "anomaly_detection", "stochastic_mpc")
 
 
 def _reject_unknown(model_type, mapping: dict[str, Any]) -> None:
