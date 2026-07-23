@@ -111,6 +111,16 @@ class StochasticValueMetricsTest(unittest.TestCase):
         self.assertGreaterEqual(m.ws + 1e-6, m.rp)
         self.assertGreaterEqual(m.rp + 1e-6, m.eev)
 
+    def test_initial_biomass_offset_reduces_needed_production(self):
+        base = _inputs()  # contract due at day n_days
+        banked = replace(base, initial_biomass_kg_m2=base.contracts[0].quantity_kg_m2)
+        plan0 = solve_stochastic_plan(base)
+        plan1 = solve_stochastic_plan(banked)
+        self.assertEqual(plan1.status, "optimal")
+        # with the contract already met by banked biomass, the plan needs no extra light
+        self.assertLessEqual(sum(plan1.light_w_m2), sum(plan0.light_w_m2) + 1e-6)
+        self.assertGreaterEqual(plan1.expected_margin, plan0.expected_margin - 1e-6)
+
     def test_no_uncertainty_gives_zero_value(self):
         # all scenarios identical -> no value to stochastic planning or perfect information
         base = _inputs()

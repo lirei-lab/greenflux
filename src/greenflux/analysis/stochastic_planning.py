@@ -54,6 +54,8 @@ class PlanningInputs:
     coefficients: MacroCoefficients
     scenarios: tuple[PlanningScenario, ...]
     contracts: tuple[CropContract, ...]
+    initial_biomass_kg_m2: float = 0.0
+    initial_degree_days: float = 0.0
 
     def n_regimes(self) -> int:
         return (self.n_days + self.regime_length_days - 1) // self.regime_length_days
@@ -130,7 +132,9 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
     light_daily = regime_map @ light
     co2_daily = regime_map @ co2
 
-    cumulative_dd = cp.cumsum(temperature_daily - inputs.base_temperature_c)
+    cumulative_dd = inputs.initial_degree_days + cp.cumsum(
+        temperature_daily - inputs.base_temperature_c
+    )
     for due_day, cdd_req in inputs.cdd_required_per_contract.items():
         constraints.append(cumulative_dd[due_day - 1] >= cdd_req)
 
@@ -143,7 +147,7 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
 
         dli_daily = solar_dli + inputs.light_w_to_mol_m2_day * light_daily
         biomass_rate = c.biomass_kg_per_light_mol * dli_daily + c.biomass_kg_per_co2_ppm * co2_daily
-        potential_yield = cp.cumsum(biomass_rate)
+        potential_yield = inputs.initial_biomass_kg_m2 + cp.cumsum(biomass_rate)
 
         harvest = cp.Variable(n_days, nonneg=True)
         cumulative_harvest = cp.cumsum(harvest)
