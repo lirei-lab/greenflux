@@ -200,6 +200,12 @@ re-plan is correct mid-season). It runs three modes — `open_loop` (commit once
 `greenflux.analysis.receding_horizon`. See `studies/mpc_led_demo/README.md` — including the honest
 finding that a *single* realized path cannot fairly judge stochastic value.
 
+With `n_realized_paths > 1` the study also runs a **Monte Carlo over realized weather paths**
+(the macro surrogate as a fast deterministic plant, paths sampled from the planner's own model)
+and reports a `monte_carlo` block alongside the `single_physics_path` anchor: per-mode expected /
+std / worst realized margin, `value_of_feedback_mean`, `value_of_stochastic_in_loop_mean`, and
+the `stochastic_win_rate` — the expectation-over-paths lens that a single path cannot give.
+
 ## Bundled studies
 
 - `studies/plan_led_demo/study.json` — stochastic planning on `greenlight_led_bleiswijk`.

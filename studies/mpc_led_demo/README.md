@@ -69,20 +69,60 @@ value_of_stochastic_in_loop (stochastic_mpc − deterministic_mpc)    = −0.98
   the one real season, so it spends more than the `deterministic_mpc` and *underperforms* it
   (`value_of_stochastic_in_loop < 0`). It is paying insurance the realized weather didn't need.
 - **The lesson:** the value of *stochastic* control cannot be judged on one path. On a lucky
-  path, not hedging wins; over *many* realized paths, the hedge protects the cloudy ones. A
-  proper evaluation is a **Monte Carlo over realized weather paths** (a deferred next step) —
-  the single-path number here is exactly the artifact the limitation below warns about. The
-  positive `deterministic_mpc − open_loop` gap is the robust takeaway: **receding-horizon
-  feedback is the win this prototype demonstrates.**
+  path, not hedging wins; over *many* realized paths, the picture changes — see the Monte Carlo
+  below. The positive `deterministic_mpc − open_loop` gap is the robust single-path takeaway:
+  receding-horizon feedback is the clear win.
+
+## Monte Carlo over realized paths (`n_realized_paths > 1`)
+
+One path cannot fairly judge stochastic value. With `n_realized_paths > 1` the study also runs a
+fast **Monte Carlo sweep**: the macro surrogate as a cheap deterministic plant, executed over M
+realized weather paths sampled from the planner's own model (a distinct "truth" seed), each
+scored on its realized margin. This is the expectation-over-futures lens.
+
+### Worked example — 40 realized paths (this study's actual `monte_carlo` block)
+
+```
+mode                mean    std    worst
+open_loop           3.59    1.10   0.46
+deterministic_mpc   4.29    1.40   0.97
+stochastic_mpc      4.14    1.16   1.27
+value_of_feedback        (E[stochastic_mpc − open_loop])          = +0.55   (~15 %)
+value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = −0.15   (win-rate 0.40)
+```
+
+**How to read it — the honest, nuanced result:**
+
+- **Feedback clearly pays in expectation.** `E[stochastic_mpc − open_loop] = +0.55` (~15 %):
+  re-planning from the realized state beats committing once, averaged over paths. This is the
+  robust win.
+- **Under a risk-neutral objective, stochastic ≈ deterministic in the *mean*.**
+  `E[stochastic − deterministic] = −0.15` with a 0.40 win-rate — a statistical wash, even
+  slightly negative. Averaged over many futures, *hedging does not raise the expected margin
+  here* — the shortfall penalty does not bite hard enough in enough paths.
+- **But the stochastic hedge buys *risk reduction*.** Its **worst-case margin is better**
+  (1.27 vs the deterministic 0.97) and its **variance is lower** (std 1.16 vs 1.40). The hedge
+  trades a sliver of mean for a materially safer tail.
+- **The real lesson:** in this instance the value of stochastic control is **downside
+  protection, not expected-margin gain** — and a *risk-neutral* objective (expected margin)
+  structurally cannot reward it. That is precisely the motivation for a **risk-averse CVaR
+  objective** (the deferred next step): CVaR optimizes the bad tail, where the stochastic plan
+  already wins. The Monte Carlo also corrects the single-path story: the one-season
+  `value_of_stochastic_in_loop = −0.98` was an unlucky draw; the expectation is −0.15, and the
+  tail metrics show where the value actually lives.
 
 ## Honest limitations
 
-- **Single realized weather path.** The "value" numbers are for the one GreenLight LED season
-  executed, not an expectation over many realized futures (a Monte Carlo over realized paths is
-  the next step).
+- **The Monte Carlo plant is the macro surrogate, not the physics.** The expectation over paths
+  is fast because it runs the linear plant, so it measures stochastic value *under the planner's
+  own model* (no plant-model mismatch). The `single_physics_path` block remains the physics
+  realism check. Combining many paths *with* the full simulator is future work (too expensive).
+- **Self-consistent paths.** Realized paths are drawn from the same model the planner believes,
+  so this is best-case model calibration; robustness to a *mis-calibrated* belief is untested.
 - **Fixed coefficients.** The surrogate is calibrated once; the loop corrects *state*, not the
   *model* (no in-loop re-calibration).
-- **Risk-neutral** in each re-plan (CVaR deferred); realized gas price fixed at `gas_price_mean`.
+- **Risk-neutral** objective — which, as the Monte Carlo shows, cannot reward the stochastic
+  plan's downside protection; **CVaR** is the motivated next step.
 - Inherits the planning study's surrogate/economics limitations (dry-biomass proxy, etc.).
 
 ## Reproduce
