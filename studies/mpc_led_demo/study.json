@@ -52,7 +52,8 @@
         "price_per_kg": 80.0,
         "shortfall_penalty_per_kg": 120.0
       }
-    ]
+    ],
+    "n_realized_paths": 40
   },
   "metadata": {}
 }

@@ -51,6 +51,7 @@ class PlanningStudyParams:
     gas_price_sigma_log: float
     seed: int
     contracts: tuple[CropContract, ...]
+    n_realized_paths: int = 1
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -93,6 +94,7 @@ class PlanningStudyParams:
             gas_price_sigma_log=float(m["gas_price_sigma_log"]),
             seed=int(m["seed"]),
             contracts=contracts,
+            n_realized_paths=int(m.get("n_realized_paths", 1)),
         )
         params.validate()
         return params
@@ -112,6 +114,8 @@ class PlanningStudyParams:
             raise ValueError("need at least one calibration run")
         if self.n_scenarios <= 0:
             raise ValueError("n_scenarios must be positive")
+        if self.n_realized_paths <= 0:
+            raise ValueError("n_realized_paths must be positive")
         if not (0.0 <= self.temperature_ar1_rho < 1.0):
             raise ValueError("temperature_ar1_rho must be in [0, 1)")
         if not self.contracts:

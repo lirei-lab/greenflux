@@ -53,6 +53,14 @@ class PlanningParamsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             PlanningStudyParams.from_mapping(_planning_params(n_scenarios=0))
 
+    def test_n_realized_paths_default_and_reject(self):
+        p = PlanningStudyParams.from_mapping(_planning_params())
+        self.assertEqual(p.n_realized_paths, 1)
+        p2 = PlanningStudyParams.from_mapping(_planning_params(n_realized_paths=40))
+        self.assertEqual(p2.n_realized_paths, 40)
+        with self.assertRaises(ValueError):
+            PlanningStudyParams.from_mapping(_planning_params(n_realized_paths=0))
+
     def test_mismatched_calibration_lists_rejected(self):
         with self.assertRaises(ValueError):
             PlanningStudyParams.from_mapping(_planning_params(calibration_light_w_m2=[0.0]))

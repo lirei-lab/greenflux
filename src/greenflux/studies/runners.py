@@ -18,7 +18,14 @@ from greenflux.analysis.scenarios import (
     estimate_weather_variability,
     sample_scenarios,
 )
-from greenflux.analysis.receding_horizon import StepOutcome, WeekSetpoints, run_closed_loop
+from greenflux.analysis.macro_plant import macro_week_outcome
+from greenflux.analysis.receding_horizon import (
+    MonteCarloResult,
+    StepOutcome,
+    WeekSetpoints,
+    monte_carlo_modes,
+    run_closed_loop,
+)
 from greenflux.analysis.stochastic_planning import (
     PlanningInputs,
     _mean_scenario,
@@ -447,11 +454,91 @@ def run_stochastic_mpc_study(project, params, *, data_root) -> dict:
         modes["stochastic_mpc"]["realized_margin"]
         - modes["deterministic_mpc"]["realized_margin"]
     )
-    return {
-        "modes": modes,
-        "value_of_feedback": vof,
-        "value_of_stochastic_in_loop": vos,
+    result = {
+        "single_physics_path": {
+            "modes": modes,
+            "value_of_feedback": vof,
+            "value_of_stochastic_in_loop": vos,
+        },
         "coefficients": {"biomass_kg_per_light_mol": coeffs.biomass_kg_per_light_mol},
+    }
+    if p.n_realized_paths > 1:
+        result["monte_carlo"] = _mpc_monte_carlo(
+            p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining
+        )
+    return result
+
+
+def _mpc_monte_carlo(p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining) -> dict:
+    """Macro-plant Monte Carlo over realized paths sampled from the planner's own model."""
+
+    tsig, ssig = estimate_weather_variability(days)
+    realized_paths = sample_scenarios(
+        days,
+        n_scenarios=p.n_realized_paths,
+        seed=p.seed + 10_000,  # a distinct "truth" seed, independent of the planner's belief
+        temperature_season_sigma_c=p.temperature_season_sigma_c,
+        temperature_ar1_rho=p.temperature_ar1_rho,
+        temperature_daily_sigma_c=tsig,
+        solar_relative_sigma=ssig,
+        solar_season_sigma=p.solar_season_sigma,
+        gas_price_mean=p.gas_price_mean,
+        gas_price_sigma_log=p.gas_price_sigma_log,
+    )
+
+    def make_step_week(path):
+        outdoor = path.period_outdoor_temperature_c
+        solar = path.period_solar_light_sum_mol_m2_day
+
+        def step_week(state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
+            lo = week * p.regime_length_days
+            hi = lo + p.regime_length_days
+            biomass, gas, dd = macro_week_outcome(
+                temperature_c=setpoints.temperature_c,
+                light_w_m2=setpoints.light_w_m2,
+                co2_ppm=setpoints.co2_ppm,
+                outdoor_temperature_c=outdoor[lo:hi],
+                solar_dli=solar[lo:hi],
+                coefficients=coeffs,
+                base_temperature_c=p.base_temperature_c,
+                light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
+                boiler_efficiency=p.boiler_efficiency,
+            )
+            return StepOutcome(
+                new_state=None, biomass_gain_kg_m2=biomass, gas_kwh_m2=gas, degree_days=dd
+            )
+
+        return step_week
+
+    def economics_for_path(path):
+        return dict(
+            contract=p.contracts[0],
+            spot_price_per_kg=p.spot_price_per_kg,
+            gas_price_per_kwh=path.gas_price_per_kwh,  # this path's realized gas price
+            electricity_price_per_kwh=p.electricity_price_per_kwh,
+            light_kwh_per_w=p.light_kwh_per_w,
+            co2_price_per_kg=p.co2_price_per_kg,
+            co2_kg_per_ppm=p.co2_kg_per_ppm,
+            week_days=float(p.regime_length_days),
+        )
+
+    mc: MonteCarloResult = monte_carlo_modes(
+        realized_paths=realized_paths,
+        make_step_week=make_step_week,
+        make_plan_remaining=make_plan_remaining,
+        plan_open_loop=plan_open_loop,
+        economics_for_path=economics_for_path,
+        n_weeks=n_weeks,
+        initial_state=None,
+    )
+    return {
+        "n_paths": mc.n_paths,
+        "per_mode_mean": mc.per_mode_mean,
+        "per_mode_std": mc.per_mode_std,
+        "per_mode_worst": mc.per_mode_worst,
+        "value_of_feedback_mean": mc.value_of_feedback_mean,
+        "value_of_stochastic_in_loop_mean": mc.value_of_stochastic_in_loop_mean,
+        "stochastic_win_rate": mc.stochastic_win_rate,
     }
 
 
