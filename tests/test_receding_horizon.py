@@ -2,8 +2,10 @@ import unittest
 
 from greenflux.analysis.economics import CropContract
 from greenflux.analysis.receding_horizon import (
+    MonteCarloResult,
     StepOutcome,
     WeekSetpoints,
+    monte_carlo_modes,
     run_closed_loop,
 )
 
@@ -75,6 +77,46 @@ class RecedingHorizonTest(unittest.TestCase):
             run_closed_loop(mode="banana", n_weeks=2, initial_state=0,
                             plan_open_loop=plan_open_loop, plan_remaining=plan_remaining,
                             step_week=step_week, **_economics())
+
+
+class MonteCarloModesTest(unittest.TestCase):
+    def _run(self, path_gains):
+        def make_step_week(path):
+            def step_week(state, setpoints, week):
+                return StepOutcome(new_state=None, biomass_gain_kg_m2=path[week],
+                                   gas_kwh_m2=0.0, degree_days=6.0)
+            return step_week
+
+        def make_plan_remaining(stochastic):
+            light = 50.0 if stochastic else 30.0
+            return lambda week, b, dd: WeekSetpoints(16.0, light, 0.0)
+
+        def plan_open_loop():
+            return (WeekSetpoints(16.0, 40.0, 0.0), WeekSetpoints(16.0, 40.0, 0.0))
+
+        econ = dict(contract=CropContract(quantity_kg_m2=1.0, due_period=2, price_per_kg=10.0,
+                                          shortfall_penalty_per_kg=20.0),
+                    spot_price_per_kg=1.0, gas_price_per_kwh=0.0, electricity_price_per_kwh=0.0,
+                    light_kwh_per_w=0.0, co2_price_per_kg=0.0, co2_kg_per_ppm=0.0, week_days=7.0)
+        return monte_carlo_modes(
+            realized_paths=path_gains, make_step_week=make_step_week,
+            make_plan_remaining=make_plan_remaining, plan_open_loop=plan_open_loop,
+            economics_for_path=lambda path: econ, n_weeks=2, initial_state=None)
+
+    def test_aggregates_and_win_rate(self):
+        res = self._run([[0.6, 0.6], [0.4, 0.4]])
+        self.assertIsInstance(res, MonteCarloResult)
+        self.assertEqual(res.n_paths, 2)
+        self.assertIn("stochastic_mpc", res.per_mode_mean)
+        self.assertGreaterEqual(res.stochastic_win_rate, 0.0)
+        self.assertLessEqual(res.stochastic_win_rate, 1.0)
+        self.assertAlmostEqual(
+            res.value_of_stochastic_in_loop_mean,
+            res.per_mode_mean["stochastic_mpc"] - res.per_mode_mean["deterministic_mpc"], places=6)
+
+    def test_empty_paths_rejected(self):
+        with self.assertRaises(ValueError):
+            self._run([])
 
 
 if __name__ == "__main__":

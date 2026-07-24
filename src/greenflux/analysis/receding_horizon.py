@@ -7,6 +7,7 @@ This keeps the closed-loop logic unit-testable without physics.
 
 from __future__ import annotations
 
+import statistics
 from dataclasses import dataclass
 from typing import Callable
 
@@ -145,4 +146,77 @@ def run_closed_loop(
         delivered_kg_m2=delivered,
         shortfall_kg_m2=shortfall,
         status="ok",
+    )
+
+
+@dataclass(frozen=True)
+class MonteCarloResult:
+    """Aggregated realized outcomes of the three modes over many realized paths."""
+
+    n_paths: int
+    per_mode_mean: dict
+    per_mode_std: dict
+    per_mode_worst: dict
+    value_of_feedback_mean: float
+    value_of_stochastic_in_loop_mean: float
+    stochastic_win_rate: float
+
+
+def monte_carlo_modes(
+    *,
+    realized_paths,
+    make_step_week,
+    make_plan_remaining,
+    plan_open_loop,
+    economics_for_path,
+    n_weeks: int,
+    initial_state,
+) -> MonteCarloResult:
+    """Run open_loop/stochastic_mpc/deterministic_mpc over each realized path; aggregate."""
+
+    paths = list(realized_paths)
+    if not paths:
+        raise ValueError("realized_paths must be non-empty")
+
+    margins = {"open_loop": [], "stochastic_mpc": [], "deterministic_mpc": []}
+    for path in paths:
+        step_week = make_step_week(path)
+        economics = economics_for_path(path)
+        for mode, stochastic in (
+            ("open_loop", True),
+            ("stochastic_mpc", True),
+            ("deterministic_mpc", False),
+        ):
+            r = run_closed_loop(
+                mode=mode,
+                n_weeks=n_weeks,
+                initial_state=initial_state,
+                plan_open_loop=plan_open_loop,
+                plan_remaining=make_plan_remaining(stochastic),
+                step_week=step_week,
+                **economics,
+            )
+            margins[mode].append(r.realized_margin)
+
+    def _mean(xs):
+        return sum(xs) / len(xs)
+
+    per_mode_mean = {m: _mean(v) for m, v in margins.items()}
+    per_mode_std = {m: (statistics.pstdev(v) if len(v) > 1 else 0.0) for m, v in margins.items()}
+    per_mode_worst = {m: min(v) for m, v in margins.items()}
+    vof = _mean([s - o for s, o in zip(margins["stochastic_mpc"], margins["open_loop"])])
+    vos = _mean(
+        [s - d for s, d in zip(margins["stochastic_mpc"], margins["deterministic_mpc"])]
+    )
+    wins = sum(
+        1 for s, d in zip(margins["stochastic_mpc"], margins["deterministic_mpc"]) if s >= d
+    )
+    return MonteCarloResult(
+        n_paths=len(paths),
+        per_mode_mean=per_mode_mean,
+        per_mode_std=per_mode_std,
+        per_mode_worst=per_mode_worst,
+        value_of_feedback_mean=vof,
+        value_of_stochastic_in_loop_mean=vos,
+        stochastic_win_rate=wins / len(paths),
     )
