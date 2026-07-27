@@ -2,7 +2,7 @@
 
 The forward simulator is run at spread constant setpoints (in the example); each run
 yields one MacroObservation. Here we fit the linear macro relationships the LP uses:
-  gas_kwh_m2      ≈ (gas_kwh_per_degreeday) · max(T_target − T_out, 0) · days
+  gas_kwh_m2      ≈ (gas_kwh_per_degreeday) · max(T_target − T_out − k·light_w, 0) · days
   biomass_gain    ≈ (biomass_kg_per_light_mol · DLI + biomass_kg_per_co2_ppm · X) · days
 No simulator import here — keeps this unit testable in isolation.
 """
@@ -25,6 +25,7 @@ class MacroObservation:
     days: float
     gas_kwh_m2: float
     biomass_gain_kg_m2: float
+    light_w_m2: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class MacroCoefficients:
     gas_kwh_per_degreeday_m2: float
     biomass_kg_per_light_mol: float
     biomass_kg_per_co2_ppm: float
+    heating_offset_c_per_light_w: float = 0.0
 
 
 def fit_macro_coefficients(
@@ -44,13 +46,29 @@ def fit_macro_coefficients(
     if not observations:
         raise ValueError("need at least one observation to fit macro coefficients")
 
-    # Gas: single-coefficient regression through the origin on degree-day-deficit.
-    deficit_dd = np.array(
-        [max(o.target_temperature_c - o.outdoor_temperature_c, 0.0) * o.days for o in observations]
-    )
+    # Gas: fit BOTH the degree-day coefficient and the lamp-heat credit
+    #   gas ≈ a · Σ max(T − T_out − k·light, 0) · days
+    # The clamp makes this nonlinear in k, so k is found by a deterministic grid search while a is
+    # regressed through the origin for each candidate; the pair with the smallest residual wins.
+    # The fitted a maps degree-days to *fuel* kWh (the observations are fuel), so consumers must
+    # NOT divide by the boiler efficiency again.
     gas = np.array([o.gas_kwh_m2 for o in observations])
-    denom = float(np.dot(deficit_dd, deficit_dd))
-    gas_per_dd = float(np.dot(deficit_dd, gas) / denom) if denom > 0 else 0.0
+    light = np.array([o.light_w_m2 for o in observations], dtype=float)
+    gradient = np.array(
+        [o.target_temperature_c - o.outdoor_temperature_c for o in observations], dtype=float
+    )
+    days = np.array([o.days for o in observations], dtype=float)
+
+    candidates = [0.0] if not np.any(light > 0.0) else np.arange(0.0, 0.3001, 0.001)
+    best = (float("inf"), 0.0, 0.0)  # (residual, k, a)
+    for k in candidates:
+        deficit_dd = np.maximum(gradient - k * light, 0.0) * days
+        denom = float(np.dot(deficit_dd, deficit_dd))
+        a = float(np.dot(deficit_dd, gas) / denom) if denom > 0 else 0.0
+        residual = float(np.sum((a * deficit_dd - gas) ** 2))
+        if residual < best[0]:
+            best = (residual, float(k), a)
+    _, lamp_offset, gas_per_dd = best
 
     # Biomass: two-coefficient regression on (DLI*days, CO2*days), non-negative.
     dli_days = np.array([o.light_sum_mol_m2_day * o.days for o in observations])
@@ -65,4 +83,5 @@ def fit_macro_coefficients(
         gas_kwh_per_degreeday_m2=gas_per_dd,
         biomass_kg_per_light_mol=light_coef,
         biomass_kg_per_co2_ppm=co2_coef,
+        heating_offset_c_per_light_w=lamp_offset,
     )
