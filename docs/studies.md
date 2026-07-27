@@ -202,6 +202,10 @@ re-plan is correct mid-season). It runs three modes — `open_loop` (commit once
 `greenflux.analysis.receding_horizon`. See `studies/mpc_led_demo/README.md` — including the honest
 finding that a *single* realized path cannot fairly judge stochastic value.
 
+Setting `evaluation_forcing_source` (plus `start_day_offset` / `evaluation_start_day_offset` for
+calendar alignment) executes the three modes on a **different measured season** than the one the
+planner calibrated and believes — an out-of-sample seasonal test reported as `cross_season`.
+
 With `n_physics_paths > 0` it additionally runs the three modes over realized paths with the
 **full simulator**, one path per process (`studies/mpc_physics_sweep.py`), reporting
 `physics_monte_carlo` (means, tails and **paired standard errors**) plus `surrogate_bias` — the
@@ -219,6 +223,8 @@ the `stochastic_win_rate` — the expectation-over-paths lens that a single path
 - `studies/plan_led_demo/study.json` — stochastic planning on `greenlight_led_bleiswijk`.
 - `studies/anomaly_led_demo/study.json` — anomaly detection on `greenlight_led_bleiswijk`.
 - `studies/mpc_led_demo/study.json` — stochastic MPC (receding horizon) on `greenlight_led_bleiswijk`.
+- `studies/cross_season_led_agc/study.json` — cross-season out-of-sample validation: plan on the
+  GreenLight 2009/10 winter, execute on the AGC 2019/20 winter (calendar-aligned).
 
 Both reproduce exactly what the (now removed) `examples/plan_stochastic_setpoints.py` and
 `examples/detect_operational_anomalies.py` scripts produced.
