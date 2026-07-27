@@ -68,6 +68,92 @@ def _inputs(n_days=8, regime_length_days=4):
     )
 
 
+def _light_binding_inputs(n_days=84, regime_length_days=7):
+    """An instance where the light lever is ACTIVE and the weather is uniform.
+
+    Uniform weather means nothing distinguishes *when* light is applied — production accumulates
+    linearly and the contract is due at the end — so the LP is degenerate in light timing. This is
+    the instance that exposes solver-dependent plans.
+    """
+
+    coeffs = MacroCoefficients(
+        gas_kwh_per_degreeday_m2=0.058,
+        biomass_kg_per_light_mol=0.00012,
+        biomass_kg_per_co2_ppm=0.0,
+    )
+    scenarios = tuple(
+        PlanningScenario(
+            period_outdoor_temperature_c=(8.0,) * n_days,
+            period_solar_light_sum_mol_m2_day=(5.0,) * n_days,
+            gas_price_per_kwh=price,
+            probability=0.5,
+        )
+        for price in (0.04, 0.08)
+    )
+    return PlanningInputs(
+        n_days=n_days,
+        regime_length_days=regime_length_days,
+        base_temperature_c=10.0,
+        min_temperature_c=16.0,
+        max_temperature_c=24.0,
+        max_light_w_m2=120.0,
+        light_w_to_mol_m2_day=0.2,
+        max_co2_ppm=0.0,
+        electricity_price_per_kwh=0.05,
+        co2_price_per_kg=0.1,
+        spot_price_per_kg=10.0,
+        boiler_efficiency=0.9,
+        light_kwh_per_w=0.024,
+        co2_kg_per_ppm=1e-4,
+        cdd_required_per_contract={n_days: 300.0},
+        coefficients=coeffs,
+        scenarios=scenarios,
+        contracts=(CropContract(0.15, n_days, 80.0, 120.0),),
+    )
+
+
+@unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
+class PlanDeterminismTest(unittest.TestCase):
+    """The committed plan must be unique — not an arbitrary vertex chosen by the solver."""
+
+    def test_plan_is_solver_independent(self):
+        import cvxpy as cp
+
+        from greenflux.analysis.stochastic_planning import _assemble
+
+        inputs = _light_binding_inputs()
+        a = _assemble(cp, inputs.scenarios, inputs)
+        a.problem.solve(solver="CLARABEL")
+        b = _assemble(cp, inputs.scenarios, inputs)
+        b.problem.solve(solver="HIGHS")
+        for va, vb, name in (
+            (a.light, b.light, "light"),
+            (a.temperature, b.temperature, "temperature"),
+            (a.co2, b.co2, "co2"),
+        ):
+            for i, (x, y) in enumerate(zip(va.value, vb.value)):
+                # 0.05 tolerance on a 0-120 W lever: catches vertex-level disagreement (the
+                # degeneracy showed ~119 W differences) while allowing inter-solver numerics.
+                self.assertAlmostEqual(
+                    float(x), float(y), delta=0.05, msg=f"{name}[{i}] differs between solvers"
+                )
+
+    def test_tie_break_does_not_move_the_optimum(self):
+        base = _light_binding_inputs()
+        with_tb = solve_stochastic_plan(base)
+        without_tb = solve_stochastic_plan(replace(base, tie_break_weight=0.0))
+        self.assertAlmostEqual(
+            with_tb.expected_margin,
+            without_tb.expected_margin,
+            delta=1e-3 * max(1.0, abs(without_tb.expected_margin)),
+        )
+        self.assertAlmostEqual(sum(with_tb.light_w_m2), sum(without_tb.light_w_m2), places=2)
+
+    def test_tie_break_prefers_earlier_light(self):
+        plan = solve_stochastic_plan(_light_binding_inputs())
+        self.assertGreaterEqual(plan.light_w_m2[0], plan.light_w_m2[-1])
+
+
 @unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
 class SolveStochasticPlanTest(unittest.TestCase):
     def test_solves_and_returns_one_value_per_regime(self):

@@ -56,6 +56,7 @@ class PlanningInputs:
     contracts: tuple[CropContract, ...]
     initial_biomass_kg_m2: float = 0.0
     initial_degree_days: float = 0.0
+    tie_break_weight: float = 1e-6
 
     def n_regimes(self) -> int:
         return (self.n_days + self.regime_length_days - 1) // self.regime_length_days
@@ -185,9 +186,28 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
         scenario_margin = scenario_revenue - scenario_penalty - gas_cost - light_cost - co2_cost
         expected_terms.append(scenario.probability * scenario_margin)
 
-    objective = cp.Maximize(cp.sum(cp.hstack(expected_terms)))
+    objective_expr = cp.sum(cp.hstack(expected_terms))
+    if inputs.tie_break_weight > 0.0 and n_regimes > 0:
+        # The LP is degenerate in the TIMING of light/CO2: production accumulates linearly and the
+        # contract is due at the end, so only the total matters — many schedules are exactly
+        # optimal and each solver picks a different vertex. This epsilon term breaks those ties
+        # deterministically, preferring to apply light/CO2 EARLIEST (banking biomass sooner reduces
+        # exposure to bad late-season weather). It is a declared modelling choice, and is far too
+        # small to trade against real margin.
+        ramp = np.arange(n_regimes, dtype=float) / max(n_regimes, 1)
+        objective_expr = objective_expr - inputs.tie_break_weight * (ramp @ light + ramp @ co2)
+    objective = cp.Maximize(objective_expr)
     problem = cp.Problem(objective, constraints)
     return _Assembled(problem, temperature, light, co2, delivered_out, shortfall_out)
+
+
+def _solve(problem, cp) -> None:
+    """Solve with HiGHS (LP-native and deterministic); fall back to the default if unavailable."""
+
+    if "HIGHS" in cp.installed_solvers():
+        problem.solve(solver="HIGHS")
+    else:
+        problem.solve()
 
 
 def solve_stochastic_plan(inputs: PlanningInputs) -> PlanningResult:
@@ -195,7 +215,7 @@ def solve_stochastic_plan(inputs: PlanningInputs) -> PlanningResult:
 
     cp = require_cvxpy()
     built = _assemble(cp, inputs.scenarios, inputs)
-    built.problem.solve()
+    _solve(built.problem, cp)
 
     def _scalars(variables):
         return tuple(float(v.value) if v.value is not None else 0.0 for v in variables)
@@ -253,7 +273,7 @@ def solve_mean_value_plan(inputs: PlanningInputs) -> tuple:
 
     cp = require_cvxpy()
     built = _assemble(cp, (_mean_scenario(inputs.scenarios),), inputs)
-    built.problem.solve()
+    _solve(built.problem, cp)
     return (
         tuple(float(x) for x in built.temperature.value),
         tuple(float(x) for x in built.light.value),
@@ -266,7 +286,7 @@ def evaluate_fixed_plan(inputs: PlanningInputs, plan: tuple) -> float:
 
     cp = require_cvxpy()
     built = _assemble(cp, inputs.scenarios, inputs, fixed_plan=plan)
-    built.problem.solve()
+    _solve(built.problem, cp)
     return float(built.problem.value)
 
 
@@ -277,7 +297,7 @@ def wait_and_see_value(inputs: PlanningInputs) -> float:
     total = 0.0
     for scenario in inputs.scenarios:
         built = _assemble(cp, (replace(scenario, probability=1.0),), inputs)
-        built.problem.solve()
+        _solve(built.problem, cp)
         total += scenario.probability * float(built.problem.value)
     return total
 
