@@ -50,28 +50,35 @@ loop is what corrects that mismatch.
 ### Worked example (this study's actual output)
 
 ```
-mode                realized_margin   biomass   note
-open_loop                    +1.50     0.199    front-loads the committed 120 W light schedule
-deterministic_mpc            +2.48     0.155    feedback trims light once production is on track
-stochastic_mpc               +1.50     0.152    re-hedges each week against cloudy scenarios
-value_of_feedback           (stochastic_mpc − open_loop)            = +0.01
-value_of_stochastic_in_loop (stochastic_mpc − deterministic_mpc)    = −0.98
+mode                realized_margin   committed light (first weeks)
+open_loop                    +1.244    [120, 120, 120, 120, 120, 34]
+deterministic_mpc            +1.272    [120, 120, 120, 120,  90,  0]
+stochastic_mpc               +1.073    [120, 120, 120, 120, 120,  0]
+value_of_feedback           (stochastic_mpc − open_loop)            = −0.171
+value_of_stochastic_in_loop (stochastic_mpc − deterministic_mpc)    = −0.199
 ```
 
-**How to read this — an honest, instructive result:**
+**How to read this — a single path decides almost nothing:**
 
-- **All modes meet the contract** (no shortfall) on this realized season.
-- **Feedback is valuable.** The `deterministic_mpc` beats the open-loop plan by ~1.0 (~66 %):
-  once it *sees* production coming in on track, it trims the supplemental light the open-loop
-  plan had front-loaded. Closing the loop pays.
-- **On this single, benign (sunny) realized path, the stochastic hedge is wasted.** The
-  `stochastic_mpc` keeps committing extra light against cloudy scenarios that never materialize on
-  the one real season, so it spends more than the `deterministic_mpc` and *underperforms* it
-  (`value_of_stochastic_in_loop < 0`). It is paying insurance the realized weather didn't need.
-- **The lesson:** the value of *stochastic* control cannot be judged on one path. On a lucky
-  path, not hedging wins; over *many* realized paths, the picture changes — see the Monte Carlo
-  below. The positive `deterministic_mpc − open_loop` gap is the robust single-path takeaway:
-  receding-horizon feedback is the clear win.
+- **All modes meet the contract** (no shortfall) on this realized season, and all three land
+  within ±0.2 of each other — on one benign (sunny) season the three strategies are nearly
+  indistinguishable.
+- **The stochastic hedge is wasted on this particular path.** It keeps committing light against
+  cloudy scenarios that never materialize, so it spends a little more than the deterministic
+  re-planner and ends marginally lower. It is paying insurance this season didn't need.
+- **The lesson:** neither the value of feedback nor the value of stochastic control can be judged
+  on one realized path — these single-path differences are noise-level. The expectation over many
+  paths is the meaningful measurement; see the Monte Carlo below.
+
+> **Correction (2026-07-27).** An earlier version of this README reported `deterministic_mpc
+> +2.48` vs `open_loop +1.50` and concluded that feedback pays "~66 %" on this single path. That
+> gap was an **artifact of LP degeneracy**: the light *timing* was unidentified, so the open-loop
+> plan and the MPC re-plans were handed different (equally optimal) schedules by the solver, and
+> the comparison measured the solver's arbitrary tie-break rather than feedback. With the
+> tie-break now declared and the solver pinned (see
+> [`../plan_led_demo/README.md`](../plan_led_demo/README.md)), all modes are compared on the same
+> footing and the single-path gap essentially vanishes. The Monte Carlo results below were
+> re-measured after the fix and **do** hold.
 
 ## Monte Carlo over realized paths (`n_realized_paths > 1`)
 
@@ -84,32 +91,34 @@ scored on its realized margin. This is the expectation-over-futures lens.
 
 ```
 mode                mean    std    worst
-open_loop           3.59    1.10   0.46
-deterministic_mpc   4.29    1.40   0.97
-stochastic_mpc      4.14    1.16   1.27
-value_of_feedback        (E[stochastic_mpc − open_loop])          = +0.55   (~15 %)
-value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = −0.15   (win-rate 0.40)
+open_loop           3.591   1.10   0.464
+deterministic_mpc   4.178   1.40   0.966
+stochastic_mpc      4.067   1.16   1.207
+value_of_feedback        (E[stochastic_mpc − open_loop])          = +0.476  (~13 %)
+value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = −0.111  (win-rate 0.35)
 ```
+
+Paired across the same 40 paths (common random numbers), the standard error of these differences
+is ≈ 0.056 — so the feedback effect is ~8σ (solid) while the stochastic-vs-deterministic
+difference is ~2σ (small but consistently negative).
 
 **How to read it — the honest, nuanced result:**
 
-- **Feedback clearly pays in expectation.** `E[stochastic_mpc − open_loop] = +0.55` (~15 %):
+- **Feedback clearly pays in expectation.** `E[stochastic_mpc − open_loop] = +0.48` (~13 %):
   re-planning from the realized state beats committing once, averaged over paths. This is the
-  robust win.
+  robust win — and, unlike the single-path number, it survived the degeneracy fix.
 - **Under a risk-neutral objective, stochastic ≈ deterministic in the *mean*.**
-  `E[stochastic − deterministic] = −0.15` with a 0.40 win-rate — a statistical wash, even
+  `E[stochastic − deterministic] = −0.11` with a 0.35 win-rate — a statistical wash, even
   slightly negative. Averaged over many futures, *hedging does not raise the expected margin
   here* — the shortfall penalty does not bite hard enough in enough paths.
 - **But the stochastic hedge buys *risk reduction*.** Its **worst-case margin is better**
-  (1.27 vs the deterministic 0.97) and its **variance is lower** (std 1.16 vs 1.40). The hedge
+  (1.21 vs the deterministic 0.97) and its **variance is lower** (std 1.16 vs 1.40). The hedge
   trades a sliver of mean for a materially safer tail.
 - **The real lesson:** in this instance the value of stochastic control is **downside
   protection, not expected-margin gain** — and a *risk-neutral* objective (expected margin)
   structurally cannot reward it. That is precisely the motivation for a **risk-averse CVaR
   objective** (the deferred next step): CVaR optimizes the bad tail, where the stochastic plan
-  already wins. The Monte Carlo also corrects the single-path story: the one-season
-  `value_of_stochastic_in_loop = −0.98` was an unlucky draw; the expectation is −0.15, and the
-  tail metrics show where the value actually lives.
+  already wins.
 
 ## Honest limitations
 
@@ -121,6 +130,10 @@ value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = −0.15   
   so this is best-case model calibration; robustness to a *mis-calibrated* belief is untested.
 - **Fixed coefficients.** The surrogate is calibrated once; the loop corrects *state*, not the
   *model* (no in-loop re-calibration).
+- **The committed schedule's *shape* follows a declared ε tie-break**, because the LP itself is
+  indifferent to light timing (see [`../plan_led_demo/README.md`](../plan_led_demo/README.md)).
+  Totals and margins are genuine optimisation results; the week-by-week placement is a modelling
+  convention.
 - **Risk-neutral** objective — which, as the Monte Carlo shows, cannot reward the stochastic
   plan's downside protection; **CVaR** is the motivated next step.
 - Inherits the planning study's surrogate/economics limitations (dry-biomass proxy, etc.).

@@ -192,7 +192,7 @@ deliveries, read them from `PlanningResult.per_scenario_delivered_kg_m2` /
 status                 : optimal   (84 daily steps, 12 weekly regimes)
 expected_margin        : +3.38     (currency/m²; mean over 24 Monte Carlo scenarios)
 plan_temperature_c     : [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]   (one value per week)
-plan_light_w_m2        : [120, 119, 119, 117, 100, 50, 4, 1, 1, 1, 1, 1]    (front-loaded hedge)
+plan_light_w_m2        : [120, 120, 120, 120, 120, 34, 0, 0, 0, 0, 0, 0]    (see "light timing" below)
 coefficients           : gas/°·day 0.058, biomass/light-mol 0.00012, biomass/CO₂-ppm 0.0
 validation             : gas 3.14 vs 2.29 kWh/m² (macro vs simulator)
 stochastic_value       : RP +3.38, EEV +2.70, WS +4.27  →  VSS 0.68 (~25%),  EVPI 0.89
@@ -215,7 +215,7 @@ reported in the literature (typically ~10–13 % profit gains; [Li & Hu 2020](ht
 The mechanism: the contract binds near the production frontier, and the **seasonal solar
 uncertainty** means *cloudy* scenarios risk a shortfall. The mean-forecast plan sizes light for
 the *average* season and is then punished by the penalty in cloudy scenarios; the stochastic plan
-**front-loads more supplemental light to hedge**, protecting the contract across the ensemble.
+**commits more total supplemental light to hedge**, protecting the contract across the ensemble.
 EVPI ≈ 0.89 says a perfect seasonal forecast would add a little more still.
 
 **This is deliberate — the instance is tuned to be *hedging-relevant*.** Stochastic value only
@@ -227,9 +227,24 @@ is pinned by `test_vss_positive_when_uncertainty_bites` in `tests/test_stochasti
 
 **How to read this decision.** The plan runs the dynamics over **84 daily steps** but commits
 **one target per week** (12 regimes): temperature at the **floor (16 °C)** (timing is met there,
-so heating beyond it only adds cost) and **supplemental light front-loaded** to build the
+so heating beyond it only adds cost) and enough **total** supplemental light to build the
 contracted biomass with a hedge against cloudy seasons. The expected margin is positive because
 the (dry-biomass) produce price covers the light + heating needed to fulfil the contract.
+
+### Light *timing* is a declared tie-break, not a result
+
+The LP is **degenerate in the timing of light/CO₂**: production accumulates linearly and the
+contract is due at the end, so only the **total** light changes the objective — many schedules are
+exactly optimal. Measured on this instance, two solvers returned the same objective (4.7321) and
+the same total light (603 W·week) but opposite schedules (front-loaded vs back-loaded).
+
+The model therefore adds an explicit **ε tie-break that prefers applying light earlier**
+(`tie_break_weight`, default 1e-6), and pins the solver to HiGHS. The rationale is defensible —
+banking biomass sooner reduces exposure to bad late-season weather — but it is a **modelling
+choice, not an emergent economic finding**: read the schedule above as "this much total light,
+placed as early as the bounds allow", not as evidence that early light is optimal. The margin,
+VSS and EVPI are unaffected by the tie-break (it only discriminates between exactly-tied optima);
+`test_plan_is_solver_independent` guards against the degeneracy returning.
 
 ---
 
