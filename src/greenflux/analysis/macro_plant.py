@@ -21,7 +21,13 @@ def macro_week_outcome(
     light_w_to_mol_m2_day: float,
     boiler_efficiency: float,
 ) -> tuple[float, float, float]:
-    """Return ``(biomass_gain_kg_m2, gas_kwh_m2, degree_days)`` for one week (days=1 each)."""
+    """Return ``(biomass_gain_kg_m2, gas_kwh_m2, degree_days)`` for one week (days=1 each).
+
+    Lamps heat the greenhouse, so the daily heating deficit is
+    ``max(T - T_out - k*light, 0)`` with ``k = heating_offset_c_per_light_w``.
+    ``boiler_efficiency`` is accepted for signature symmetry but not applied: the fitted gas
+    coefficient already maps degree-days to fuel.
+    """
 
     biomass = 0.0
     gas_deficit_degree_days = 0.0
@@ -31,7 +37,10 @@ def macro_week_outcome(
             coefficients.biomass_kg_per_light_mol * (dli + light_w_to_mol_m2_day * light_w_m2)
             + coefficients.biomass_kg_per_co2_ppm * co2_ppm
         )
-        gas_deficit_degree_days += max(temperature_c - outdoor, 0.0)
+        gas_deficit_degree_days += max(
+            temperature_c - outdoor - coefficients.heating_offset_c_per_light_w * light_w_m2, 0.0
+        )
         degree_days += temperature_c - base_temperature_c
-    gas_kwh = coefficients.gas_kwh_per_degreeday_m2 * gas_deficit_degree_days / boiler_efficiency
+    # the fitted coefficient is already FUEL kWh per degree-day, so no second efficiency divide
+    gas_kwh = coefficients.gas_kwh_per_degreeday_m2 * gas_deficit_degree_days
     return biomass, gas_kwh, degree_days

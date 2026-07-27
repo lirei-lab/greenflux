@@ -149,6 +149,38 @@ class PlanDeterminismTest(unittest.TestCase):
         )
         self.assertAlmostEqual(sum(with_tb.light_w_m2), sum(without_tb.light_w_m2), places=2)
 
+    def test_lamp_heat_credit_lowers_the_heating_bill(self):
+        """The LP must credit lamp heat against the boiler.
+
+        Note what this does *not* claim: at realistic prices the credit does not buy *more*
+        light (the electricity still costs ~7x the gas it saves here) — it makes the light the
+        plan already commits cheaper in net terms. The margin must therefore rise monotonically
+        with the credit while the plan stays feasible.
+        """
+
+        from dataclasses import replace as _replace
+
+        base = _light_binding_inputs()
+        cold = _replace(
+            base,
+            scenarios=tuple(
+                _replace(s, period_outdoor_temperature_c=(-5.0,) * base.n_days)
+                for s in base.scenarios
+            ),
+        )
+        margins = []
+        for k in (0.0, 0.02, 0.05, 0.1):
+            plan = solve_stochastic_plan(
+                _replace(
+                    cold,
+                    coefficients=_replace(cold.coefficients, heating_offset_c_per_light_w=k),
+                )
+            )
+            self.assertEqual(plan.status, "optimal")
+            margins.append(plan.expected_margin)
+        for lower, higher in zip(margins, margins[1:]):
+            self.assertGreater(higher, lower)
+
     def test_tie_break_prefers_earlier_light(self):
         plan = solve_stochastic_plan(_light_binding_inputs())
         self.assertGreaterEqual(plan.light_w_m2[0], plan.light_w_m2[-1])

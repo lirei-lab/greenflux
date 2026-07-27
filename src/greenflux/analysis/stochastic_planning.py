@@ -177,8 +177,14 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
         surplus = cumulative_harvest[n_days - 1] - cumulative_contract_delivery
         scenario_revenue = scenario_revenue + inputs.spot_price_per_kg * surplus
 
-        deficit = cp.pos(temperature_daily - cp.Constant(outdoor))
-        gas_kwh = c.gas_kwh_per_degreeday_m2 * cp.sum(deficit) / inputs.boiler_efficiency
+        # lamps offset heating: deficit = max(T - T_out - k*light, 0), still affine inside pos()
+        deficit = cp.pos(
+            temperature_daily
+            - cp.Constant(outdoor)
+            - c.heating_offset_c_per_light_w * light_daily
+        )
+        # the fitted coefficient is already FUEL kWh per degree-day (no second efficiency divide)
+        gas_kwh = c.gas_kwh_per_degreeday_m2 * cp.sum(deficit)
         gas_cost = scenario.gas_price_per_kwh * gas_kwh
         light_cost = inputs.electricity_price_per_kwh * inputs.light_kwh_per_w * cp.sum(light_daily)
         co2_cost = inputs.co2_price_per_kg * inputs.co2_kg_per_ppm * cp.sum(co2_daily)
