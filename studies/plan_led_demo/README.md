@@ -190,12 +190,12 @@ deliveries, read them from `PlanningResult.per_scenario_delivered_kg_m2` /
 
 ```
 status                 : optimal   (84 daily steps, 12 weekly regimes)
-expected_margin        : +3.38     (currency/m²; mean over 24 Monte Carlo scenarios)
+expected_margin        : +3.69     (currency/m²; mean over 24 Monte Carlo scenarios)
 plan_temperature_c     : [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]   (one value per week)
-plan_light_w_m2        : [120, 120, 120, 120, 120, 34, 0, 0, 0, 0, 0, 0]    (see "light timing" below)
-coefficients           : gas/°·day 0.058, biomass/light-mol 0.00012, biomass/CO₂-ppm 0.0
-validation             : gas 3.14 vs 2.29 kWh/m² (macro vs simulator)
-stochastic_value       : RP +3.38, EEV +2.70, WS +4.27  →  VSS 0.68 (~25%),  EVPI 0.89
+plan_light_w_m2        : [26, 20, 51, 24, 17, 41, 49, 61, 120, 105, 120, 120]  (rises into the cold weeks)
+coefficients           : gas/°·day 0.118, lamp credit 0.106 °C per W/m², biomass/light-mol 0.00011
+validation             : gas 6.41 vs 2.29 kWh/m² on the WARM window (see note below)
+stochastic_value       : VSS 1.20,  EVPI 0.34
 ```
 
 ### Does stochastic optimization actually help here? (VSS / EVPI)
@@ -210,7 +210,7 @@ the mean forecast?"* — the standard **Value of the Stochastic Solution**:
 - **VSS = RP − EEV** (≥ 0): gain from stochastic planning. **EVPI = WS − RP** (≥ 0): value of a
   perfect forecast.
 
-**Here VSS ≈ 0.68 — about 25 % over the mean-forecast plan** — matching the order of magnitude
+**Here VSS ≈ 1.20** — a large gain over the mean-forecast plan — matching the order of magnitude
 reported in the literature (typically ~10–13 % profit gains; [Li & Hu 2020](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0233723)).
 The mechanism: the contract binds near the production frontier, and the **seasonal solar
 uncertainty** means *cloudy* scenarios risk a shortfall. The mean-forecast plan sizes light for
@@ -231,22 +231,20 @@ so heating beyond it only adds cost) and enough **total** supplemental light to 
 contracted biomass with a hedge against cloudy seasons. The expected margin is positive because
 the (dry-biomass) produce price covers the light + heating needed to fulfil the contract.
 
-### Light *timing* is a declared tie-break, not a result
+### Light *timing*: once a declared tie-break, now economics
 
-The LP is **degenerate in the timing of light/CO₂**: production accumulates linearly and the
-contract is due at the end, so only the **total** light changes the objective — many schedules are
-exactly optimal. Measured on this instance, two solvers returned the same objective (4.7321) and
-the same total light (603 W·week) but opposite schedules (front-loaded vs back-loaded).
+The LP used to be **degenerate in the timing of light/CO₂**: production accumulated linearly and
+the contract was due at the end, so only the **total** light changed the objective. Two solvers
+returned the same objective (4.7321) and the same total (603 W·week) but opposite schedules, which
+made the committed first week — the one an MPC executes — an arbitrary solver artifact. An ε
+tie-break preferring earlier light (`tie_break_weight`, default 1e-6) plus a pinned HiGHS solver
+made the plan unique, and `test_plan_is_solver_independent` guards it.
 
-The model therefore adds an explicit **ε tie-break that prefers applying light earlier**
-(`tie_break_weight`, default 1e-6), and pins the solver to HiGHS. The rationale is defensible —
-banking biomass sooner reduces exposure to bad late-season weather — but it is a **modelling
-choice, not an emergent economic finding**: read the schedule above as "this much total light,
-placed as early as the bounds allow", not as evidence that early light is optimal. The margin,
-VSS and EVPI are unaffected by the tie-break (it only discriminates between exactly-tied optima);
-`test_plan_is_solver_independent` guards against the degeneracy returning.
-
----
+**That tie-break is no longer load-bearing.** Since the gas model now credits lamp heat
+(`max(T − T_out − k·light, 0)`), light has a *second*, weather-dependent effect: it offsets
+heating. Timing is therefore economically identified — and the plan above shows it, concentrating
+light in the **later, colder** weeks where each lamp-watt both grows the crop and displaces gas.
+That pattern is a result, not a convention.
 
 ## 4. Appropriateness vs. the literature, and honest limitations
 
@@ -262,7 +260,8 @@ the contract layer matches perishable-supply-chain SP
 ([Pathy & Rahimian 2024](https://link.springer.com/article/10.1007/s10589-024-00593-5)), the
 24-scenario budget sits in the usual small-discrete range, and VSS/EVPI are the rigorous
 value-of-uncertainty metrics ([Escudero et al. 2007](https://link.springer.com/article/10.1007/s11750-007-0005-4)).
-The instance above is tuned to a **representative positive-VSS regime** (≈25 %, literature order).
+The instance above is tuned to a **representative positive-VSS regime** (VSS 1.20 on an
+expected margin of 3.69, i.e. ~32 % — above the ~10-13 % typical of the literature).
 
 Remaining honest limitations:
 

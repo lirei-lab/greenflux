@@ -111,8 +111,10 @@ Plans macro climate targets (temperature/degree-days, supplemental light, CO2) t
 delivery contracts at minimum expected cost, under weather × gas-price uncertainty. It is a
 **two-stage stochastic convex program** (cvxpy) over a *macro crop model*: degree-days govern
 development timing (linear delivery-timing constraints), while daily light integral and CO2
-govern production quantity. The nonlinear forward simulator only **calibrates** the macro
-coefficients and **validates** that the plan is realizable — the low-level control follows.
+govern production quantity, and heating is charged on a daily deficit that **credits lamp heat**
+(`max(T − T_out − k·light, 0)`, with `k` fitted from the simulator — lamps substitute for the
+boiler). The nonlinear forward simulator only **calibrates** the macro coefficients and
+**validates** that the plan is realizable — the low-level control follows.
 
 Following the two-time-scale decomposition of greenhouse optimal control, the dynamics and
 drivers run at **daily** resolution (integrating day-to-day weather), while committed setpoints

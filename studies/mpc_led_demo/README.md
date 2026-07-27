@@ -51,24 +51,21 @@ loop is what corrects that mismatch.
 
 ```
 mode                realized_margin   committed light (first weeks)
-open_loop                    +1.244    [120, 120, 120, 120, 120, 34]
-deterministic_mpc            +1.272    [120, 120, 120, 120,  90,  0]
-stochastic_mpc               +1.073    [120, 120, 120, 120, 120,  0]
-value_of_feedback           (stochastic_mpc − open_loop)            = −0.171
-value_of_stochastic_in_loop (stochastic_mpc − deterministic_mpc)    = −0.199
+open_loop                    +4.129    [26, 20, 50, 24, 18, 41]
+deterministic_mpc            +3.755    [22, 30, 64, 22, 31, 24]
+stochastic_mpc               +3.880    [26, 10, 38,  0,  0,  5]
+value_of_feedback           (stochastic_mpc − open_loop)            = −0.249
+value_of_stochastic_in_loop (stochastic_mpc − deterministic_mpc)    = +0.125
 ```
 
 **How to read this — a single path decides almost nothing:**
 
-- **All modes meet the contract** (no shortfall) on this realized season, and all three land
-  within ±0.2 of each other — on one benign (sunny) season the three strategies are nearly
-  indistinguishable.
-- **The stochastic hedge is wasted on this particular path.** It keeps committing light against
-  cloudy scenarios that never materialize, so it spends a little more than the deterministic
-  re-planner and ends marginally lower. It is paying insurance this season didn't need.
+- **All modes meet the contract** (no shortfall) on this realized season and land within ~0.4 of
+  each other, with open-loop marginally ahead.
 - **The lesson:** neither the value of feedback nor the value of stochastic control can be judged
-  on one realized path — these single-path differences are noise-level. The expectation over many
-  paths is the meaningful measurement; see the Monte Carlo below.
+  on one realized path — these single-path differences are within the spread the Monte Carlo
+  reports. The expectation over many paths is the meaningful measurement; see below. (The
+  direction here — open-loop ahead — does happen to match the 16-path physics sweep.)
 
 > **Correction (2026-07-27).** An earlier version of this README reported `deterministic_mpc
 > +2.48` vs `open_loop +1.50` and concluded that feedback pays "~66 %" on this single path. That
@@ -91,36 +88,27 @@ scored on its realized margin. This is the expectation-over-futures lens.
 
 ```
 mode                mean    std    worst
-open_loop           3.591   1.10   0.464
-deterministic_mpc   4.178   1.40   0.966
-stochastic_mpc      4.067   1.16   1.207
-value_of_feedback        (E[stochastic_mpc − open_loop])          = +0.476  (~13 %)
-value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = −0.111  (win-rate 0.35)
+open_loop           3.720   1.106  0.819
+deterministic_mpc   3.841   1.246  0.715
+stochastic_mpc      4.025   1.241  1.047
+value_of_feedback        (E[stochastic_mpc − open_loop])          = +0.305
+value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = +0.185  (win-rate 0.85)
 ```
 
 Paired across the same 40 paths (common random numbers), the standard error of these differences
-is ≈ 0.056 — so the feedback effect is ~8σ (solid) while the stochastic-vs-deterministic
-difference is ~2σ (small but consistently negative).
+is ≈ 0.06, so both effects are resolved on the surrogate plant.
 
-**How to read it — the honest, nuanced result:**
+**How to read it:**
 
-- **Feedback clearly pays in expectation.** `E[stochastic_mpc − open_loop] = +0.48` (~13 %):
-  re-planning from the realized state beats committing once, averaged over paths. This is the
-  robust win — and, unlike the single-path number, it survived the degeneracy fix.
-- **Under a risk-neutral objective, stochastic ≈ deterministic in the *mean*.**
-  `E[stochastic − deterministic] = −0.11` with a 0.35 win-rate — a statistical wash, even
-  slightly negative. Averaged over many futures, *hedging does not raise the expected margin
-  here* — the shortfall penalty does not bite hard enough in enough paths.
-- **But the stochastic hedge buys *risk reduction*.** Its **worst-case margin is better**
-  (1.21 vs the deterministic 0.97) and its **variance is lower** (std 1.16 vs 1.40). The hedge
-  trades a sliver of mean for a materially safer tail.
-- **The tentative lesson:** on the surrogate plant, the value of stochastic control looks like
-  **downside protection rather than expected-margin gain** — and a *risk-neutral* objective
-  structurally cannot reward that, which is the usual motivation for a **risk-averse CVaR
-  objective**.
-  > ⚠️ **This tail advantage does not replicate on the full-physics plant** (see the physics
-  > Monte Carlo below, where the stochastic worst case is *worse*: −3.29 vs −3.02). Treat the
-  > CVaR motivation as suggested by the surrogate and **not yet confirmed** on the plant.
+- **Stochastic beats deterministic** (+0.185, win-rate 0.85) *and* has the better worst case
+  (1.047 vs 0.715) — hedging helps both the mean and the tail here. Crucially, the physics sweep
+  **agrees** on this one (+0.186): it is the most trustworthy finding on this page.
+- **The surrogate says feedback pays** (+0.305) — but the full-physics sweep says the opposite
+  (−0.447). When surrogate and plant disagree, **believe the plant**: see the physics section
+  below.
+- These macro numbers are themselves post-fix. Before the gas model was corrected they read
+  3.591 / 4.178 / 4.067 with `value_of_stochastic = −0.111` (win-rate 0.35) — i.e. the *sign* of
+  the stochastic effect flipped when the model was fixed.
 
 ## Full-physics Monte Carlo (`n_physics_paths > 0`)
 
@@ -134,37 +122,59 @@ perturbing the measured season (per-day temperature offset + irradiance scale), 
 ### Worked example — 16 physics paths
 
 ```
-mode                mean     std     worst
-open_loop          -0.417   1.856   -4.016
-deterministic_mpc  +0.382   1.306   -3.018
-stochastic_mpc     +0.395   1.337   -3.288
-value_of_feedback        (E[stochastic_mpc − open_loop])          = +0.812  (se 0.403, ~2σ)
-value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = +0.013  (se 0.047, ~0σ)
-surrogate_bias (macro − physics):  open_loop +4.01, determ +3.80, stochastic +3.67
+mode                mean     std     worst      (macro mean, same paths)
+open_loop          +3.921            +0.356      3.720
+deterministic_mpc  +3.288            -1.516      3.841
+stochastic_mpc     +3.474            -1.413      4.025
+value_of_feedback        (E[stochastic_mpc − open_loop])          = -0.447  (se 0.140, ~3σ)
+value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = +0.186  (se 0.061, ~3σ)
+surrogate_bias (macro − physics):  open_loop -0.20, determ +0.55, stochastic +0.55
 ```
 
-**What the physics adds — and what it overturns:**
+**What the physics sweep is for — and what it overturned:**
 
-- **The surrogate is optimistic by ≈ +3.8 margin units.** Under the real plant the open-loop
-  strategy is *loss-making* (−0.42), where the macro sweep reported +3.59. Absolute macro margins
-  should not be read as profitability forecasts. The bias is nearly **uniform across modes**
-  (+3.67…+4.01), which is why mode *comparisons* survive even though levels do not.
-- **Feedback pays, and by more than the surrogate suggested** (+0.81 vs +0.48): the surrogate
-  flattered the open-loop plan most, hiding part of the benefit of re-planning. Feedback also cuts
-  the spread (std 1.86 → 1.31/1.34).
-- **Stochastic vs deterministic remains a wash** (+0.013 ± 0.047) — consistent with the macro
-  sweep's −0.11 ± 0.056: both are indistinguishable from zero under a risk-neutral objective.
-- **The macro sweep's "stochastic protects the tail" claim does *not* replicate here.** Under the
-  physics plant the worst case is **−3.29 for stochastic vs −3.02 for deterministic** — the tail
-  advantage reverses. The CVaR motivation therefore rests on the surrogate result, not on the
-  physics one, and should be treated as *unproven* until a risk-averse objective is actually
-  measured on the plant.
-- **Precision, stated honestly.** The physics paths are far noisier than the macro paths (paired
-  se 0.40 vs 0.056 for the feedback difference — the plant–model mismatch adds variance), so 16
-  paths resolve the feedback effect only at ~2σ and cannot resolve the stochastic-vs-deterministic
-  difference at all. A prediction made from the macro sd (se ≈ 0.088 at n = 16) was **too
-  optimistic by ~4.5×**. The 40-path macro sweep remains the high-precision estimate; the physics
-  sweep is the realism check.
+- **It measures how far the planner's model is from the plant.** `surrogate_bias` is now within
+  ±0.55 margin units. It was **≈ +3.8** before the gas model was fixed (see below); that gap made
+  the macro sweep's absolute numbers meaningless as profitability forecasts.
+- **Feedback does *not* pay here.** `E[stochastic_mpc − open_loop] = −0.45 ± 0.14` (~3σ): on the
+  real plant the **open-loop plan beats both re-planners**, and it also has the better worst case
+  (+0.36 vs −1.5). The plausible mechanism: the MPC trims light once production is on track, but
+  with the corrected model trimming light *forfeits lamp heating* and raises the gas bill — a
+  trade-off the re-planner under-weights at the margin.
+- **Stochastic now beats deterministic, consistently** (+0.186 ± 0.061, ~3σ) — and the macro sweep
+  agrees closely (+0.185). This is the first result where surrogate and plant *concur*, which is
+  itself evidence that the corrected model is more trustworthy.
+
+> **Correction (2026-07-27, second).** An earlier version of this section reported
+> `value_of_feedback = +0.81` and called receding-horizon feedback "the robust win". That was
+> measured with the **broken gas model** (which ignored lamp heat and under-predicted heating by
+> ~2×) and it **reverses** once the model is corrected. Together with the two earlier corrections
+> on this page, the honest summary is that this case study's control conclusions are **sensitive
+> to surrogate fidelity**, not robust: three headline findings have now changed sign as the model
+> improved. Treat any single number here as provisional.
+
+**Precision, stated honestly.** The physics paths are noisier than the macro paths (paired se
+0.14 vs 0.056 for the feedback difference — plant–model mismatch adds variance), so 16 paths
+resolve both effects at only ~3σ. An earlier prediction from the macro sd (se ≈ 0.088 at n = 16)
+was **too optimistic**. The 40-path macro sweep remains the higher-precision estimate; the physics
+sweep is the realism check — and, as shown above, realism is what changes the conclusions.
+
+### The gas-model fix that made this comparable
+
+The first physics sweep exposed a **+3.8 surrogate bias**. A week-by-week decomposition against
+the plant localised it entirely in **heating**, not production (biomass totals agreed to 3 %):
+
+| weeks | lamps | gas predicted | gas realized |
+|---|---|---|---|
+| 0–4 | 120 W | 1.7–3.7 | **0.000** — with lamps on, the boiler never fires |
+| 5–11 | 0 W | 3.1–8.1 | 8.5–18.7 — the warm-window coefficient under-predicts ~2.4× |
+
+Two structural defects, now fixed: the surrogate had **no term for lamp heat**, and its gas
+coefficient was **calibrated on a single warm window**. The model now uses a per-day
+`max(T − T_out − k·light, 0)` deficit with `k` *fitted* from simulator runs spanning lamp on/off
+and warm/cold windows, and a double-counted boiler efficiency was removed. The fit recovers
+`k = 0.106 °C per W/m²` (120 W of lamps ≈ **12.7 °C** of free lift — physically plausible for LED)
+and a degree-day coefficient of `0.118` versus `0.058` from the warm window alone.
 
 ## Honest limitations
 
@@ -176,12 +186,15 @@ surrogate_bias (macro − physics):  open_loop +4.01, determ +3.80, stochastic +
   so this is best-case model calibration; robustness to a *mis-calibrated* belief is untested.
 - **Fixed coefficients.** The surrogate is calibrated once; the loop corrects *state*, not the
   *model* (no in-loop re-calibration).
-- **The committed schedule's *shape* follows a declared ε tie-break**, because the LP itself is
-  indifferent to light timing (see [`../plan_led_demo/README.md`](../plan_led_demo/README.md)).
-  Totals and margins are genuine optimisation results; the week-by-week placement is a modelling
-  convention.
-- **Risk-neutral** objective — which, as the Monte Carlo shows, cannot reward the stochastic
-  plan's downside protection; **CVaR** is the motivated next step.
+- **The ε tie-break on light timing** is still declared (see
+  [`../plan_led_demo/README.md`](../plan_led_demo/README.md)), but it is no longer load-bearing:
+  now that lamps credit against heating, *when* light is applied changes the gas bill, so timing
+  is economically identified rather than arbitrary.
+- **Risk-neutral** objective. Note that the earlier argument for CVaR — "stochastic wins on the
+  tail, and a risk-neutral objective cannot reward that" — **no longer holds as stated**: after
+  the gas fix the stochastic plan wins on the *mean* as well (+0.19 on both plants), so its value
+  is not confined to the tail. CVaR remains worth trying, but this study no longer supplies the
+  motivating evidence.
 - Inherits the planning study's surrogate/economics limitations (dry-biomass proxy, etc.).
 
 ## Reproduce
