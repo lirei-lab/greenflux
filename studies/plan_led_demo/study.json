@@ -11,18 +11,32 @@
     "boiler_efficiency": 0.9,
     "rated_heat_w_m2": 300.0,
     "calibration_dt_s": 900.0,
-    "calibration_setpoints_c": [16.0, 18.0, 20.0, 22.0, 18.0, 18.0],
-    "calibration_light_w_m2": [0.0, 0.0, 0.0, 0.0, 60.0, 120.0],
+    "calibration_setpoints_c": [
+      16.0,
+      18.0,
+      20.0,
+      22.0,
+      18.0,
+      18.0
+    ],
+    "calibration_light_w_m2": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      60.0,
+      120.0
+    ],
     "min_temperature_c": 16.0,
     "max_temperature_c": 24.0,
     "max_light_w_m2": 120.0,
     "light_w_to_mol_m2_day": 0.2,
     "max_co2_ppm": 400.0,
     "electricity_price_per_kwh": 0.05,
-    "co2_price_per_kg": 0.10,
+    "co2_price_per_kg": 0.1,
     "spot_price_per_kg": 10.0,
     "light_kwh_per_w": 0.024,
-    "co2_kg_per_ppm": 1e-4,
+    "co2_kg_per_ppm": 0.0001,
     "cdd_required": 300.0,
     "n_scenarios": 24,
     "temperature_season_sigma_c": 2.0,
@@ -32,8 +46,14 @@
     "gas_price_sigma_log": 0.3,
     "seed": 7,
     "contracts": [
-      {"quantity_kg_m2": 0.15, "due_day": 84, "price_per_kg": 80.0, "shortfall_penalty_per_kg": 120.0}
-    ]
+      {
+        "quantity_kg_m2": 0.15,
+        "due_day": 84,
+        "price_per_kg": 80.0,
+        "shortfall_penalty_per_kg": 120.0
+      }
+    ],
+    "calibration_windows": 2
   },
   "metadata": {}
 }

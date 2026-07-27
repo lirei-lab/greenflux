@@ -54,7 +54,8 @@
       }
     ],
     "n_realized_paths": 40,
-    "n_physics_paths": 16
+    "n_physics_paths": 16,
+    "calibration_windows": 2
   },
   "metadata": {}
 }

@@ -116,39 +116,56 @@ def _initial_crop_state(temperature_c: float = 18.0):
 
 
 def _calibrate_macro(unit, weather, days, p, t0):
-    """Fit the macro coefficients from forward runs on the warmest window.
+    """Fit the macro coefficients from forward runs on representative window(s).
 
-    Returns ``(coeffs, calib_start, calib_stop, calib_outdoor)``.
+    With ``calibration_windows == 1`` this fits on the warmest window (least heating saturation).
+    With 2 it also runs the coldest window and pools the observations, so the fit sees the cold,
+    lamp-free conditions where a single warm-window coefficient badly under-predicts heating.
+
+    Returns ``(coeffs, calib_start, calib_stop, calib_outdoor)`` for the FIRST (warm) window,
+    which downstream validation reporting uses.
     """
 
     window = int(round(p.calibration_window_days))
     span = max(1, len(days) - window + 1)
-    warm_start = max(
-        range(span),
-        key=lambda i: sum(d.mean_outdoor_temperature_c for d in days[i : i + window]),
-    )
-    calib_days = days[warm_start : warm_start + window]
-    calib_start = t0 + warm_start * 86400.0
-    calib_stop = calib_start + p.calibration_window_days * 86400.0
-    calib_outdoor = statistics.mean(d.mean_outdoor_temperature_c for d in calib_days)
-    calib_solar_dli = statistics.mean(d.solar_light_sum_mol_m2_day for d in calib_days)
+
+    def _window_mean(start):
+        return sum(d.mean_outdoor_temperature_c for d in days[start : start + window])
+
+    warm_start = max(range(span), key=_window_mean)
+    starts = [warm_start]
+    if p.calibration_windows > 1:
+        cold_start = min(range(span), key=_window_mean)
+        if cold_start != warm_start:
+            starts.append(cold_start)
 
     observations = []
-    for setpoint_c, lamp_w in zip(p.calibration_setpoints_c, p.calibration_light_w_m2):
-        res = _planning_forward(unit, weather, setpoint_c, lamp_w, calib_start, calib_stop, p)
-        states = res.states()
-        observations.append(
-            MacroObservation(
-                target_temperature_c=_mean_air_temperature_c(states),
-                outdoor_temperature_c=calib_outdoor,
-                light_sum_mol_m2_day=calib_solar_dli + p.light_w_to_mol_m2_day * lamp_w,
-                co2_ppm_above_ambient=0.0,
-                days=p.calibration_window_days,
-                gas_kwh_m2=res.ledger.fuel_gas_kwh_m2,
-                biomass_gain_kg_m2=_biomass_kg_m2(states[-1]) - _biomass_kg_m2(states[0]),
+    first = None
+    for start in starts:
+        win_days = days[start : start + window]
+        win_start = t0 + start * 86400.0
+        win_stop = win_start + p.calibration_window_days * 86400.0
+        outdoor = statistics.mean(d.mean_outdoor_temperature_c for d in win_days)
+        solar_dli = statistics.mean(d.solar_light_sum_mol_m2_day for d in win_days)
+        if first is None:
+            first = (win_start, win_stop, outdoor)
+        for setpoint_c, lamp_w in zip(p.calibration_setpoints_c, p.calibration_light_w_m2):
+            res = _planning_forward(unit, weather, setpoint_c, lamp_w, win_start, win_stop, p)
+            states = res.states()
+            observations.append(
+                MacroObservation(
+                    target_temperature_c=_mean_air_temperature_c(states),
+                    outdoor_temperature_c=outdoor,
+                    light_sum_mol_m2_day=solar_dli + p.light_w_to_mol_m2_day * lamp_w,
+                    co2_ppm_above_ambient=0.0,
+                    days=p.calibration_window_days,
+                    gas_kwh_m2=res.ledger.fuel_gas_kwh_m2,
+                    biomass_gain_kg_m2=_biomass_kg_m2(states[-1]) - _biomass_kg_m2(states[0]),
+                    light_w_m2=lamp_w,
+                )
             )
-        )
     coeffs = fit_macro_coefficients(observations, boiler_efficiency=p.boiler_efficiency)
+    calib_start, calib_stop, calib_outdoor = first
     return coeffs, calib_start, calib_stop, calib_outdoor
 
 
