@@ -52,6 +52,7 @@ class PlanningStudyParams:
     seed: int
     contracts: tuple[CropContract, ...]
     n_realized_paths: int = 1
+    n_physics_paths: int = 0
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -95,6 +96,7 @@ class PlanningStudyParams:
             seed=int(m["seed"]),
             contracts=contracts,
             n_realized_paths=int(m.get("n_realized_paths", 1)),
+            n_physics_paths=int(m.get("n_physics_paths", 0)),
         )
         params.validate()
         return params
@@ -116,6 +118,10 @@ class PlanningStudyParams:
             raise ValueError("n_scenarios must be positive")
         if self.n_realized_paths <= 0:
             raise ValueError("n_realized_paths must be positive")
+        if self.n_physics_paths < 0:
+            raise ValueError("n_physics_paths must be non-negative")
+        if self.n_physics_paths > self.n_realized_paths:
+            raise ValueError("n_physics_paths cannot exceed n_realized_paths")
         if not (0.0 <= self.temperature_ar1_rho < 1.0):
             raise ValueError("temperature_ar1_rho must be in [0, 1)")
         if not self.contracts:

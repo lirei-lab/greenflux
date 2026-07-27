@@ -53,6 +53,18 @@ class PlanningParamsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             PlanningStudyParams.from_mapping(_planning_params(n_scenarios=0))
 
+    def test_n_physics_paths_default_and_bounds(self):
+        p = PlanningStudyParams.from_mapping(_planning_params())
+        self.assertEqual(p.n_physics_paths, 0)
+        p2 = PlanningStudyParams.from_mapping(
+            _planning_params(n_realized_paths=40, n_physics_paths=16)
+        )
+        self.assertEqual(p2.n_physics_paths, 16)
+        with self.assertRaises(ValueError):  # cannot exceed the realized-path draw
+            PlanningStudyParams.from_mapping(
+                _planning_params(n_realized_paths=4, n_physics_paths=8)
+            )
+
     def test_n_realized_paths_default_and_reject(self):
         p = PlanningStudyParams.from_mapping(_planning_params())
         self.assertEqual(p.n_realized_paths, 1)

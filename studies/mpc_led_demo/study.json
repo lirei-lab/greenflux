@@ -53,7 +53,8 @@
         "shortfall_penalty_per_kg": 120.0
       }
     ],
-    "n_realized_paths": 40
+    "n_realized_paths": 40,
+    "n_physics_paths": 16
   },
   "metadata": {}
 }

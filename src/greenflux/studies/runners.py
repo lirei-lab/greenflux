@@ -48,32 +48,20 @@ from greenflux.projects.store import load_project
 from greenflux.provenance import RunProvenance
 from greenflux.simulators.forward import ForwardRecord, simulate_forward
 from greenflux.studies.params import AnomalyStudyParams, PlanningStudyParams
+from greenflux.studies.planning_common import (
+    _biomass_kg_m2,
+    _calibrate_macro,
+    _degree_days,
+    _initial_crop_state,
+    _mean_air_temperature_c,
+    _planning_forward,
+    _planning_inputs,
+    _resolve_project,
+    _resolve_weather,
+    _sample_planning_scenarios,
+)
 from greenflux.studies.schema import StudyDefinition
 from greenflux.systems.greenhouse_unit import GreenhouseUnitState
-
-
-def _resolve_project(project_id: str, *, projects_root: str | Path):
-    path = Path(projects_root) / project_id / "project.json"
-    if not path.exists():
-        raise FileNotFoundError(f"project not found for study: {path}")
-    return load_project(path)
-
-
-def _resolve_weather(project, *, data_root):
-    # prefer the project's first-case forcing; fall back to a direct greenlight source so the
-    # study gets the full-season dataset rather than a single-day case subset.
-    source = None
-    if project.simulations:
-        source = project.simulations[0].forcing_source
-    if not source:
-        source = project.site.weather_source or "greenlight:LED"
-    if ":" not in source:
-        # a bare weather_source label (e.g. "greenlight_led_hps") -> use the greenlight LED feed
-        source = "greenlight:LED"
-    resolved = _resolve_forcing_source(source, data_root=Path(data_root))
-    if resolved is not None:
-        return resolved
-    return resolve_project_weather(project, data_root=data_root)
 
 
 def _study_metrics(study_type: str, result: dict) -> dict:
@@ -100,7 +88,13 @@ def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) 
     elif study.type == "anomaly_detection":
         result = run_anomaly_study(project, study.params, data_root=data_root)
     elif study.type == "stochastic_mpc":
-        result = run_stochastic_mpc_study(project, study.params, data_root=data_root)
+        result = run_stochastic_mpc_study(
+            project,
+            study.params,
+            data_root=data_root,
+            project_id=study.project_id,
+            projects_root=projects_root,
+        )
     else:
         raise ValueError(f"unknown study type '{study.type}'")
     provenance = RunProvenance.create(
@@ -113,155 +107,6 @@ def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) 
 
 
 # --- planning runner (ported from the stochastic-planning example) ---
-
-def _degree_days(states, times_s, base_c):
-    total = 0.0
-    for i in range(1, len(states)):
-        t_air = kelvin_to_celsius(states[i - 1].air_temperature_k)
-        total += max(t_air - base_c, 0.0) * (times_s[i] - times_s[i - 1]) / 86400.0
-    return total
-
-
-def _mean_air_temperature_c(states):
-    return statistics.mean(kelvin_to_celsius(s.air_temperature_k) for s in states)
-
-
-def _biomass_kg_m2(state):
-    crop = state.crop
-    fruit = float(np.sum(crop.fruit.fruit_biomass_mg_m2))
-    return (
-        crop.buffer_mg_m2 + crop.leaf_mg_m2 + crop.stem_mg_m2 + fruit + crop.harvested_mg_m2
-    ) / 1e6
-
-
-def _planning_forward(unit, weather, setpoint_c, lamp_w, start_s, stop_s, p: PlanningStudyParams):
-    actuator = HeatingActuator(
-        rated_capacity_w_m2=p.rated_heat_w_m2,
-        efficiency=p.boiler_efficiency,
-        controller=PIControllerParameters(
-            proportional_gain=150.0, integral_gain=0.25, output_max=p.rated_heat_w_m2
-        ),
-    )
-    schedule = greenhouse_unit_weather_input_schedule(
-        weather, controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=lamp_w)
-    )
-    state0 = GreenhouseUnitState(
-        air_temperature_k=celsius_to_kelvin(setpoint_c),
-        vapour_pressure_pa=1200.0,
-        co2_mg_m3=700.0,
-        crop=StagedTomatoCropModel().initial_state(),
-    )
-    return simulate_forward(
-        unit,
-        input_schedule=schedule,
-        setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(setpoint_c)),
-        heating_actuator=actuator,
-        initial_state=state0,
-        start_s=start_s,
-        stop_s=stop_s,
-        dt_s=p.calibration_dt_s,
-        solver="ivp",
-    )
-
-
-def _initial_crop_state(temperature_c: float = 18.0):
-    return GreenhouseUnitState(
-        air_temperature_k=celsius_to_kelvin(temperature_c),
-        vapour_pressure_pa=1200.0,
-        co2_mg_m3=700.0,
-        crop=StagedTomatoCropModel().initial_state(),
-    )
-
-
-def _calibrate_macro(unit, weather, days, p, t0):
-    """Fit the macro coefficients from forward runs on the warmest window.
-
-    Returns ``(coeffs, calib_start, calib_stop, calib_outdoor)``.
-    """
-
-    window = int(round(p.calibration_window_days))
-    span = max(1, len(days) - window + 1)
-    warm_start = max(
-        range(span),
-        key=lambda i: sum(d.mean_outdoor_temperature_c for d in days[i : i + window]),
-    )
-    calib_days = days[warm_start : warm_start + window]
-    calib_start = t0 + warm_start * 86400.0
-    calib_stop = calib_start + p.calibration_window_days * 86400.0
-    calib_outdoor = statistics.mean(d.mean_outdoor_temperature_c for d in calib_days)
-    calib_solar_dli = statistics.mean(d.solar_light_sum_mol_m2_day for d in calib_days)
-
-    observations = []
-    for setpoint_c, lamp_w in zip(p.calibration_setpoints_c, p.calibration_light_w_m2):
-        res = _planning_forward(unit, weather, setpoint_c, lamp_w, calib_start, calib_stop, p)
-        states = res.states()
-        observations.append(
-            MacroObservation(
-                target_temperature_c=_mean_air_temperature_c(states),
-                outdoor_temperature_c=calib_outdoor,
-                light_sum_mol_m2_day=calib_solar_dli + p.light_w_to_mol_m2_day * lamp_w,
-                co2_ppm_above_ambient=0.0,
-                days=p.calibration_window_days,
-                gas_kwh_m2=res.ledger.fuel_gas_kwh_m2,
-                biomass_gain_kg_m2=_biomass_kg_m2(states[-1]) - _biomass_kg_m2(states[0]),
-            )
-        )
-    coeffs = fit_macro_coefficients(observations, boiler_efficiency=p.boiler_efficiency)
-    return coeffs, calib_start, calib_stop, calib_outdoor
-
-
-def _sample_planning_scenarios(day_list, p, *, seed):
-    """Monte Carlo scenarios over ``day_list`` (variability estimated from that window)."""
-
-    temp_daily_sigma, solar_rel_sigma = estimate_weather_variability(day_list)
-    return sample_scenarios(
-        day_list,
-        n_scenarios=p.n_scenarios,
-        seed=seed,
-        temperature_season_sigma_c=p.temperature_season_sigma_c,
-        temperature_ar1_rho=p.temperature_ar1_rho,
-        temperature_daily_sigma_c=temp_daily_sigma,
-        solar_relative_sigma=solar_rel_sigma,
-        solar_season_sigma=p.solar_season_sigma,
-        gas_price_mean=p.gas_price_mean,
-        gas_price_sigma_log=p.gas_price_sigma_log,
-    )
-
-
-def _planning_inputs(
-    p,
-    coeffs,
-    scenarios,
-    *,
-    n_days,
-    contracts,
-    cdd_required_per_contract,
-    initial_biomass_kg_m2=0.0,
-    initial_degree_days=0.0,
-):
-    return PlanningInputs(
-        n_days=n_days,
-        regime_length_days=p.regime_length_days,
-        base_temperature_c=p.base_temperature_c,
-        min_temperature_c=p.min_temperature_c,
-        max_temperature_c=p.max_temperature_c,
-        max_light_w_m2=p.max_light_w_m2,
-        light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
-        max_co2_ppm=p.max_co2_ppm,
-        electricity_price_per_kwh=p.electricity_price_per_kwh,
-        co2_price_per_kg=p.co2_price_per_kg,
-        spot_price_per_kg=p.spot_price_per_kg,
-        boiler_efficiency=p.boiler_efficiency,
-        light_kwh_per_w=p.light_kwh_per_w,
-        co2_kg_per_ppm=p.co2_kg_per_ppm,
-        cdd_required_per_contract=cdd_required_per_contract,
-        coefficients=coeffs,
-        scenarios=scenarios,
-        contracts=contracts,
-        initial_biomass_kg_m2=initial_biomass_kg_m2,
-        initial_degree_days=initial_degree_days,
-    )
-
 
 def run_planning_study(project, params, *, data_root) -> dict:
     p = PlanningStudyParams.from_mapping(params)
@@ -324,7 +169,9 @@ def run_planning_study(project, params, *, data_root) -> dict:
 
 # --- stochastic MPC runner (receding horizon over the full-physics plant) ---
 
-def run_stochastic_mpc_study(project, params, *, data_root) -> dict:
+def run_stochastic_mpc_study(
+    project, params, *, data_root, project_id=None, projects_root=None
+) -> dict:
     p = PlanningStudyParams.from_mapping(params)
     weather = _resolve_weather(project, data_root=data_root)
     days = aggregate_weather_to_periods(weather, period_days=1.0)
@@ -466,6 +313,30 @@ def run_stochastic_mpc_study(project, params, *, data_root) -> dict:
         result["monte_carlo"] = _mpc_monte_carlo(
             p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining
         )
+    if p.n_physics_paths > 0:
+        if project_id is None or projects_root is None:
+            raise ValueError(
+                "n_physics_paths > 0 requires project_id and projects_root (the parallel "
+                "workers rebuild the project in their own process)"
+            )
+        from greenflux.studies.mpc_physics_sweep import run_physics_sweep
+
+        physics = run_physics_sweep(
+            project_id=project_id,
+            projects_root=projects_root,
+            data_root=data_root,
+            params_mapping=params,
+            coefficients=coeffs,
+            n_physics_paths=p.n_physics_paths,
+            n_realized_paths=p.n_realized_paths,
+            seed=p.seed + 10_000,  # same "truth" draw the macro sweep uses -> paths are paired
+        )
+        result["physics_monte_carlo"] = physics
+        if "monte_carlo" in result:
+            macro = result["monte_carlo"]["per_mode_mean"]
+            result["surrogate_bias"] = {
+                mode: macro[mode] - physics["per_mode_mean"][mode] for mode in macro
+            }
     return result
 
 
