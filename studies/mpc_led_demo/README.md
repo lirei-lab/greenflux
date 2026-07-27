@@ -114,11 +114,57 @@ difference is ~2σ (small but consistently negative).
 - **But the stochastic hedge buys *risk reduction*.** Its **worst-case margin is better**
   (1.21 vs the deterministic 0.97) and its **variance is lower** (std 1.16 vs 1.40). The hedge
   trades a sliver of mean for a materially safer tail.
-- **The real lesson:** in this instance the value of stochastic control is **downside
-  protection, not expected-margin gain** — and a *risk-neutral* objective (expected margin)
-  structurally cannot reward it. That is precisely the motivation for a **risk-averse CVaR
-  objective** (the deferred next step): CVaR optimizes the bad tail, where the stochastic plan
-  already wins.
+- **The tentative lesson:** on the surrogate plant, the value of stochastic control looks like
+  **downside protection rather than expected-margin gain** — and a *risk-neutral* objective
+  structurally cannot reward that, which is the usual motivation for a **risk-averse CVaR
+  objective**.
+  > ⚠️ **This tail advantage does not replicate on the full-physics plant** (see the physics
+  > Monte Carlo below, where the stochastic worst case is *worse*: −3.29 vs −3.02). Treat the
+  > CVaR motivation as suggested by the surrogate and **not yet confirmed** on the plant.
+
+## Full-physics Monte Carlo (`n_physics_paths > 0`)
+
+The macro sweep above is cheap because its "plant" *is* the planner's own linear surrogate — so it
+cannot see plant–model mismatch. With `n_physics_paths > 0` the study additionally runs the three
+modes over realized paths with the **full simulator**, one path per process
+(`ProcessPoolExecutor`, 16 workers ≈ 10 min). Each sampled path is materialised as real weather by
+perturbing the measured season (per-day temperature offset + irradiance scale), and the paths are
+**the first N of the same draw the macro sweep uses**, so the two are directly comparable.
+
+### Worked example — 16 physics paths
+
+```
+mode                mean     std     worst
+open_loop          -0.417   1.856   -4.016
+deterministic_mpc  +0.382   1.306   -3.018
+stochastic_mpc     +0.395   1.337   -3.288
+value_of_feedback        (E[stochastic_mpc − open_loop])          = +0.812  (se 0.403, ~2σ)
+value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = +0.013  (se 0.047, ~0σ)
+surrogate_bias (macro − physics):  open_loop +4.01, determ +3.80, stochastic +3.67
+```
+
+**What the physics adds — and what it overturns:**
+
+- **The surrogate is optimistic by ≈ +3.8 margin units.** Under the real plant the open-loop
+  strategy is *loss-making* (−0.42), where the macro sweep reported +3.59. Absolute macro margins
+  should not be read as profitability forecasts. The bias is nearly **uniform across modes**
+  (+3.67…+4.01), which is why mode *comparisons* survive even though levels do not.
+- **Feedback pays, and by more than the surrogate suggested** (+0.81 vs +0.48): the surrogate
+  flattered the open-loop plan most, hiding part of the benefit of re-planning. Feedback also cuts
+  the spread (std 1.86 → 1.31/1.34).
+- **Stochastic vs deterministic remains a wash** (+0.013 ± 0.047) — consistent with the macro
+  sweep's −0.11 ± 0.056: both are indistinguishable from zero under a risk-neutral objective.
+- **The macro sweep's "stochastic protects the tail" claim does *not* replicate here.** Under the
+  physics plant the worst case is **−3.29 for stochastic vs −3.02 for deterministic** — the tail
+  advantage reverses. The CVaR motivation therefore rests on the surrogate result, not on the
+  physics one, and should be treated as *unproven* until a risk-averse objective is actually
+  measured on the plant.
+- **Precision, stated honestly.** The physics paths are far noisier than the macro paths (paired
+  se 0.40 vs 0.056 for the feedback difference — the plant–model mismatch adds variance), so 16
+  paths resolve the feedback effect only at ~2σ and cannot resolve the stochastic-vs-deterministic
+  difference at all. A prediction made from the macro sd (se ≈ 0.088 at n = 16) was **too
+  optimistic by ~4.5×**. The 40-path macro sweep remains the high-precision estimate; the physics
+  sweep is the realism check.
 
 ## Honest limitations
 

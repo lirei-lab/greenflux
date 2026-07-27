@@ -200,6 +200,12 @@ re-plan is correct mid-season). It runs three modes — `open_loop` (commit once
 `greenflux.analysis.receding_horizon`. See `studies/mpc_led_demo/README.md` — including the honest
 finding that a *single* realized path cannot fairly judge stochastic value.
 
+With `n_physics_paths > 0` it additionally runs the three modes over realized paths with the
+**full simulator**, one path per process (`studies/mpc_physics_sweep.py`), reporting
+`physics_monte_carlo` (means, tails and **paired standard errors**) plus `surrogate_bias` — the
+macro-minus-physics gap on the same paths, which quantifies how much the linear surrogate
+flatters each strategy.
+
 With `n_realized_paths > 1` the study also runs a **Monte Carlo over realized weather paths**
 (the macro surrogate as a fast deterministic plant, paths sampled from the planner's own model)
 and reports a `monte_carlo` block alongside the `single_physics_path` anchor: per-mode expected /
