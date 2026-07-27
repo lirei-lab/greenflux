@@ -54,6 +54,9 @@ class PlanningStudyParams:
     n_realized_paths: int = 1
     n_physics_paths: int = 0
     calibration_windows: int = 1
+    start_day_offset: int = 0
+    evaluation_forcing_source: str | None = None
+    evaluation_start_day_offset: int = 0
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -99,6 +102,9 @@ class PlanningStudyParams:
             n_realized_paths=int(m.get("n_realized_paths", 1)),
             n_physics_paths=int(m.get("n_physics_paths", 0)),
             calibration_windows=int(m.get("calibration_windows", 1)),
+            start_day_offset=int(m.get("start_day_offset", 0)),
+            evaluation_forcing_source=m.get("evaluation_forcing_source"),
+            evaluation_start_day_offset=int(m.get("evaluation_start_day_offset", 0)),
         )
         params.validate()
         return params
@@ -120,6 +126,8 @@ class PlanningStudyParams:
             raise ValueError("n_scenarios must be positive")
         if self.n_realized_paths <= 0:
             raise ValueError("n_realized_paths must be positive")
+        if self.start_day_offset < 0 or self.evaluation_start_day_offset < 0:
+            raise ValueError("day offsets must be non-negative")
         if self.calibration_windows < 1:
             raise ValueError("calibration_windows must be at least 1")
         if self.n_physics_paths < 0:

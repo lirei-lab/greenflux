@@ -53,6 +53,19 @@ class PlanningParamsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             PlanningStudyParams.from_mapping(_planning_params(n_scenarios=0))
 
+    def test_cross_season_fields(self):
+        p = PlanningStudyParams.from_mapping(_planning_params())
+        self.assertEqual(p.start_day_offset, 0)
+        self.assertIsNone(p.evaluation_forcing_source)
+        self.assertEqual(p.evaluation_start_day_offset, 0)
+        p2 = PlanningStudyParams.from_mapping(_planning_params(
+            start_day_offset=58, evaluation_forcing_source="agc:Reference",
+            evaluation_start_day_offset=0))
+        self.assertEqual(p2.start_day_offset, 58)
+        self.assertEqual(p2.evaluation_forcing_source, "agc:Reference")
+        with self.assertRaises(ValueError):
+            PlanningStudyParams.from_mapping(_planning_params(start_day_offset=-1))
+
     def test_n_physics_paths_default_and_bounds(self):
         p = PlanningStudyParams.from_mapping(_planning_params())
         self.assertEqual(p.n_physics_paths, 0)

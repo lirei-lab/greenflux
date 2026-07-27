@@ -174,12 +174,16 @@ def run_stochastic_mpc_study(
 ) -> dict:
     p = PlanningStudyParams.from_mapping(params)
     weather = _resolve_weather(project, data_root=data_root)
-    days = aggregate_weather_to_periods(weather, period_days=1.0)
-    if len(days) < p.horizon_days:
-        raise ValueError(f"weather covers {len(days)} days; study needs {p.horizon_days}")
-    days = days[: p.horizon_days]
+    all_days = aggregate_weather_to_periods(weather, period_days=1.0)
+    needed = p.start_day_offset + p.horizon_days
+    if len(all_days) < needed:
+        raise ValueError(
+            f"weather covers {len(all_days)} days; study needs {needed} "
+            f"(start_day_offset {p.start_day_offset} + horizon {p.horizon_days})"
+        )
+    days = all_days[p.start_day_offset : needed]
     unit = build_greenhouse_unit(project)
-    t0 = weather.records[0].time_s
+    t0 = weather.records[0].time_s + p.start_day_offset * 86400.0
     coeffs, _cs, _ce, _co = _calibrate_macro(unit, weather, days, p, t0)
     n_weeks = p.horizon_days // p.regime_length_days
     contract = p.contracts[0]
@@ -313,6 +317,10 @@ def run_stochastic_mpc_study(
         result["monte_carlo"] = _mpc_monte_carlo(
             p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining
         )
+    if p.evaluation_forcing_source:
+        result["cross_season"] = _run_cross_season(
+            p, project, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining, data_root
+        )
     if p.n_physics_paths > 0:
         if project_id is None or projects_root is None:
             raise ValueError(
@@ -410,6 +418,102 @@ def _mpc_monte_carlo(p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaini
         "value_of_feedback_mean": mc.value_of_feedback_mean,
         "value_of_stochastic_in_loop_mean": mc.value_of_stochastic_in_loop_mean,
         "stochastic_win_rate": mc.stochastic_win_rate,
+    }
+
+
+def _run_cross_season(
+    p, project, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining, data_root
+) -> dict:
+    """Execute the three modes on an UNSEEN season while the planner keeps its own belief.
+
+    Calibration and the planner's scenarios come from the calibration season (``days``); only the
+    plant is driven by ``evaluation_forcing_source``. This is the out-of-sample seasonal test:
+    plan on year A, execute on year B.
+    """
+
+    eval_weather = _resolve_forcing_source(
+        p.evaluation_forcing_source, data_root=Path(data_root)
+    )
+    if eval_weather is None:
+        raise ValueError(f"could not resolve evaluation weather '{p.evaluation_forcing_source}'")
+    eval_days = aggregate_weather_to_periods(eval_weather, period_days=1.0)
+    needed = p.evaluation_start_day_offset + p.horizon_days
+    if len(eval_days) < needed:
+        raise ValueError(
+            f"evaluation weather covers {len(eval_days)} days; study needs {needed}"
+        )
+    eval_t0 = eval_weather.records[0].time_s + p.evaluation_start_day_offset * 86400.0
+    unit = build_greenhouse_unit(project)
+
+    def step_week(sim_state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
+        week_start = eval_t0 + week * p.regime_length_days * 86400.0
+        schedule = greenhouse_unit_weather_input_schedule(
+            eval_weather,
+            controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=setpoints.light_w_m2),
+        )
+        actuator = HeatingActuator(
+            rated_capacity_w_m2=p.rated_heat_w_m2,
+            efficiency=p.boiler_efficiency,
+            controller=PIControllerParameters(
+                proportional_gain=150.0, integral_gain=0.25, output_max=p.rated_heat_w_m2
+            ),
+        )
+        res = simulate_forward(
+            unit,
+            input_schedule=schedule,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(setpoints.temperature_c)),
+            heating_actuator=actuator,
+            initial_state=sim_state,
+            start_s=week_start,
+            stop_s=week_start + p.regime_length_days * 86400.0,
+            dt_s=p.calibration_dt_s,
+            solver="ivp",
+        )
+        states = res.states()
+        return StepOutcome(
+            new_state=states[-1],
+            biomass_gain_kg_m2=_biomass_kg_m2(states[-1]) - _biomass_kg_m2(states[0]),
+            gas_kwh_m2=res.ledger.fuel_gas_kwh_m2,
+            degree_days=_degree_days(states, res.times_s, p.base_temperature_c),
+        )
+
+    economics = dict(
+        contract=p.contracts[0],
+        spot_price_per_kg=p.spot_price_per_kg,
+        gas_price_per_kwh=p.gas_price_mean,
+        electricity_price_per_kwh=p.electricity_price_per_kwh,
+        light_kwh_per_w=p.light_kwh_per_w,
+        co2_price_per_kg=p.co2_price_per_kg,
+        co2_kg_per_ppm=p.co2_kg_per_ppm,
+        week_days=float(p.regime_length_days),
+    )
+    modes = {}
+    for mode, stochastic in (
+        ("open_loop", True),
+        ("stochastic_mpc", True),
+        ("deterministic_mpc", False),
+    ):
+        r = run_closed_loop(
+            mode=mode,
+            n_weeks=n_weeks,
+            initial_state=_initial_crop_state(),
+            plan_open_loop=plan_open_loop,
+            plan_remaining=make_plan_remaining(stochastic),
+            step_week=step_week,
+            **economics,
+        )
+        modes[mode] = {
+            "realized_margin": r.realized_margin,
+            "realized_biomass_kg_m2": r.realized_biomass_kg_m2,
+            "shortfall_kg_m2": r.shortfall_kg_m2,
+        }
+    return {
+        "evaluation_forcing_source": p.evaluation_forcing_source,
+        "modes": modes,
+        "value_of_feedback": modes["stochastic_mpc"]["realized_margin"]
+        - modes["open_loop"]["realized_margin"],
+        "value_of_stochastic_in_loop": modes["stochastic_mpc"]["realized_margin"]
+        - modes["deterministic_mpc"]["realized_margin"],
     }
 
 
