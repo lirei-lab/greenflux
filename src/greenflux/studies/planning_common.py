@@ -184,6 +184,8 @@ def _sample_planning_scenarios(day_list, p, *, seed):
         solar_season_sigma=p.solar_season_sigma,
         gas_price_mean=p.gas_price_mean,
         gas_price_sigma_log=p.gas_price_sigma_log,
+        spot_price_mean=p.spot_price_per_kg if p.spot_price_sigma_log > 0 else None,
+        spot_price_sigma_log=p.spot_price_sigma_log,
     )
 
 
@@ -219,4 +221,6 @@ def _planning_inputs(
         initial_biomass_kg_m2=initial_biomass_kg_m2,
         initial_degree_days=initial_degree_days,
         optimize_contract_quantity=p.optimize_contract_quantity,
+        cvar_alpha=p.cvar_alpha,
+        cvar_weight=p.cvar_weight,
     )

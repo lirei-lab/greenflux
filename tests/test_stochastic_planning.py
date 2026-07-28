@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from greenflux.analysis.economics import CropContract
 from greenflux.analysis.planning_surrogate import MacroCoefficients
-from greenflux.analysis.scenarios import PlanningScenario
+from greenflux.analysis.scenarios import PeriodWeather, PlanningScenario, sample_scenarios
 from greenflux.analysis.stochastic_planning import (
     PlanningInputs,
     solve_stochastic_plan,
@@ -369,6 +369,52 @@ class PlanDeterminismTest(unittest.TestCase):
         )
         metrics = stochastic_value_metrics(instance)
         self.assertGreater(metrics.vss, 0.05 * abs(metrics.rp))  # ~10% measured
+
+    def test_risk_aversion_explains_why_growers_contract_at_a_discount(self):
+        """The result that justifies having a risk term at all.
+
+        Real forward contracts trade close to (often slightly below) expected spot: the grower
+        accepts a discount to buy price certainty. A RISK-NEUTRAL objective cannot explain that --
+        it refuses the contract outright. With CVaR in the objective the same grower commits.
+        """
+
+        from dataclasses import replace as _replace
+
+        import numpy as np
+
+        n_days, n_scen = 28, 80
+        base = _light_binding_inputs(n_days=n_days, regime_length_days=7)
+        days = tuple(
+            PeriodWeather(mean_outdoor_temperature_c=7.0, solar_light_sum_mol_m2_day=7.0, days=1.0)
+            for _ in range(n_days)
+        )
+        # only the SALE PRICE is uncertain: isolate the price-certainty motive
+        scenarios = sample_scenarios(
+            days, n_scenarios=n_scen, seed=5,
+            temperature_season_sigma_c=0.0, temperature_ar1_rho=0.7,
+            temperature_daily_sigma_c=0.0, solar_relative_sigma=0.0, solar_season_sigma=0.0,
+            gas_price_mean=0.06, gas_price_sigma_log=0.0,
+            spot_price_mean=22.0, spot_price_sigma_log=0.35,
+        )
+        expected_spot = float(np.mean([s.spot_price_per_kg for s in scenarios]))
+        contract_price = 20.0  # ~8 % BELOW expected spot
+        self.assertLess(contract_price, expected_spot)
+
+        def commit(cvar_weight):
+            instance = _replace(
+                base, n_days=n_days, min_temperature_c=16.0, max_temperature_c=16.0,
+                max_light_w_m2=0.0, spot_price_per_kg=22.0, scenarios=scenarios,
+                cdd_required_per_contract={n_days: 0.0}, optimize_contract_quantity=True,
+                cvar_weight=cvar_weight, cvar_alpha=0.2,
+                contracts=(
+                    _replace(base.contracts[0], due_period=n_days, quantity_kg_m2=1.0,
+                             price_per_kg=contract_price, shortfall_penalty_per_kg=30.0),
+                ),
+            )
+            return solve_stochastic_plan(instance).contract_quantity_kg_m2[0]
+
+        self.assertAlmostEqual(commit(0.0), 0.0, places=6)  # risk-neutral: refuses
+        self.assertGreater(commit(0.2), 0.0)  # risk-averse: accepts the discount
 
     def test_tie_break_prefers_earlier_light(self):
         plan = solve_stochastic_plan(_light_binding_inputs())

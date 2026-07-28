@@ -57,6 +57,8 @@ class PlanningInputs:
     initial_degree_days: float = 0.0
     tie_break_weight: float = 1e-6
     optimize_contract_quantity: bool = False
+    cvar_alpha: float = 0.2
+    cvar_weight: float = 0.0
 
     def n_regimes(self) -> int:
         return (self.n_days + self.regime_length_days - 1) // self.regime_length_days
@@ -159,6 +161,7 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
         committed_out.append(q)
 
     expected_terms = []
+    scenario_margins = []
     delivered_out = []
     shortfall_out = []
     for scenario in scenarios:
@@ -194,7 +197,12 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
             shortfall_out.append(shortfall)
 
         surplus = cumulative_harvest[n_days - 1] - cumulative_contract_delivery
-        scenario_revenue = scenario_revenue + inputs.spot_price_per_kg * surplus
+        spot_price = (
+            scenario.spot_price_per_kg
+            if getattr(scenario, "spot_price_per_kg", None) is not None
+            else inputs.spot_price_per_kg
+        )
+        scenario_revenue = scenario_revenue + spot_price * surplus
 
         # lamps offset heating: deficit = max(T - T_out - k*light, 0), still affine inside pos()
         deficit = cp.pos(
@@ -210,8 +218,22 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
 
         scenario_margin = scenario_revenue - scenario_penalty - gas_cost - light_cost - co2_cost
         expected_terms.append(scenario.probability * scenario_margin)
+        scenario_margins.append((scenario.probability, scenario_margin))
 
     objective_expr = cp.sum(cp.hstack(expected_terms))
+    if inputs.cvar_weight > 0.0:
+        # Rockafellar-Uryasev: CVaR_alpha(margin) = max_eta { eta - (1/alpha) E[(eta - margin)+] }
+        # Blending it with the expectation keeps the problem an LP and makes the grower
+        # risk-averse: a forward contract converts uncertain spot revenue into certain revenue,
+        # which is exactly why forward contracts exist and what a risk-neutral objective misses.
+        eta = cp.Variable()
+        shortfalls = []
+        for probability, margin in scenario_margins:
+            u = cp.Variable(nonneg=True)
+            constraints.append(u >= eta - margin)
+            shortfalls.append(probability * u)
+        cvar = eta - cp.sum(cp.hstack(shortfalls)) / inputs.cvar_alpha
+        objective_expr = (1.0 - inputs.cvar_weight) * objective_expr + inputs.cvar_weight * cvar
     if inputs.tie_break_weight > 0.0 and n_regimes > 0:
         # The LP is degenerate in the TIMING of light/CO2: production accumulates linearly and the
         # contract is due at the end, so only the total matters — many schedules are exactly

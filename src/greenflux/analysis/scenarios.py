@@ -41,6 +41,7 @@ class PlanningScenario:
     period_solar_light_sum_mol_m2_day: tuple[float, ...]
     gas_price_per_kwh: float
     probability: float
+    spot_price_per_kg: float | None = None
 
 
 def aggregate_weather_to_periods(
@@ -114,6 +115,8 @@ def sample_scenarios(
     solar_season_sigma: float,
     gas_price_mean: float,
     gas_price_sigma_log: float,
+    spot_price_mean: float | None = None,
+    spot_price_sigma_log: float = 0.0,
 ) -> tuple[PlanningScenario, ...]:
     """Draw a Monte Carlo ensemble of weather × gas-price scenarios (each weighted 1/N).
 
@@ -161,12 +164,19 @@ def sample_scenarios(
         g = gas_price_sigma_log
         gas_price = gas_price_mean * math.exp(rng.normal(0.0, g) - 0.5 * g * g)
 
+        # the SALE price is uncertain too: this is what a forward contract exists to remove
+        spot_price = None
+        if spot_price_mean is not None:
+            sp = spot_price_sigma_log
+            spot_price = spot_price_mean * math.exp(rng.normal(0.0, sp) - 0.5 * sp * sp)
+
         scenarios.append(
             PlanningScenario(
                 period_outdoor_temperature_c=tuple(float(x) for x in temperature),
                 period_solar_light_sum_mol_m2_day=tuple(float(x) for x in solar),
                 gas_price_per_kwh=float(gas_price),
                 probability=probability,
+                spot_price_per_kg=None if spot_price is None else float(spot_price),
             )
         )
     return tuple(scenarios)

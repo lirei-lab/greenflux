@@ -58,6 +58,9 @@ class PlanningStudyParams:
     evaluation_forcing_source: str | None = None
     evaluation_start_day_offset: int = 0
     optimize_contract_quantity: bool = False
+    cvar_alpha: float = 0.2
+    cvar_weight: float = 0.0
+    spot_price_sigma_log: float = 0.0
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -107,6 +110,9 @@ class PlanningStudyParams:
             evaluation_forcing_source=m.get("evaluation_forcing_source"),
             evaluation_start_day_offset=int(m.get("evaluation_start_day_offset", 0)),
             optimize_contract_quantity=bool(m.get("optimize_contract_quantity", False)),
+            cvar_alpha=float(m.get("cvar_alpha", 0.2)),
+            cvar_weight=float(m.get("cvar_weight", 0.0)),
+            spot_price_sigma_log=float(m.get("spot_price_sigma_log", 0.0)),
         )
         params.validate()
         return params
@@ -132,6 +138,10 @@ class PlanningStudyParams:
             raise ValueError("day offsets must be non-negative")
         if self.calibration_windows < 1:
             raise ValueError("calibration_windows must be at least 1")
+        if not (0.0 < self.cvar_alpha <= 1.0):
+            raise ValueError("cvar_alpha must be in (0, 1]")
+        if not (0.0 <= self.cvar_weight <= 1.0):
+            raise ValueError("cvar_weight must be in [0, 1]")
         if self.n_physics_paths < 0:
             raise ValueError("n_physics_paths must be non-negative")
         if self.n_physics_paths > self.n_realized_paths:
