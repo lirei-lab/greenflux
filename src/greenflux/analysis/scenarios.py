@@ -103,6 +103,37 @@ def estimate_weather_variability(
     return temp_sigma, solar_relative_sigma
 
 
+def blend_forecast_center(
+    realized_periods, base_periods, *, skill_days: float
+) -> tuple[PeriodWeather, ...]:
+    """Centre a forecast on the truth near-term and on climatology far out.
+
+    Forecast skill is correlation with what will actually happen, not merely a narrower spread:
+    a sharp ensemble centred on climatology is *confidently wrong*. The centre therefore decays
+    from the realized path to the climatological base as ``exp(-lead / skill_days)``.
+    ``skill_days <= 0`` disables it and returns the base unchanged (no forecast information).
+    """
+
+    if skill_days <= 0.0:
+        return tuple(base_periods)
+    n = min(len(realized_periods), len(base_periods))
+    weights = np.exp(-np.arange(n, dtype=float) / skill_days)
+    blended = []
+    for i in range(n):
+        w = float(weights[i])
+        realized, base = realized_periods[i], base_periods[i]
+        blended.append(
+            PeriodWeather(
+                mean_outdoor_temperature_c=w * realized.mean_outdoor_temperature_c
+                + (1.0 - w) * base.mean_outdoor_temperature_c,
+                solar_light_sum_mol_m2_day=w * realized.solar_light_sum_mol_m2_day
+                + (1.0 - w) * base.solar_light_sum_mol_m2_day,
+                days=base.days,
+            )
+        )
+    return tuple(blended)
+
+
 def sample_scenarios(
     base_periods: tuple[PeriodWeather, ...],
     *,

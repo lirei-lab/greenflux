@@ -87,7 +87,7 @@ class MonteCarloModesTest(unittest.TestCase):
                                    gas_kwh_m2=0.0, degree_days=6.0)
             return step_week
 
-        def make_plan_remaining(stochastic):
+        def make_plan_remaining(stochastic, path=None):
             light = 50.0 if stochastic else 30.0
             return lambda week, b, dd: WeekSetpoints(16.0, light, 0.0)
 

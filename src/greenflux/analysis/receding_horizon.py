@@ -192,7 +192,9 @@ def monte_carlo_modes(
                 n_weeks=n_weeks,
                 initial_state=initial_state,
                 plan_open_loop=plan_open_loop,
-                plan_remaining=make_plan_remaining(stochastic),
+                # the planner gets a FORECAST of this path: sharp near-term, decaying to
+                # climatology. Non-anticipativity is preserved by the decay, not by ignorance.
+                plan_remaining=make_plan_remaining(stochastic, path),
                 step_week=step_week,
                 **economics,
             )

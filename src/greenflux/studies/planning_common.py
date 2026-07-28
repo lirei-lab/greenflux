@@ -13,7 +13,12 @@ from pathlib import Path
 import numpy as np
 
 from greenflux.analysis.planning_surrogate import MacroObservation, fit_macro_coefficients
-from greenflux.analysis.scenarios import estimate_weather_variability, sample_scenarios
+from greenflux.analysis.scenarios import (
+    PeriodWeather,
+    blend_forecast_center,
+    estimate_weather_variability,
+    sample_scenarios,
+)
 from greenflux.analysis.stochastic_planning import PlanningInputs
 from greenflux.constants import celsius_to_kelvin, kelvin_to_celsius
 from greenflux.control.heating_actuator import HeatingActuator
@@ -226,3 +231,23 @@ def _planning_inputs(
         cvar_alpha=p.cvar_alpha,
         cvar_weight=p.cvar_weight,
     )
+
+
+def _forecast_center(remaining_days, path, week, p):
+    """The centre the planner should plan around: the forecast, not climatology.
+
+    Near-term it is the realized path (what a real forecast tells you); far out it decays to the
+    climatological base. With no path or no skill configured it is the base, i.e. no information.
+    """
+
+    if path is None or p.forecast_skill_days <= 0.0:
+        return remaining_days
+    offset = week * p.regime_length_days
+    realized = tuple(
+        PeriodWeather(mean_outdoor_temperature_c=t, solar_light_sum_mol_m2_day=s, days=1.0)
+        for t, s in zip(
+            path.period_outdoor_temperature_c[offset:],
+            path.period_solar_light_sum_mol_m2_day[offset:],
+        )
+    )
+    return blend_forecast_center(realized, remaining_days, skill_days=p.forecast_skill_days)

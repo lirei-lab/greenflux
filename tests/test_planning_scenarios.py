@@ -129,6 +129,41 @@ class SampleScenariosTest(unittest.TestCase):
         for earlier, later in zip(skill, skill[1:]):
             self.assertGreaterEqual(later, earlier - 1e-6)
 
+    def test_forecast_center_blends_truth_into_climatology(self):
+        """Forecast skill is CORRELATION WITH THE TRUTH, not merely a narrow spread.
+
+        A sharp forecast centred on climatology is *confidently wrong* and worse than a diffuse
+        one. The near-term centre must therefore be the realized path, decaying to the
+        climatological base as lead time grows.
+        """
+
+        from greenflux.analysis.scenarios import blend_forecast_center
+
+        n = 40
+        base = _days(n, [10.0] * n, [15.0] * n)
+        realized = _days(n, [20.0] * n, [5.0] * n)  # deliberately far from the base
+        blended = blend_forecast_center(realized, base, skill_days=10.0)
+
+        self.assertEqual(len(blended), n)
+        # day 0: essentially the truth
+        self.assertAlmostEqual(blended[0].mean_outdoor_temperature_c, 20.0, delta=0.1)
+        self.assertAlmostEqual(blended[0].solar_light_sum_mol_m2_day, 5.0, delta=0.1)
+        # far out: essentially climatology
+        self.assertAlmostEqual(blended[-1].mean_outdoor_temperature_c, 10.0, delta=0.5)
+        # and monotone in between
+        temps = [b.mean_outdoor_temperature_c for b in blended]
+        for earlier, later in zip(temps, temps[1:]):
+            self.assertLessEqual(later, earlier + 1e-9)
+
+    def test_forecast_center_is_a_no_op_without_skill(self):
+        from greenflux.analysis.scenarios import blend_forecast_center
+
+        n = 10
+        base = _days(n, [10.0] * n, [15.0] * n)
+        realized = _days(n, [20.0] * n, [5.0] * n)
+        blended = blend_forecast_center(realized, base, skill_days=0.0)
+        self.assertEqual([b.mean_outdoor_temperature_c for b in blended], [10.0] * n)
+
     def test_gas_price_positive(self):
         s = sample_scenarios(self._base(), **self._kw(n_scenarios=50))
         self.assertTrue(all(x.gas_price_per_kwh > 0 for x in s))

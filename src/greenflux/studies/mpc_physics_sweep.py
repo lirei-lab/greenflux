@@ -88,6 +88,7 @@ def _run_one_path(payload):
         _initial_crop_state,
         _planning_inputs,
         _resolve_project,
+        _forecast_center,
         _resolve_weather,
         _sample_planning_scenarios,
     )
@@ -153,10 +154,11 @@ def _run_one_path(payload):
         )
 
     # the planner never sees the realized path: it re-plans from its own belief + banked state
-    def make_plan_remaining(stochastic):
+    def make_plan_remaining(stochastic, forecast_path=None):
         def plan_remaining(week, banked_biomass, banked_dd):
             remaining = days[week * p.regime_length_days :]
-            scenarios = _sample_planning_scenarios(remaining, p, seed=p.seed + week)
+            centre = _forecast_center(remaining, forecast_path, week, p)
+            scenarios = _sample_planning_scenarios(centre, p, seed=p.seed + week)
             if not stochastic:
                 scenarios = (_mean_scenario(scenarios),)
             due = min(len(remaining), max(1, contract.due_period - week * p.regime_length_days))
@@ -214,7 +216,7 @@ def _run_one_path(payload):
             n_weeks=n_weeks,
             initial_state=_initial_crop_state(),
             plan_open_loop=plan_open_loop,
-            plan_remaining=make_plan_remaining(stochastic),
+            plan_remaining=make_plan_remaining(stochastic, path),
             step_week=step_week,
             **economics,
         ).realized_margin

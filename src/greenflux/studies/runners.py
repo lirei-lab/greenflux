@@ -14,7 +14,9 @@ from greenflux.analysis.anomaly.faults import SensorDrift
 from greenflux.analysis.anomaly.residuals import build_residuals
 from greenflux.analysis.planning_surrogate import MacroObservation, fit_macro_coefficients
 from greenflux.analysis.scenarios import (
+    PeriodWeather,
     aggregate_weather_to_periods,
+    blend_forecast_center,
     estimate_weather_variability,
     sample_scenarios,
 )
@@ -49,6 +51,7 @@ from greenflux.provenance import RunProvenance
 from greenflux.simulators.forward import ForwardRecord, simulate_forward
 from greenflux.studies.params import AnomalyStudyParams, PlanningStudyParams
 from greenflux.studies.planning_common import (
+    _forecast_center,
     _biomass_kg_m2,
     _calibrate_macro,
     _degree_days,
@@ -223,11 +226,12 @@ def run_stochastic_mpc_study(
             degree_days=_degree_days(states, res.times_s, p.base_temperature_c),
         )
 
-    def make_plan_remaining(stochastic: bool):
+    def make_plan_remaining(stochastic: bool, path=None):
         def plan_remaining(week, initial_biomass, initial_degree_days) -> WeekSetpoints:
             remaining_days = days[week * p.regime_length_days :]
             n_remaining = len(remaining_days)
-            scenarios = _sample_planning_scenarios(remaining_days, p, seed=p.seed + week)
+            forecast_days = _forecast_center(remaining_days, path, week, p)
+            scenarios = _sample_planning_scenarios(forecast_days, p, seed=p.seed + week)
             if not stochastic:
                 scenarios = (_mean_scenario(scenarios),)
             remaining_due = min(
