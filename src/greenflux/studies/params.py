@@ -57,6 +57,7 @@ class PlanningStudyParams:
     start_day_offset: int = 0
     evaluation_forcing_source: str | None = None
     evaluation_start_day_offset: int = 0
+    optimize_contract_quantity: bool = False
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -105,6 +106,7 @@ class PlanningStudyParams:
             start_day_offset=int(m.get("start_day_offset", 0)),
             evaluation_forcing_source=m.get("evaluation_forcing_source"),
             evaluation_start_day_offset=int(m.get("evaluation_start_day_offset", 0)),
+            optimize_contract_quantity=bool(m.get("optimize_contract_quantity", False)),
         )
         params.validate()
         return params

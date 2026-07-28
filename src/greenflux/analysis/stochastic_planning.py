@@ -56,6 +56,7 @@ class PlanningInputs:
     initial_biomass_kg_m2: float = 0.0
     initial_degree_days: float = 0.0
     tie_break_weight: float = 1e-6
+    optimize_contract_quantity: bool = False
 
     def n_regimes(self) -> int:
         return (self.n_days + self.regime_length_days - 1) // self.regime_length_days
@@ -72,6 +73,7 @@ class PlanningResult:
     co2_ppm: tuple[float, ...]
     per_scenario_delivered_kg_m2: tuple[float, ...]
     per_scenario_shortfall_kg_m2: tuple[float, ...]
+    contract_quantity_kg_m2: tuple[float, ...] = ()
 
 
 def _regime_map(n_days: int, regime_length_days: int) -> np.ndarray:
@@ -94,6 +96,7 @@ class _Assembled:
     co2: object
     delivered: list
     shortfall: list
+    committed: list
 
 
 def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_Assembled":
@@ -138,6 +141,23 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
     for due_day, cdd_req in inputs.cdd_required_per_contract.items():
         constraints.append(cumulative_dd[due_day - 1] >= cdd_req)
 
+    # First-stage commitment per contract. When optimized this is a newsvendor decision: the
+    # configured quantity becomes the CAP the buyer will take and the grower chooses how much of
+    # it to commit, before the weather is known (one variable shared by every scenario).
+    committed_out = []
+    for index, contract in enumerate(inputs.contracts):
+        if not inputs.optimize_contract_quantity:
+            committed_out.append(contract.quantity_kg_m2)
+            continue
+        q = cp.Variable(nonneg=True)
+        if fixed_plan is not None and len(fixed_plan) > 3:
+            # the commitment is FIRST STAGE: when evaluating a fixed plan it must be pinned too,
+            # otherwise the evaluation would re-choose it knowing the ensemble (and VSS collapses)
+            constraints.append(q == float(fixed_plan[3][index]))
+        else:
+            constraints.append(q <= contract.quantity_kg_m2)
+        committed_out.append(q)
+
     expected_terms = []
     delivered_out = []
     shortfall_out = []
@@ -156,18 +176,18 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
         scenario_revenue = 0.0
         scenario_penalty = 0.0
         cumulative_contract_delivery = 0.0
-        for contract in inputs.contracts:
+        for contract, committed in zip(inputs.contracts, committed_out):
             deliver = cp.Variable(nonneg=True)
             constraints.append(
                 deliver
                 <= cumulative_harvest[contract.due_period - 1] - cumulative_contract_delivery
             )
-            constraints.append(deliver <= contract.quantity_kg_m2)
+            constraints.append(deliver <= committed)
             cumulative_contract_delivery = cumulative_contract_delivery + deliver
             scenario_revenue = scenario_revenue + contract.price_per_kg * deliver
 
             shortfall = cp.Variable(nonneg=True)
-            constraints.append(shortfall >= contract.quantity_kg_m2 - deliver)
+            constraints.append(shortfall >= committed - deliver)
             scenario_penalty = scenario_penalty + contract.shortfall_penalty_per_kg * shortfall
 
             delivered_out.append(deliver)
@@ -203,7 +223,9 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
         objective_expr = objective_expr - inputs.tie_break_weight * (ramp @ light + ramp @ co2)
     objective = cp.Maximize(objective_expr)
     problem = cp.Problem(objective, constraints)
-    return _Assembled(problem, temperature, light, co2, delivered_out, shortfall_out)
+    return _Assembled(
+        problem, temperature, light, co2, delivered_out, shortfall_out, committed_out
+    )
 
 
 def _solve(problem, cp) -> None:
@@ -238,6 +260,9 @@ def solve_stochastic_plan(inputs: PlanningInputs) -> PlanningResult:
         co2_ppm=_vector(built.co2),
         per_scenario_delivered_kg_m2=_scalars(built.delivered),
         per_scenario_shortfall_kg_m2=_scalars(built.shortfall),
+        contract_quantity_kg_m2=tuple(
+            float(q.value) if hasattr(q, "value") else float(q) for q in built.committed
+        ),
     )
 
 
@@ -274,7 +299,13 @@ def _mean_scenario(scenarios) -> PlanningScenario:
 
 
 def solve_mean_value_plan(inputs: PlanningInputs) -> tuple:
-    """Solve the deterministic problem on the mean scenario; return the (T, light, CO2) plan."""
+    """Solve the deterministic problem on the mean scenario.
+
+    Returns the full first stage ``(T, light, CO2, committed_quantity)`` — the commitment is part
+    of the here-and-now decision, so it must travel with the plan for the EEV evaluation to be
+    honest (otherwise it would be re-chosen with knowledge of the ensemble and VSS would collapse
+    to zero).
+    """
 
     cp = require_cvxpy()
     built = _assemble(cp, (_mean_scenario(inputs.scenarios),), inputs)
@@ -283,6 +314,7 @@ def solve_mean_value_plan(inputs: PlanningInputs) -> tuple:
         tuple(float(x) for x in built.temperature.value),
         tuple(float(x) for x in built.light.value),
         tuple(float(x) for x in built.co2.value),
+        tuple(float(q.value) if hasattr(q, "value") else float(q) for q in built.committed),
     )
 
 

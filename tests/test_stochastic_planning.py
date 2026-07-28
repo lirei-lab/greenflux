@@ -264,6 +264,112 @@ class PlanDeterminismTest(unittest.TestCase):
         self.assertGreaterEqual(plan.expected_margin, best - 1e-6)
         self.assertLess(plan.expected_margin - best, 0.05 * max(1.0, abs(best)))
 
+    def test_committed_quantity_matches_the_newsvendor_fractile(self):
+        """Validate the optimizer against THEORY, not another implementation.
+
+        With the climate levers pinned, yield varies only through the scenario weather, so the
+        first-stage commitment is a textbook newsvendor: the optimum commits the critical fractile
+        F(Q*) = (p - s) / (c + p - s) of the yield distribution -- NOT the mean. With discrete
+        scenarios the optimum sits on an order statistic, hence the +-1/N tolerance.
+        """
+
+        from dataclasses import replace as _replace
+
+        import numpy as np
+
+        n_days, n_scen = 28, 40
+        rng = np.random.default_rng(3)
+        base = _light_binding_inputs(n_days=n_days, regime_length_days=7)
+        # pin the climate: temperature fixed, no lamps -> yield is exogenous per scenario
+        scenarios = tuple(
+            _replace(
+                base.scenarios[0],
+                period_solar_light_sum_mol_m2_day=tuple(
+                    float(x) for x in rng.uniform(2.0, 12.0, n_days)
+                ),
+                gas_price_per_kwh=0.06,
+                probability=1.0 / n_scen,
+            )
+            for _ in range(n_scen)
+        )
+        price, spot, penalty = 80.0, 10.0, 120.0
+        inputs = _replace(
+            base,
+            n_days=n_days,
+            min_temperature_c=16.0,
+            max_temperature_c=16.0,
+            max_light_w_m2=0.0,
+            spot_price_per_kg=spot,
+            scenarios=scenarios,
+            cdd_required_per_contract={n_days: 0.0},
+            contracts=(
+                _replace(
+                    base.contracts[0],
+                    due_period=n_days,
+                    quantity_kg_m2=1.0,  # generous cap: the buyer takes up to this
+                    price_per_kg=price,
+                    shortfall_penalty_per_kg=penalty,
+                ),
+            ),
+            optimize_contract_quantity=True,
+        )
+        plan = solve_stochastic_plan(inputs)
+        self.assertEqual(plan.status, "optimal")
+        committed = plan.contract_quantity_kg_m2[0]
+
+        # yields implied by each scenario under the pinned climate
+        c = inputs.coefficients
+        yields = np.array(
+            [
+                c.biomass_kg_per_light_mol * float(np.sum(s.period_solar_light_sum_mol_m2_day))
+                for s in scenarios
+            ]
+        )
+        empirical_cdf = float(np.mean(yields <= committed + 1e-9))
+        theoretical = (price - spot) / (penalty + price - spot)
+        self.assertAlmostEqual(empirical_cdf, theoretical, delta=1.5 / n_scen)
+        # and it must be strictly below the mean-yield commitment a deterministic plan would make
+        self.assertLess(committed, float(np.mean(yields)))
+
+    def test_contract_sizing_makes_the_stochastic_solution_materially_valuable(self):
+        """The point of making the commitment a decision: VSS stops being noise.
+
+        With the climate levers pinned the only decision is how much to sell forward, and the
+        mean-forecast plan commits ~the median yield while the stochastic plan commits the
+        critical fractile. Under realistic *seasonal* solar uncertainty (correlated across the
+        horizon, so it does not average out) that gap is worth ~10% of the expected margin.
+        """
+
+        from dataclasses import replace as _replace
+
+        from greenflux.analysis.scenarios import PeriodWeather, sample_scenarios
+
+        n_days, n_scen = 28, 60
+        base = _light_binding_inputs(n_days=n_days, regime_length_days=7)
+        days = tuple(
+            PeriodWeather(
+                mean_outdoor_temperature_c=7.0, solar_light_sum_mol_m2_day=7.0, days=1.0
+            )
+            for _ in range(n_days)
+        )
+        scenarios = sample_scenarios(
+            days, n_scenarios=n_scen, seed=5,
+            temperature_season_sigma_c=2.0, temperature_ar1_rho=0.7,
+            temperature_daily_sigma_c=1.4, solar_relative_sigma=0.45,
+            solar_season_sigma=0.35, gas_price_mean=0.06, gas_price_sigma_log=0.3,
+        )
+        instance = _replace(
+            base, n_days=n_days, min_temperature_c=16.0, max_temperature_c=16.0,
+            max_light_w_m2=0.0, spot_price_per_kg=10.0, scenarios=scenarios,
+            cdd_required_per_contract={n_days: 0.0}, optimize_contract_quantity=True,
+            contracts=(
+                _replace(base.contracts[0], due_period=n_days, quantity_kg_m2=1.0,
+                         price_per_kg=80.0, shortfall_penalty_per_kg=120.0),
+            ),
+        )
+        metrics = stochastic_value_metrics(instance)
+        self.assertGreater(metrics.vss, 0.05 * abs(metrics.rp))  # ~10% measured
+
     def test_tie_break_prefers_earlier_light(self):
         plan = solve_stochastic_plan(_light_binding_inputs())
         self.assertGreaterEqual(plan.light_w_m2[0], plan.light_w_m2[-1])

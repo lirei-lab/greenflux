@@ -151,6 +151,7 @@ def run_planning_study(project, params, *, data_root) -> dict:
         "plan_temperature_c": list(plan.temperature_c),  # one value per weekly regime
         "plan_light_w_m2": list(plan.light_w_m2),
         "plan_co2_ppm": list(plan.co2_ppm),
+        "committed_contract_quantity_kg_m2": list(plan.contract_quantity_kg_m2),
         "coefficients": {
             "gas_kwh_per_degreeday_m2": coeffs.gas_kwh_per_degreeday_m2,
             "biomass_kg_per_light_mol": coeffs.biomass_kg_per_light_mol,

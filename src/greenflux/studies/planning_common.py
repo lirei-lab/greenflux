@@ -218,4 +218,5 @@ def _planning_inputs(
         contracts=contracts,
         initial_biomass_kg_m2=initial_biomass_kg_m2,
         initial_degree_days=initial_degree_days,
+        optimize_contract_quantity=p.optimize_contract_quantity,
     )
