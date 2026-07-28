@@ -17,7 +17,7 @@ class MacroPlantTest(unittest.TestCase):
             temperature_c=16.0, light_w_m2=100.0, co2_ppm=0.0,
             outdoor_temperature_c=[8.0, 6.0], solar_dli=[4.0, 6.0],
             coefficients=self._coeffs(), base_temperature_c=10.0,
-            light_w_to_mol_m2_day=0.05, boiler_efficiency=0.9,
+            light_w_to_mol_m2_day=0.05,
         )
         # biomass = 0.01 * ((4+5) + (6+5)) = 0.20
         self.assertAlmostEqual(biomass, 0.20, places=6)
@@ -41,7 +41,7 @@ class MacroPlantTest(unittest.TestCase):
             temperature_c=16.0, light_w_m2=120.0, co2_ppm=0.0,
             outdoor_temperature_c=[8.0, 6.0], solar_dli=[4.0, 6.0],
             coefficients=coeffs, base_temperature_c=10.0,
-            light_w_to_mol_m2_day=0.05, boiler_efficiency=0.9,
+            light_w_to_mol_m2_day=0.05,
         )
         self.assertAlmostEqual(gas, 0.0, places=9)
 
@@ -50,7 +50,7 @@ class MacroPlantTest(unittest.TestCase):
             temperature_c=10.0, light_w_m2=0.0, co2_ppm=0.0,
             outdoor_temperature_c=[10.0, 12.0], solar_dli=[0.0, 0.0],
             coefficients=self._coeffs(), base_temperature_c=10.0,
-            light_w_to_mol_m2_day=0.05, boiler_efficiency=0.9,
+            light_w_to_mol_m2_day=0.05,
         )
         self.assertAlmostEqual(biomass, 0.0, places=6)
         self.assertAlmostEqual(gas, 0.0, places=6)

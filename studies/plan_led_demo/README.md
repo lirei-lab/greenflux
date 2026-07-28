@@ -231,6 +231,20 @@ so heating beyond it only adds cost) and enough **total** supplemental light to 
 contracted biomass with a hedge against cloudy seasons. The expected margin is positive because
 the (dry-biomass) produce price covers the light + heating needed to fulfil the contract.
 
+### The degree-day (timing) constraint is *slack* here — temperature is not really a decision
+
+Worth knowing before reading the plan: in the shipped 84-day instance the development-timing
+constraint **never binds**. At the 16 °C floor the crop accumulates **504 degree-days** against the
+**300** required, a slack of 204 — so temperature sits at its lower bound for purely economic
+reasons (heating costs money and buys nothing), and the "degree-days govern delivery timing"
+mechanism does no work. In practice the decision reduces to *how much light to buy*.
+
+The mechanism itself is sound and is exercised by
+`test_timing_constraint_binds_when_delivery_is_early`: pull the due date to day 42 and the same
+crop requirement must be met in half the time, which pushes the committed temperature above the
+floor (16.6 °C). If you want an instance where temperature is a genuine decision, shorten the
+contract's `due_day` rather than inflating `cdd_required`.
+
 ### Light *timing*: once a declared tie-break, now economics
 
 The LP used to be **degenerate in the timing of light/CO₂**: production accumulated linearly and

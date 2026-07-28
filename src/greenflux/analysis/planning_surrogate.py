@@ -38,9 +38,7 @@ class MacroCoefficients:
     heating_offset_c_per_light_w: float = 0.0
 
 
-def fit_macro_coefficients(
-    observations: list[MacroObservation], *, boiler_efficiency: float
-) -> MacroCoefficients:
+def fit_macro_coefficients(observations: list[MacroObservation]) -> MacroCoefficients:
     """Least-squares fit of the macro coefficients from simulator observations."""
 
     if not observations:

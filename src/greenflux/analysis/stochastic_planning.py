@@ -47,7 +47,6 @@ class PlanningInputs:
     electricity_price_per_kwh: float
     co2_price_per_kg: float
     spot_price_per_kg: float
-    boiler_efficiency: float
     light_kwh_per_w: float
     co2_kg_per_ppm: float
     cdd_required_per_contract: dict[int, float]

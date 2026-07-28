@@ -19,14 +19,13 @@ def macro_week_outcome(
     coefficients,
     base_temperature_c: float,
     light_w_to_mol_m2_day: float,
-    boiler_efficiency: float,
 ) -> tuple[float, float, float]:
     """Return ``(biomass_gain_kg_m2, gas_kwh_m2, degree_days)`` for one week (days=1 each).
 
     Lamps heat the greenhouse, so the daily heating deficit is
     ``max(T - T_out - k*light, 0)`` with ``k = heating_offset_c_per_light_w``.
-    ``boiler_efficiency`` is accepted for signature symmetry but not applied: the fitted gas
-    coefficient already maps degree-days to fuel.
+    The fitted gas coefficient already maps degree-days to FUEL kWh, so no boiler efficiency
+    enters here.
     """
 
     biomass = 0.0

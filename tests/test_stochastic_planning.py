@@ -58,7 +58,6 @@ def _inputs(n_days=8, regime_length_days=4):
         electricity_price_per_kwh=0.20,
         co2_price_per_kg=0.10,
         spot_price_per_kg=1.0,
-        boiler_efficiency=0.9,
         light_kwh_per_w=0.024,
         co2_kg_per_ppm=1e-4,
         cdd_required_per_contract={n_days: 40.0},
@@ -102,7 +101,6 @@ def _light_binding_inputs(n_days=84, regime_length_days=7):
         electricity_price_per_kwh=0.05,
         co2_price_per_kg=0.1,
         spot_price_per_kg=10.0,
-        boiler_efficiency=0.9,
         light_kwh_per_w=0.024,
         co2_kg_per_ppm=1e-4,
         cdd_required_per_contract={n_days: 300.0},
@@ -180,6 +178,91 @@ class PlanDeterminismTest(unittest.TestCase):
             margins.append(plan.expected_margin)
         for lower, higher in zip(margins, margins[1:]):
             self.assertGreater(higher, lower)
+
+    def test_timing_constraint_binds_when_delivery_is_early(self):
+        """The degree-day (development timing) mechanism must actually constrain the plan.
+
+        In the shipped 84-day instances it is SLACK: the 16 C floor already yields 504 degree-days
+        against 300 required, so temperature sits at its lower bound for economic reasons and
+        timing does no work. Pull the due date earlier and the same crop requirement must be met
+        in less time, which is the mechanism this test pins.
+        """
+
+        from dataclasses import replace as _replace
+
+        base = _light_binding_inputs()
+        late = solve_stochastic_plan(base)
+        early_day = 42
+        early = solve_stochastic_plan(
+            _replace(
+                base,
+                cdd_required_per_contract={early_day: 300.0},
+                contracts=(_replace(base.contracts[0], due_period=early_day),),
+            )
+        )
+        self.assertAlmostEqual(max(late.temperature_c), base.min_temperature_c, places=2)
+        self.assertGreater(sum(early.temperature_c) / len(early.temperature_c),
+                           base.min_temperature_c + 0.1)
+
+    def test_optimum_matches_independent_brute_force(self):
+        """Validate the LP optimum against an INDEPENDENT exhaustive search.
+
+        The recourse has a closed form (harvest everything, deliver up to the contract, sell the
+        surplus at spot), so a small instance can be scored by hand on a grid without cvxpy.
+        """
+
+        import itertools
+        from dataclasses import replace as _replace
+
+        import numpy as np
+
+        n_days, regime = 4, 2  # 2 regimes -> a grid is tractable
+        base = _light_binding_inputs(n_days=n_days, regime_length_days=regime)
+        inputs = _replace(base, cdd_required_per_contract={n_days: 0.0},
+                          contracts=(_replace(base.contracts[0], due_period=n_days,
+                                              quantity_kg_m2=0.004),))
+        plan = solve_stochastic_plan(inputs)
+
+        c = inputs.coefficients
+        contract = inputs.contracts[0]
+
+        def margin(temps, lights):
+            total = 0.0
+            for scenario in inputs.scenarios:
+                out = np.asarray(scenario.period_outdoor_temperature_c)
+                sol = np.asarray(scenario.period_solar_light_sum_mol_m2_day)
+                t_daily = np.repeat(temps, regime)[:n_days]
+                l_daily = np.repeat(lights, regime)[:n_days]
+                biomass = float(
+                    np.sum(c.biomass_kg_per_light_mol * (sol + inputs.light_w_to_mol_m2_day * l_daily))
+                )
+                gas = c.gas_kwh_per_degreeday_m2 * float(
+                    np.sum(np.maximum(t_daily - out - c.heating_offset_c_per_light_w * l_daily, 0.0))
+                )
+                delivered = min(biomass, contract.quantity_kg_m2)
+                revenue = contract.price_per_kg * delivered + inputs.spot_price_per_kg * max(
+                    biomass - contract.quantity_kg_m2, 0.0
+                )
+                penalty = contract.shortfall_penalty_per_kg * max(
+                    contract.quantity_kg_m2 - biomass, 0.0
+                )
+                cost = (
+                    scenario.gas_price_per_kwh * gas
+                    + inputs.electricity_price_per_kwh * inputs.light_kwh_per_w * float(np.sum(l_daily))
+                )
+                total += scenario.probability * (revenue - penalty - cost)
+            return total
+
+        t_grid = np.linspace(inputs.min_temperature_c, inputs.max_temperature_c, 9)
+        l_grid = np.linspace(0.0, inputs.max_light_w_m2, 13)
+        best = max(
+            margin(np.array(ts), np.array(ls))
+            for ts in itertools.product(t_grid, repeat=2)
+            for ls in itertools.product(l_grid, repeat=2)
+        )
+        # the LP searches a continuum, so it can only do better than the grid -- but not by much
+        self.assertGreaterEqual(plan.expected_margin, best - 1e-6)
+        self.assertLess(plan.expected_margin - best, 0.05 * max(1.0, abs(best)))
 
     def test_tie_break_prefers_earlier_light(self):
         plan = solve_stochastic_plan(_light_binding_inputs())
@@ -281,7 +364,6 @@ class StochasticValueMetricsTest(unittest.TestCase):
             electricity_price_per_kwh=0.30,  # light is costly -> mean-forecast plan won't hedge
             co2_price_per_kg=0.10,
             spot_price_per_kg=0.10,  # surplus barely rewarded -> penalty asymmetry dominates
-            boiler_efficiency=0.9,
             light_kwh_per_w=0.001,
             co2_kg_per_ppm=0.0,
             cdd_required_per_contract={n_days: 40.0},

@@ -381,7 +381,6 @@ def _mpc_monte_carlo(p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaini
                 coefficients=coeffs,
                 base_temperature_c=p.base_temperature_c,
                 light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
-                boiler_efficiency=p.boiler_efficiency,
             )
             return StepOutcome(
                 new_state=None, biomass_gain_kg_m2=biomass, gas_kwh_m2=gas, degree_days=dd

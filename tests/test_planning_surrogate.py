@@ -38,7 +38,7 @@ class FitMacroCoefficientsTest(unittest.TestCase):
 
     def test_recovers_known_coefficients(self):
         obs = self._synthetic(u_dd=0.5, lue=0.002, b_c=1e-5, eta_boiler=0.9)
-        coeffs = fit_macro_coefficients(obs, boiler_efficiency=0.9)
+        coeffs = fit_macro_coefficients(obs)
         self.assertIsInstance(coeffs, MacroCoefficients)
         self.assertAlmostEqual(coeffs.gas_kwh_per_degreeday_m2, 0.5 / 0.9, places=3)
         self.assertGreater(coeffs.biomass_kg_per_light_mol, 0.0)
@@ -72,20 +72,20 @@ class FitMacroCoefficientsTest(unittest.TestCase):
 
     def test_recovers_lamp_heating_offset(self):
         obs = self._synthetic_with_lamps(u_dd=0.06, k_lamp=0.05, lue=0.0002)
-        coeffs = fit_macro_coefficients(obs, boiler_efficiency=0.9)
+        coeffs = fit_macro_coefficients(obs)
         self.assertAlmostEqual(coeffs.heating_offset_c_per_light_w, 0.05, places=2)
         self.assertAlmostEqual(coeffs.gas_kwh_per_degreeday_m2, 0.06, places=3)
 
     def test_no_lamp_data_reduces_to_single_coefficient_fit(self):
         obs = self._synthetic(u_dd=0.5, lue=0.002, b_c=1e-5, eta_boiler=0.9)
-        coeffs = fit_macro_coefficients(obs, boiler_efficiency=0.9)
+        coeffs = fit_macro_coefficients(obs)
         # every observation has light_w_m2 = 0 -> the credit is unidentifiable and must stay 0
         self.assertEqual(coeffs.heating_offset_c_per_light_w, 0.0)
         self.assertAlmostEqual(coeffs.gas_kwh_per_degreeday_m2, 0.5 / 0.9, places=3)
 
     def test_rejects_empty_observations(self):
         with self.assertRaises(ValueError):
-            fit_macro_coefficients([], boiler_efficiency=0.9)
+            fit_macro_coefficients([])
 
 
 if __name__ == "__main__":

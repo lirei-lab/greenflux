@@ -164,7 +164,7 @@ def _calibrate_macro(unit, weather, days, p, t0):
                     light_w_m2=lamp_w,
                 )
             )
-    coeffs = fit_macro_coefficients(observations, boiler_efficiency=p.boiler_efficiency)
+    coeffs = fit_macro_coefficients(observations)
     calib_start, calib_stop, calib_outdoor = first
     return coeffs, calib_start, calib_stop, calib_outdoor
 
@@ -210,7 +210,6 @@ def _planning_inputs(
         electricity_price_per_kwh=p.electricity_price_per_kwh,
         co2_price_per_kg=p.co2_price_per_kg,
         spot_price_per_kg=p.spot_price_per_kg,
-        boiler_efficiency=p.boiler_efficiency,
         light_kwh_per_w=p.light_kwh_per_w,
         co2_kg_per_ppm=p.co2_kg_per_ppm,
         cdd_required_per_contract=cdd_required_per_contract,
