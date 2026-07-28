@@ -190,6 +190,12 @@ and a degree-day coefficient of `0.118` versus `0.058` from the warm window alon
   [`../plan_led_demo/README.md`](../plan_led_demo/README.md)), but it is no longer load-bearing:
   now that lamps credit against heating, *when* light is applied changes the gas bill, so timing
   is economically identified rather than arbitrary.
+- **`value_of_stochastic_in_loop` is not VSS.** This page's small numbers (~0.19) are the
+  *closed-loop* value of keeping uncertainty inside the MPC re-plan. The *planning* VSS is a
+  different, larger quantity (≈32 % with a fixed contract; see
+  [`../plan_led_demo/README.md`](../plan_led_demo/README.md) and
+  [`../plan_contract_sizing/README.md`](../plan_contract_sizing/README.md)). The two answer
+  different questions and should not be quoted interchangeably.
 - **Risk-neutral** objective. Note that the earlier argument for CVaR — "stochastic wins on the
   tail, and a risk-neutral objective cannot reward that" — **no longer holds as stated**: after
   the gas fix the stochastic plan wins on the *mean* as well (+0.19 on both plants), so its value

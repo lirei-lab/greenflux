@@ -231,6 +231,18 @@ so heating beyond it only adds cost) and enough **total** supplemental light to 
 contracted biomass with a hedge against cloudy seasons. The expected margin is positive because
 the (dry-biomass) produce price covers the light + heating needed to fulfil the contract.
 
+### The contract here is an *obligation*, not a decision
+
+`quantity_kg_m2` is a fixed commitment the grower must meet. That is one legitimate framing, and
+it makes the timing/production levers work hard — the VSS above (1.20, ≈32 % of the margin) is
+largely the cost of getting a *hard* obligation wrong under uncertainty.
+
+The complementary framing — the grower chooses **how much to sell forward**, a newsvendor
+decision — is shipped as [`../plan_contract_sizing`](../plan_contract_sizing/README.md). There the
+optimum commits the critical fractile of the yield distribution rather than the mean, the expected
+margin more than doubles (3.7 → 8.1), and the VSS *statistic* falls to 2.5 % precisely because the
+sizing decision itself absorbs risk. Set `optimize_contract_quantity: true` to switch framings.
+
 ### The degree-day (timing) constraint is *slack* here — temperature is not really a decision
 
 Worth knowing before reading the plan: in the shipped 84-day instance the development-timing

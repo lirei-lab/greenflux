@@ -133,6 +133,7 @@ day. See `studies/plan_led_demo/README.md` for the methodology, decision outputs
 | Development | `cdd_required` |
 | Scenarios (Monte Carlo) | `n_scenarios`, `temperature_season_sigma_c`, `temperature_ar1_rho`, `solar_season_sigma`, `gas_price_mean`, `gas_price_sigma_log`, `seed` |
 | Contracts | `contracts[]` = `{quantity_kg_m2, due_day, price_per_kg, shortfall_penalty_per_kg}` |
+| Contract sizing | `optimize_contract_quantity` (default `false`) — when `true` the committed quantity becomes a **first-stage decision** bounded by `quantity_kg_m2`, which is then read as the buyer's cap (a newsvendor: the optimum commits the critical fractile `(p−s)/(c+p−s)`, not the mean) |
 
 Uncertainty is a **Monte Carlo ensemble**: `n_scenarios` draws of the weather (temperature via a
 seasonal offset + AR(1) daily deviation; solar via a per-scenario seasonal scale — cloudy/sunny
@@ -225,6 +226,8 @@ the `stochastic_win_rate` — the expectation-over-paths lens that a single path
 - `studies/mpc_led_demo/study.json` — stochastic MPC (receding horizon) on `greenlight_led_bleiswijk`.
 - `studies/cross_season_led_agc/study.json` — cross-season out-of-sample validation: plan on the
   GreenLight 2009/10 winter, execute on the AGC 2019/20 winter (calendar-aligned).
+- `studies/plan_contract_sizing/study.json` — contract sizing as a first-stage newsvendor
+  decision (risk-neutral); validated against the closed-form critical fractile.
 
 Both reproduce exactly what the (now removed) `examples/plan_stochastic_setpoints.py` and
 `examples/detect_operational_anomalies.py` scripts produced.
