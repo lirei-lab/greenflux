@@ -176,6 +176,29 @@ and warm/cold windows, and a double-counted boiler efficiency was removed. The f
 `k = 0.106 °C per W/m²` (120 W of lamps ≈ **12.7 °C** of free lift — physically plausible for LED)
 and a degree-day coefficient of `0.118` versus `0.058` from the warm window alone.
 
+## What five model versions did to one number
+
+`value_of_feedback` — the headline metric of this study — was measured five times as the model
+improved. Each time a *model* defect was fixed, the number moved by more than the effect itself:
+
+| model version | E[vof] (physics) | what changed |
+|---|---|---|
+| original | +0.006 (1 path) | — |
+| after the LP degeneracy fix | **+0.81** | committed setpoints stopped depending on solver tie-breaks |
+| after the gas-model fix | **−0.45** | lamp heat credited; heating no longer under-predicted 2× |
+| with narrow-but-misplaced forecast | **−0.30** | near-term spread reduced, still centred on climatology |
+| with the forecast centred on truth | **+0.02 ± 0.21** | the planner finally receives *information*, not just a narrow prior |
+
+The final answer is **statistically zero**: with 16 physics paths we cannot resolve whether
+receding-horizon feedback pays in this system. The macro surrogate still says +0.37, i.e. it
+continues to flatter feedback relative to the plant.
+
+**The finding is the sensitivity itself.** Model-specification error moved this metric by 0.3–1.2
+units while the effect under study is ~±0.2. In this system, *the error in specifying the model is
+larger than the effect the study set out to measure* — which is why every intermediate conclusion
+in this repository's history had to be retracted. Any greenhouse control study reporting a benefit
+of this magnitude without an equivalent model-fidelity audit should be read with caution.
+
 ## Honest limitations
 
 - **The Monte Carlo plant is the macro surrogate, not the physics.** The expectation over paths
