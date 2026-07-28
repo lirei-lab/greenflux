@@ -13,6 +13,12 @@ For the schema and how to run any study, see [../../docs/studies.md](../../docs/
 
 ---
 
+> ⚠️ **Price caveat.** This study uses `contract 80 / spot 10` — an 8× ratio that was *tuned*, not
+> derived. Realistic Dutch figures are ~€22/kg dry matter with forwards trading *close to* spot.
+> The inflated ratio makes the margins here optimistic and was found to be carrying a headline
+> conclusion (see [`../plan_risk_contract/README.md`](../plan_risk_contract/README.md)). The
+> mechanisms demonstrated remain valid; the absolute economics do not.
+
 ## 1. Concepts and models
 
 ### The macro crop model (the decision model)

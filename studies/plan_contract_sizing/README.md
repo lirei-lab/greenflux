@@ -8,6 +8,12 @@ not an input. This is the decision a grower actually makes — commit volume to 
 price, or hold it for the spot market — and it is the textbook case where stochastic optimization
 beats the mean forecast **with no risk aversion anywhere**.
 
+> ⚠️ **Price caveat.** This study uses `contract 80 / spot 10` — an 8× ratio that was *tuned*, not
+> derived. Realistic Dutch figures are ~€22/kg dry matter with forwards trading *close to* spot.
+> The inflated ratio makes the margins here optimistic and was found to be carrying a headline
+> conclusion (see [`../plan_risk_contract/README.md`](../plan_risk_contract/README.md)). The
+> mechanisms demonstrated remain valid; the absolute economics do not.
+
 ## The mechanism
 
 Commit `Q` before the season; deliver up to `Q` at contract price `p`; sell surplus at spot

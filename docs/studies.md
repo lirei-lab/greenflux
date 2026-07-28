@@ -133,6 +133,7 @@ day. See `studies/plan_led_demo/README.md` for the methodology, decision outputs
 | Development | `cdd_required` |
 | Scenarios (Monte Carlo) | `n_scenarios`, `temperature_season_sigma_c`, `temperature_ar1_rho`, `solar_season_sigma`, `gas_price_mean`, `gas_price_sigma_log`, `seed` |
 | Contracts | `contracts[]` = `{quantity_kg_m2, due_day, price_per_kg, shortfall_penalty_per_kg}` |
+| Risk | `cvar_weight` (0 = risk-neutral, default), `cvar_alpha`, `spot_price_sigma_log` (a stochastic **sale** price — without it, forward contracting can never pay) |
 | Contract sizing | `optimize_contract_quantity` (default `false`) — when `true` the committed quantity becomes a **first-stage decision** bounded by `quantity_kg_m2`, which is then read as the buyer's cap (a newsvendor: the optimum commits the critical fractile `(p−s)/(c+p−s)`, not the mean) |
 
 Uncertainty is a **Monte Carlo ensemble**: `n_scenarios` draws of the weather (temperature via a
@@ -228,6 +229,9 @@ the `stochastic_win_rate` — the expectation-over-paths lens that a single path
   GreenLight 2009/10 winter, execute on the AGC 2019/20 winter (calendar-aligned).
 - `studies/plan_contract_sizing/study.json` — contract sizing as a first-stage newsvendor
   decision (risk-neutral); validated against the closed-form critical fractile.
+- `studies/plan_risk_contract/study.json` — forward contracting under **price risk** with a CVaR
+  objective, at defensible prices (~€22/kg dry matter). Shows that a risk-neutral grower refuses a
+  contract priced below expected spot while a risk-averse one accepts it.
 
 Both reproduce exactly what the (now removed) `examples/plan_stochastic_setpoints.py` and
 `examples/detect_operational_anomalies.py` scripts produced.
