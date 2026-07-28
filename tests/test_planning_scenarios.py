@@ -101,6 +101,34 @@ class SampleScenariosTest(unittest.TestCase):
         spread_wide = np.std([np.mean(x.period_outdoor_temperature_c) for x in wide])
         self.assertGreater(spread_wide, spread_narrow)
 
+    def test_forecast_skill_makes_uncertainty_grow_with_lead_time(self):
+        """A forecast is sharp near-term and diffuse long-term; ours must be too.
+
+        Without this, a receding-horizon planner is equally ignorant about tomorrow and about
+        week 12, so re-planning can never gain from better information -- only from state
+        feedback. That is a first-order defect for any MPC study.
+        """
+
+        base = self._base(84)
+        spreads = {}
+        for skill_days, label in ((0.0, "flat"), (10.0, "skill")):
+            scenarios = sample_scenarios(
+                base, **self._kw(n_scenarios=400, seed=1, temperature_season_sigma_c=5.0,
+                                 forecast_skill_days=skill_days, forecast_day1_sigma_c=1.0)
+            )
+            temps = np.array([s.period_outdoor_temperature_c for s in scenarios])
+            spreads[label] = [float(temps[:, d - 1].std()) for d in (1, 7, 28, 84)]
+
+        # flat model: no growth
+        flat = spreads["flat"]
+        self.assertAlmostEqual(flat[0], flat[-1], delta=0.5)
+        # with skill: day 1 is sharp, and uncertainty grows monotonically toward climatology
+        skill = spreads["skill"]
+        self.assertLess(skill[0], 1.6)  # ~ forecast_day1_sigma_c
+        self.assertGreater(skill[-1], 3.0 * skill[0])
+        for earlier, later in zip(skill, skill[1:]):
+            self.assertGreaterEqual(later, earlier - 1e-6)
+
     def test_gas_price_positive(self):
         s = sample_scenarios(self._base(), **self._kw(n_scenarios=50))
         self.assertTrue(all(x.gas_price_per_kwh > 0 for x in s))

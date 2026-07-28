@@ -186,6 +186,8 @@ def _sample_planning_scenarios(day_list, p, *, seed):
         gas_price_sigma_log=p.gas_price_sigma_log,
         spot_price_mean=p.spot_price_per_kg if p.spot_price_sigma_log > 0 else None,
         spot_price_sigma_log=p.spot_price_sigma_log,
+        forecast_skill_days=p.forecast_skill_days,
+        forecast_day1_sigma_c=p.forecast_day1_sigma_c,
     )
 
 

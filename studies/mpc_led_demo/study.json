@@ -39,7 +39,7 @@
     "co2_kg_per_ppm": 0.0001,
     "cdd_required": 300.0,
     "n_scenarios": 24,
-    "temperature_season_sigma_c": 2.0,
+    "temperature_season_sigma_c": 5.0,
     "temperature_ar1_rho": 0.7,
     "solar_season_sigma": 0.35,
     "gas_price_mean": 0.06,
@@ -55,7 +55,9 @@
     ],
     "n_realized_paths": 40,
     "n_physics_paths": 16,
-    "calibration_windows": 2
+    "calibration_windows": 2,
+    "forecast_skill_days": 10.0,
+    "forecast_day1_sigma_c": 1.0
   },
   "metadata": {}
 }

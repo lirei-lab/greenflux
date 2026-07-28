@@ -117,6 +117,8 @@ def sample_scenarios(
     gas_price_sigma_log: float,
     spot_price_mean: float | None = None,
     spot_price_sigma_log: float = 0.0,
+    forecast_skill_days: float = 0.0,
+    forecast_day1_sigma_c: float | None = None,
 ) -> tuple[PlanningScenario, ...]:
     """Draw a Monte Carlo ensemble of weather × gas-price scenarios (each weighted 1/N).
 
@@ -127,6 +129,14 @@ def sample_scenarios(
     (relative std ``σ_solar``, mean 1); and a lognormal gas price with mean ``gas_price_mean``
     and log-std ``σ_log``. The seasonal solar scale is what creates scenario-level spread in
     *cumulative* production (per-day noise averages out over a long horizon).
+
+    **Forecast skill.** With ``forecast_skill_days > 0`` the ensemble behaves like a forecast
+    rather than like climatology: the AR(1) deviation starts from the *known* current state (with
+    only ``forecast_day1_sigma_c`` of day-1 error) and the climatological offset is ramped in as
+    ``1 - exp(-lead / forecast_skill_days)``, so spread grows from ~day-1 error to the full
+    climatological spread over a couple of weeks. This matters for any receding-horizon study: with
+    the default flat ensemble the planner is equally ignorant about tomorrow and about week 12, so
+    re-planning can never gain from better information.
     """
 
     if n_scenarios <= 0:
@@ -144,21 +154,40 @@ def sample_scenarios(
         # seasonal offset (inter-scenario shift) + AR(1) daily deviations
         offset = rng.normal(0.0, temperature_season_sigma_c)
         deviations = np.empty(n_days)
-        prev = rng.normal(0.0, temperature_daily_sigma_c) if n_days else 0.0
+        if forecast_skill_days > 0.0:
+            # start from today's KNOWN state: only day-1 forecast error, then diffuse
+            start_sigma = (
+                forecast_day1_sigma_c
+                if forecast_day1_sigma_c is not None
+                else 0.5 * temperature_daily_sigma_c
+            )
+            prev = rng.normal(0.0, start_sigma) if n_days else 0.0
+        else:
+            prev = rng.normal(0.0, temperature_daily_sigma_c) if n_days else 0.0
         for day in range(n_days):
             if day == 0:
                 deviations[day] = prev
             else:
                 prev = rho * prev + rng.normal(0.0, innov_std)
                 deviations[day] = prev
-        temperature = base_temp + offset + deviations
+        if forecast_skill_days > 0.0:
+            # climatological uncertainty is not knowable at short lead times: ramp it in
+            skill = 1.0 - np.exp(-np.arange(n_days, dtype=float) / forecast_skill_days)
+            temperature = base_temp + offset * skill + deviations
+        else:
+            temperature = base_temp + offset + deviations
 
         # seasonal solar scale (correlated across the horizon) × per-day lognormal multiplier
         ss = solar_season_sigma
         season_scale = math.exp(rng.normal(0.0, ss) - 0.5 * ss * ss) if ss > 0 else 1.0
         s = solar_relative_sigma
         solar_mult = np.exp(rng.normal(0.0, s, size=n_days) - 0.5 * s * s)
-        solar = np.maximum(0.0, base_solar * season_scale * solar_mult)
+        if forecast_skill_days > 0.0:
+            skill = 1.0 - np.exp(-np.arange(n_days, dtype=float) / forecast_skill_days)
+            season_profile = 1.0 + (season_scale - 1.0) * skill
+        else:
+            season_profile = season_scale
+        solar = np.maximum(0.0, base_solar * season_profile * solar_mult)
 
         # lognormal gas price with mean gas_price_mean
         g = gas_price_sigma_log

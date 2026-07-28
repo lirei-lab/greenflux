@@ -61,6 +61,8 @@ class PlanningStudyParams:
     cvar_alpha: float = 0.2
     cvar_weight: float = 0.0
     spot_price_sigma_log: float = 0.0
+    forecast_skill_days: float = 0.0
+    forecast_day1_sigma_c: float | None = None
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -113,6 +115,10 @@ class PlanningStudyParams:
             cvar_alpha=float(m.get("cvar_alpha", 0.2)),
             cvar_weight=float(m.get("cvar_weight", 0.0)),
             spot_price_sigma_log=float(m.get("spot_price_sigma_log", 0.0)),
+            forecast_skill_days=float(m.get("forecast_skill_days", 0.0)),
+            forecast_day1_sigma_c=(
+                float(m["forecast_day1_sigma_c"]) if m.get("forecast_day1_sigma_c") is not None else None
+            ),
         )
         params.validate()
         return params
