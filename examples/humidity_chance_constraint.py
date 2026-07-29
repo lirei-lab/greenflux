@@ -71,7 +71,14 @@ from greenflux.studies.planning_common import (_build_study_unit, _initial_crop_
 
 LIMIT_RH   = 85.0          # Botrytis risk threshold, %
 EPSILON    = 0.10          # tolerated violation probability for the chance constraint
-CANDIDATES = (0.0, 0.05, 0.1, 0.2, 0.35, 0.6)
+# Roof openings the controllers may choose from. The chance-constrained controller takes the
+# SMALLEST opening whose ensemble satisfies the limit, so a coarse grid makes it overshoot and
+# spend gas it did not need: on the coarse grid below it committed to epsilon=0.10 and realised
+# 0.90 %. GRID=coarse reproduces that earlier measurement.
+import os
+_COARSE = (0.0, 0.05, 0.1, 0.2, 0.35, 0.6)
+_FINE = (0.0, 0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.35, 0.6)
+CANDIDATES = _COARSE if os.environ.get("GRID") == "coarse" else _FINE
 N_SCEN     = 8
 HOURS      = int(sys.argv[1]) if len(sys.argv) > 1 else 168
 START_DAY  = int(sys.argv[2]) if len(sys.argv) > 2 else 40

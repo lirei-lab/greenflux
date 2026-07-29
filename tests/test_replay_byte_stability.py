@@ -37,12 +37,22 @@ def _replay_hash(installation: str, profile_name: str) -> str:
 
 @unittest.skipUnless(DATA.exists(), "dataset not present")
 class ReplayByteStabilityTest(unittest.TestCase):
-    # Pins the replay trajectory so the calibration-forcing extraction is proven
-    # behaviour-preserving. Captured on the pre-refactor code.
+    # Pins the replay trajectory so refactors are proven behaviour-preserving. A hash that
+    # moves is a regression UNLESS a deliberate physics change is being landed, in which case
+    # re-pin here and record why -- an undocumented re-pin turns this test into a rubber stamp.
+    #
+    # Re-pinned 2026-07-29 for a3cf6a6, which derives the CO2 and vapour air capacitances from
+    # the greenhouse height instead of leaving them at class defaults implying a 4.0 m and a
+    # 1.35 m house against a measured 6.2 m. All three states move, including temperature:
+    # the vapour and CO2 states feed photosynthesis and transpiration, which move the crop
+    # state and hence LAI, which changes the solar canopy/floor split and so the air's solar
+    # gain. Out of sample over 14 strided periods the effect is vapour RMSE -4 to -6 %, CO2
+    # +11 to +16 % (its calibration was fitted around the 4.0 m depth) and temperature
+    # unchanged to two decimals.
     EXPECTED = {
-        ("HPS", "measured_replay"): "517136d1add1f8fbb891568d52cf61ae951ab690689a9b5483b55ac622c23962",
-        ("HPS", "measured_replay_physical"): "e0914fa6e0e8e5531de4d0072051cbd9ae43e4cba994b64b9a640e1775512e83",
-        ("LED", "measured_replay"): "fb892c417dbc58733c696cc199de2b179f2ebd24919b8b5bd7022f5eab165a60",
+        ("HPS", "measured_replay"): "cb4dbe995dbe4dbf1a5d60d58e84dc003d428094db976390b0c159b67e6ab7bb",
+        ("HPS", "measured_replay_physical"): "2770d49f03c5c0d2aad58d620237f30dcfd9ca1510613d89732770973d175401",
+        ("LED", "measured_replay"): "100ec1c8044eb35fb8607976372828e681a38e654cec8eddfece72c9ebe6804c",
     }
 
     def test_replay_trajectories_are_byte_stable(self):
