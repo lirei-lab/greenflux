@@ -41,11 +41,11 @@ from greenflux.control.heating_actuator import HeatingActuator
 from greenflux.control.heating_setpoint import ConstantSetpoint
 from greenflux.control.pi_controller import PIControllerParameters
 from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pressure
-from greenflux.projects.builder import (GreenhouseUnitWeatherControls, build_greenhouse_unit,
+from greenflux.projects.builder import (GreenhouseUnitWeatherControls,
                                         greenhouse_unit_weather_input_schedule)
 from greenflux.simulators.forward import simulate_forward
-from greenflux.studies.planning_common import (_initial_crop_state, _resolve_project, _resolve_weather,
-                                                _study_calibration_profile)
+from greenflux.studies.planning_common import (_build_study_unit, _initial_crop_state, _resolve_project,
+                                                _resolve_weather, _study_calibration_profile)
 
 LIMIT_RH   = 85.0          # Botrytis risk threshold, %
 EPSILON    = 0.10          # tolerated violation probability for the chance constraint
@@ -57,7 +57,7 @@ SEED       = int(sys.argv[3]) if len(sys.argv) > 3 else 7
 FORECAST_TEMP_SIGMA, FORECAST_SOLAR_SIGMA = 1.0, 0.25   # day-ahead forecast error
 
 proj = _resolve_project("greenlight_led_bleiswijk", projects_root="projects")
-unit = build_greenhouse_unit(proj)
+unit = _build_study_unit(proj)   # profile applied: without it the unit under-vents vs the validated path
 weather = _resolve_weather(proj, data_root="data/raw")
 t0 = weather.records[0].time_s + START_DAY * 86400.0
 profile = _study_calibration_profile(proj)   # carries the calibrated cover-condensation sink

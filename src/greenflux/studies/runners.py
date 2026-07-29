@@ -42,7 +42,6 @@ from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.projects.builder import (
     GreenhouseUnitWeatherControls,
     _resolve_forcing_source,
-    build_greenhouse_unit,
     greenhouse_unit_weather_input_schedule,
     resolve_project_weather,
 )
@@ -62,6 +61,7 @@ from greenflux.studies.planning_common import (
     _resolve_project,
     _resolve_weather,
     _sample_planning_scenarios,
+    _build_study_unit,
     _study_calibration_profile,
 )
 from greenflux.studies.schema import StudyDefinition
@@ -120,7 +120,7 @@ def run_planning_study(project, params, *, data_root) -> dict:
     if len(days) < p.horizon_days:
         raise ValueError(f"weather covers {len(days)} days; study needs {p.horizon_days}")
     days = days[: p.horizon_days]
-    unit = build_greenhouse_unit(project)
+    unit = _build_study_unit(project)
     t0 = weather.records[0].time_s
 
     coeffs, calib_start, calib_stop, calib_outdoor = _calibrate_macro(
@@ -191,7 +191,7 @@ def run_stochastic_mpc_study(
             f"(start_day_offset {p.start_day_offset} + horizon {p.horizon_days})"
         )
     days = all_days[p.start_day_offset : needed]
-    unit = build_greenhouse_unit(project)
+    unit = _build_study_unit(project)
     t0 = weather.records[0].time_s + p.start_day_offset * 86400.0
     coeffs, _cs, _ce, _co = _calibrate_macro(unit, weather, days, p, t0, project=project)
     n_weeks = p.horizon_days // p.regime_length_days
@@ -454,7 +454,7 @@ def _run_cross_season(
             f"evaluation weather covers {len(eval_days)} days; study needs {needed}"
         )
     eval_t0 = eval_weather.records[0].time_s + p.evaluation_start_day_offset * 86400.0
-    unit = build_greenhouse_unit(project)
+    unit = _build_study_unit(project)
 
     def step_week(sim_state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
         week_start = eval_t0 + week * p.regime_length_days * 86400.0
@@ -582,7 +582,7 @@ def _daytime_vent_schedule(base_schedule, day_opening):
 def run_anomaly_study(project, params, *, data_root) -> dict:
     p = AnomalyStudyParams.from_mapping(params)
     weather = _resolve_weather(project, data_root=data_root)
-    unit = build_greenhouse_unit(project)
+    unit = _build_study_unit(project)
     t0 = weather.records[0].time_s
     start_s = t0 + p.window_start_day * 86400.0
     stop_s = start_s + p.window_days * 86400.0

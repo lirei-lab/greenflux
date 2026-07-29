@@ -27,7 +27,9 @@ from greenflux.control.pi_controller import PIControllerParameters
 from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.projects.builder import (
     GreenhouseUnitWeatherControls,
+    _apply_profile_to_project,
     _resolve_forcing_source,
+    build_greenhouse_unit,
     greenhouse_unit_weather_input_schedule,
     resolve_project_weather,
 )
@@ -93,6 +95,20 @@ def _study_calibration_profile(project):
         return project.calibration_profile(project.default_calibration_profile)
     except KeyError:
         return None
+
+
+def _build_study_unit(project):
+    """Build the unit with the project's default calibration profile applied.
+
+    ``build_greenhouse_unit(project)`` alone leaves the profile's definition-level fields
+    out, and ``_apply_profile_to_project`` documents the consequence: the unit then
+    under-vents relative to the validated path. A study built that way runs physics the
+    GreenLight replay validation never checked.
+    """
+
+    profile = _study_calibration_profile(project)
+    source = project if profile is None else _apply_profile_to_project(project, profile)
+    return build_greenhouse_unit(source)
 
 
 def _planning_forward(
