@@ -262,6 +262,7 @@ class GreenhouseUnitFluxes:
     canopy_air_heat_w_m2: float = 0.0
     thermal_mass_temperature_k: float = 0.0
     thermal_mass_air_heat_w_m2: float = 0.0
+    moisture_buffer_air_flux_kg_m2_s: float = 0.0
     vapour_pressure_supersaturation_clipping_pa: float = 0.0
 
 
@@ -599,9 +600,14 @@ class GreenhouseUnit:
             local_co2_injection_gain_mg_m3_s=local_co2.local_injection_gain_mg_m3_s,
             local_co2_exchange_mg_m3_s=local_co2.exchange_mg_m3_s,
             canopy_temperature_k=canopy_temperature_k,
-            canopy_air_heat_w_m2=canopy_air_term_w_m2 if p.canopy_node_enabled else 0.0,
+            # Report the term the balance actually adds. With the canopy node off this is
+            # -transpiration_sensible_fraction * transpiration latent, which line 411's
+            # sensible balance adds unconditionally -- reporting 0.0 there made a routed
+            # term invisible to every diagnostic.
+            canopy_air_heat_w_m2=canopy_air_term_w_m2,
             thermal_mass_temperature_k=thermal_mass_temperature_k,
             thermal_mass_air_heat_w_m2=thermal_mass_air_heat_w_m2,
+            moisture_buffer_air_flux_kg_m2_s=moisture_buffer_air_flux_kg_m2_s,
         )
         next_state = GreenhouseUnitState(
             air_temperature_k=next_air_temperature_k,

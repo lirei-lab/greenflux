@@ -100,6 +100,11 @@ def decompose_greenhouse_unit_balance(
         "fogging_evaporative_cooling": fluxes.fogging_latent_power_w_m2,
         "envelope_loss": -fluxes.envelope_loss_w_m2,
         "ventilation": -fluxes.ventilation_heat_w_m2,
+        # Both are routed into the air tendency by greenhouse_unit.step; omitting them left
+        # this decomposition open by the size of the canopy and floor coupling, which on the
+        # LED project inverted the sign of the reported temperature tendency.
+        "canopy_air": fluxes.canopy_air_heat_w_m2,
+        "thermal_mass_air": fluxes.thermal_mass_air_heat_w_m2,
     }
     net_heat_w_m2 = sum(heat_terms_w_m2.values())
 
@@ -114,6 +119,7 @@ def decompose_greenhouse_unit_balance(
         "screen_condensation": -fluxes.screen_condensation_kg_m2_s,
         "floor_condensation": -fluxes.floor_condensation_kg_m2_s,
         "ventilation": -ventilation_vapour_kg_m2_s,
+        "moisture_buffer": fluxes.moisture_buffer_air_flux_kg_m2_s,
     }
     net_vapour_kg_m2_s = sum(vapour_terms_kg_m2_s.values())
 

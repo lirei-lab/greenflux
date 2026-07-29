@@ -157,3 +157,65 @@ class BalanceDecompositionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShippedProjectClosureTest(unittest.TestCase):
+    """The decomposition must reproduce the tendencies of the SHIPPED projects exactly.
+
+    The existing tests build a bespoke unit with the optional nodes off. Both shipped
+    projects enable the thermal-mass and moisture-buffer nodes, and HPS also enables the
+    canopy node -- three routed terms the decomposition originally omitted, which left it
+    open and, on LED, reporting a temperature tendency of the opposite sign to the real one.
+    A decomposition that does not close cannot be used to find missing physics, which is
+    the only reason it exists.
+    """
+
+    def _step_shipped(self, project_id: str):
+        from greenflux.projects.builder import build_greenhouse_unit
+        from greenflux.projects.store import load_project
+        from pathlib import Path
+
+        project = load_project(Path(f"projects/{project_id}/project.json"))
+        unit = build_greenhouse_unit(project)
+        state = GreenhouseUnitState(
+            air_temperature_k=celsius_to_kelvin(18.0),
+            vapour_pressure_pa=1200.0,
+            co2_mg_m3=700.0,
+            crop=StagedTomatoCropModel().initial_state(),
+        )
+        inputs = GreenhouseUnitInputs(
+            outside_temperature_k=celsius_to_kelvin(4.0),
+            outside_relative_humidity_percent=85.0,
+            outside_co2_mg_m3=776.0,
+            wind_speed_m_s=3.0,
+            global_radiation_w_m2=120.0,
+            roof_opening=0.05,
+            screen_closure=0.6,
+            heating_power_w_m2=40.0,
+            lighting_power_w_m2=80.0,
+        )
+        step = unit.step(state, inputs, dt_s=60.0, time_s=0.0)
+        return unit, step, decompose_greenhouse_unit_balance(
+            parameters=unit.parameters, fluxes=step.fluxes
+        )
+
+    def test_every_balance_closes_on_both_shipped_projects(self):
+        for project_id in ("greenlight_led_bleiswijk", "greenlight_hps_bleiswijk"):
+            with self.subTest(project=project_id):
+                unit, step, decomposition = self._step_shipped(project_id)
+
+                self.assertAlmostEqual(
+                    decomposition.air_temperature_k_s,
+                    step.fluxes.air_temperature_tendency_k_s,
+                    places=12,
+                )
+                self.assertAlmostEqual(
+                    decomposition.vapour_pressure_pa_s,
+                    step.fluxes.vapour_pressure_tendency_pa_s,
+                    places=9,
+                )
+                self.assertAlmostEqual(
+                    decomposition.net_co2_mg_m2_s / unit.parameters.co2_capacity_m,
+                    step.fluxes.co2_tendency_mg_m3_s,
+                    places=12,
+                )
