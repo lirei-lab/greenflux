@@ -1,4 +1,13 @@
-"""Calibrate this GreenLight LED project from measured replay records."""
+"""Calibrate this GreenLight LED project from measured replay records.
+
+WARNING: ``--limit`` defaults to one day (289 records at 5 min). A one-day fit
+overfits badly and must not be promoted without a train/test check. Measured
+2026-07-29 against 14 strided out-of-sample periods, the default fit scores 40-67 %
+better in-sample and 3x worse out of sample (LED temperature RMSE 2.17 -> 6.45 C,
+RH 8.1 -> 26.5 %), landing on non-physical parameters such as an envelope U of
+1.11 W/m2/K. Raise ``--limit`` or use the multi-period calibrator, and always
+evaluate on periods the fit never saw. See docs/physics_audit_2026_07.md.
+"""
 
 from __future__ import annotations
 
