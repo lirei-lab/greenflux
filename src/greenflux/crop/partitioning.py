@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass
 from math import sqrt
 
@@ -69,12 +71,53 @@ def growth_respiration(growth: OrganGrowth, parameters: TomatoCropParameters) ->
     )
 
 
+#: Maintenance-respiration regression time constant (s), c_RGR in TomatoYieldModel.mo:136.
+MAINTENANCE_REGRESSION_S = 2.85e6
+
+
+def _maintenance_growth_factor(
+    *, max_growth_mg_m2_s: float, pool_mg_m2: float, regression_s: float
+) -> float:
+    """The ``1 - exp(-c_RGR * RGR)`` factor of TomatoYieldModel.mo:339-343.
+
+    Maintenance respiration falls as a pool's relative growth rate falls: a large, slowly
+    growing organ respires less per unit mass than a small, fast one. ``RGR`` is the organ's
+    *potential* growth rate over its pool (``RGR_Leaf = rg_Leaf/C_Leaf`` in the source), so it
+    is large for a small pool and the factor tends to 1 there.
+    """
+
+    if pool_mg_m2 <= 0.0:
+        return 0.0
+    return 1.0 - math.exp(-regression_s * max_growth_mg_m2_s / pool_mg_m2)
+
+
 def maintenance_rates(state: TomatoCropState, parameters: TomatoCropParameters) -> OrganMaintenance:
+    """Per-organ maintenance respiration (mg CH2O m-2 s-1), a sink on each pool."""
+
     q10 = 2.0 ** (0.1 * (state.temperature_24h_c - 25.0))
+
+    def _rate(maintenance_s: float, max_growth_mg_m2_s: float, pool_mg_m2: float) -> float:
+        return (
+            q10
+            * maintenance_s
+            * pool_mg_m2
+            * _maintenance_growth_factor(
+                max_growth_mg_m2_s=max_growth_mg_m2_s,
+                pool_mg_m2=pool_mg_m2,
+                regression_s=MAINTENANCE_REGRESSION_S,
+            )
+        )
+
     return OrganMaintenance(
-        fruit_mg_m2_s=q10 * parameters.fruit_maintenance_s * state.fruit_mg_m2,
-        leaf_mg_m2_s=q10 * parameters.leaf_maintenance_s * state.leaf_mg_m2,
-        stem_mg_m2_s=q10 * parameters.stem_maintenance_s * state.stem_mg_m2,
+        fruit_mg_m2_s=_rate(
+            parameters.fruit_maintenance_s, parameters.rg_fruit_mg_m2_s, state.fruit_mg_m2
+        ),
+        leaf_mg_m2_s=_rate(
+            parameters.leaf_maintenance_s, parameters.rg_leaf_mg_m2_s, state.leaf_mg_m2
+        ),
+        stem_mg_m2_s=_rate(
+            parameters.stem_maintenance_s, parameters.rg_stem_mg_m2_s, state.stem_mg_m2
+        ),
     )
 
 

@@ -1289,3 +1289,42 @@ class ExportedVentAreaTest(unittest.TestCase):
                         self.GEOMETRIC_ROOF_TO_FLOOR_RATIO * profile.vent_area_multiplier,
                         places=9,
                     )
+
+
+class WeatherPathCondensationExposureTest(unittest.TestCase):
+    """A closed screen must shade the cover from condensation on BOTH input paths.
+
+    `_apply_measured_controls` sets `cover_condensation_exposure_fraction` from the screen
+    closure; the weather-only helper set only the vapour sink, so a study or forward run that
+    closed a screen still condensed on a fully exposed cover. Not inert: the HPS profile
+    enables the dynamic condensation surfaces, which read this fraction.
+    """
+
+    def test_screen_closure_shades_the_cover_on_the_weather_path(self):
+        project = _project()
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(
+                    time_s=0.0,
+                    timestamp=None,
+                    source="measured",
+                    temperature_c=2.0,
+                    relative_humidity_percent=80.0,
+                    wind_speed_m_s=3.0,
+                ),
+            )
+        )
+        state = replace(initial_greenhouse_unit_state(project), vapour_pressure_pa=1800.0)
+        closure = 0.8
+        schedule = greenhouse_unit_weather_input_schedule(
+            dataset,
+            controls=GreenhouseUnitWeatherControls(screen_closure=closure),
+            project=project,
+        )
+
+        exposure = schedule(0.0, state).cover_condensation_exposure_fraction
+
+        self.assertAlmostEqual(
+            exposure, 1.0 - closure * project.envelope.screen_heat_loss_reduction
+        )
+        self.assertLess(exposure, 1.0)

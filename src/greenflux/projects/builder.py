@@ -473,7 +473,17 @@ def _with_cover_condensation_sink(
         wind_speed_m_s=base.wind_speed_m_s,
         multiplier=profile.condensation_multiplier,
     )
-    return replace(base, vapour_sink_kg_m2_s=base.vapour_sink_kg_m2_s + sink)
+    # A closed screen shades the cover, so it condenses over a smaller exposed area. The
+    # measured-control path already derives this; without it here a study or forward run that
+    # closes a screen condenses on a fully exposed cover. Live: the HPS profile enables the
+    # dynamic condensation surfaces, which read this fraction.
+    return replace(
+        base,
+        vapour_sink_kg_m2_s=base.vapour_sink_kg_m2_s + sink,
+        cover_condensation_exposure_fraction=(
+            1.0 - base.screen_closure * project.envelope.screen_heat_loss_reduction
+        ),
+    )
 
 
 def _apply_measured_controls(
