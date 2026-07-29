@@ -106,6 +106,12 @@ def solve_canopy_equilibrium(
     )
 
 
+# Reference air temperature for the vapour capacitance. dVP/dt = (R_v*T/h)*net_kg_m2_s is
+# weakly temperature dependent; the coefficient is frozen at this reference so it stays a
+# calibratable parameter rather than a state-dependent term.
+VAPOUR_CAPACITY_REFERENCE_TEMPERATURE_K = 293.15
+
+
 @dataclass(frozen=True, kw_only=True)
 class GreenhouseUnitParameters:
     floor_area_m2: float = 1.4e4
@@ -139,6 +145,10 @@ class GreenhouseUnitParameters:
     # tune it and it can differ HPS vs LED. The explicit path keeps its hard min().
     tau_sat_s: float = 60.0
     lighting_par_umol_j: float = 2.3
+    # The air node stores heat over `height_m`, CO2 over `co2_capacity_m` and vapour with
+    # `vapour_capacity_pa_s_kg`. All three describe the SAME air volume, so a project must
+    # derive the latter two from its geometry (see GreenhouseProject.to_greenhouse_unit_parameters);
+    # left at these defaults they imply 4.0 m and 1.35 m against a 6.2 m house.
     co2_capacity_m: float = 4.0
     co2_ventilation_exchange_multiplier: float = 1.0
     co2_local_mixing: CO2LocalMixing = field(default_factory=CO2LocalMixing)

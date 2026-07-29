@@ -11,6 +11,7 @@ from greenflux.constants import (
     DEFAULT_DEHUMIDIFIER_ELECTRIC_POWER_W_PER_KG_S,
     DEFAULT_DEHUMIDIFIER_SENSIBLE_HEAT_FRACTION,
     DEFAULT_FOGGING_PUMP_POWER_W_PER_KG_S,
+    WATER_VAPOUR_GAS_CONSTANT_J_KG_K,
     celsius_to_kelvin,
 )
 from greenflux.crop.fruit_development import FruitDevelopmentParameters
@@ -23,7 +24,10 @@ from greenflux.equipment.lighting import LampFixture
 from greenflux.equipment.screens import MovableScreen, ScreenMaterial
 from greenflux.equipment.ventilation import FanVentilator, InfiltrationLeakage, RoofVent
 from greenflux.systems.greenhouse_1 import Greenhouse1EmpiricalCoefficients, Greenhouse1Parameters
-from greenflux.systems.greenhouse_unit import GreenhouseUnitParameters
+from greenflux.systems.greenhouse_unit import (
+    VAPOUR_CAPACITY_REFERENCE_TEMPERATURE_K,
+    GreenhouseUnitParameters,
+)
 
 
 @dataclass(frozen=True)
@@ -1235,6 +1239,14 @@ class GreenhouseProject:
         return GreenhouseUnitParameters(
             floor_area_m2=self.geometry.floor_area_m2,
             height_m=self.geometry.effective_height_m,
+            # CO2 and vapour share the air volume with sensible heat, so both capacitances are
+            # derived from the same height rather than left at the class defaults (which imply a
+            # 4.0 m house for CO2 and a 1.35 m one for vapour).
+            co2_capacity_m=self.geometry.effective_height_m,
+            vapour_capacity_pa_s_kg=(
+                WATER_VAPOUR_GAS_CONSTANT_J_KG_K * VAPOUR_CAPACITY_REFERENCE_TEMPERATURE_K
+            )
+            / self.geometry.effective_height_m,
             roof_vent=self.equipment.ventilation.to_roof_vent(floor_area_m2=self.geometry.floor_area_m2),
             envelope_u_w_m2_k=self.envelope.effective_cover_u_w_m2_k(floor_area_m2=self.geometry.floor_area_m2),
             envelope_assembly=envelope_assembly,

@@ -8,6 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from greenflux.io.calibration_data import CalibrationClimateRecord
+from greenflux.constants import WATER_VAPOUR_GAS_CONSTANT_J_KG_K
+from greenflux.systems.greenhouse_unit import VAPOUR_CAPACITY_REFERENCE_TEMPERATURE_K
 from greenflux.projects.builder import (
     CalibrationControlDataset,
     GreenhouseUnitWeatherControls,
@@ -1215,3 +1217,30 @@ class GreenhouseProjectTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AirNodeCapacitanceTest(unittest.TestCase):
+    """The three air-node capacitances must describe ONE greenhouse.
+
+    Sensible heat uses ``height_m``; CO2 divides by ``co2_capacity_m``; vapour multiplies by
+    ``vapour_capacity_pa_s_kg``. Left at their class defaults these imply 6.2 m, 4.0 m and
+    1.35 m respectively, so the humidity state responds ~4.6x faster to a flux than the air
+    volume allows. Neither was derived from geometry.
+    """
+
+    def test_co2_capacity_depth_matches_the_air_height(self):
+        project = _project()
+        parameters = project.to_greenhouse_unit_parameters()
+
+        self.assertAlmostEqual(parameters.co2_capacity_m, project.geometry.effective_height_m)
+
+    def test_vapour_capacity_implies_the_air_height(self):
+        project = _project()
+        parameters = project.to_greenhouse_unit_parameters()
+
+        # dVP/dt = (R_v * T / h) * net_kg_m2_s, so the coefficient IS R_v*T/h.
+        implied_height_m = (
+            WATER_VAPOUR_GAS_CONSTANT_J_KG_K * VAPOUR_CAPACITY_REFERENCE_TEMPERATURE_K
+        ) / parameters.vapour_capacity_pa_s_kg
+
+        self.assertAlmostEqual(implied_height_m, project.geometry.effective_height_m, places=6)
