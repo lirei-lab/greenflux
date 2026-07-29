@@ -56,10 +56,16 @@ class ReplayByteStabilityTest(unittest.TestCase):
     # does receive a project -- resolved 0.683 instead of the intended 0.286. Out of sample
     # the effect is small (HPS T 2.37 -> 2.34 C, RH 9.06 -> 8.83 %; LED flat), because the
     # measured winter vent openings are small enough that infiltration dominates the flow.
+    #
+    # Re-pinned a third time for 805c5f6, which restores the maintenance-respiration RGR factor
+    # (TomatoYieldModel.mo:339-343) on leaf and stem. Crop physics feeds LAI, LAI feeds the solar
+    # canopy/floor split, so every climate state moves. Worth noting the pattern: three of these
+    # re-pins happened in one session, each legitimate. A stable hash never meant the model was
+    # right -- only that it had not changed.
     EXPECTED = {
-        ("HPS", "measured_replay"): "4e4ce2f2348e5c65b711523de279d6bac6f3a0139fcbe729edb4cba35542980d",
-        ("HPS", "measured_replay_physical"): "ae9e17c5d730a29b3f4a299d352faacb6876047bb7a060169561c2c143036bb7",
-        ("LED", "measured_replay"): "7063da6b2718a0f8f2ffa2c9c9105d2675d322ad83436327bfdebb545636ea41",
+        ("HPS", "measured_replay"): "221549aadbf050a8d991e5cd94f0dfe502ff950e7e078589eaa3ed9a8364b61f",
+        ("HPS", "measured_replay_physical"): "a4da9a3e6caf6c582e343e180c90d2d4e64e281cf414506b1470dac1da6d0ce8",
+        ("LED", "measured_replay"): "bbce657dd2395f31327f36d888f9ebac03628c833ad6d17b395d17d9e78e1ce0",
     }
 
     def test_replay_trajectories_are_byte_stable(self):
