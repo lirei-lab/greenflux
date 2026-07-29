@@ -77,7 +77,6 @@ def _run_one_path(payload):
     from greenflux.control.pi_controller import PIControllerParameters
     from greenflux.projects.builder import (
         GreenhouseUnitWeatherControls,
-        build_greenhouse_unit,
         greenhouse_unit_weather_input_schedule,
     )
     from greenflux.simulators.forward import simulate_forward
@@ -91,13 +90,15 @@ def _run_one_path(payload):
         _forecast_center,
         _resolve_weather,
         _sample_planning_scenarios,
+        _build_study_unit,
+        _study_calibration_profile,
     )
 
     p = PlanningStudyParams.from_mapping(params_mapping)
     project = _resolve_project(project_id, projects_root=projects_root)
     weather = _resolve_weather(project, data_root=data_root)
     days = aggregate_weather_to_periods(weather, period_days=1.0)[: p.horizon_days]
-    unit = build_greenhouse_unit(project)
+    unit = _build_study_unit(project)
 
     # regenerate the SAME draw the macro sweep used, and take this worker's path
     tsig, ssig = estimate_weather_variability(days)
@@ -126,6 +127,8 @@ def _run_one_path(payload):
         schedule = greenhouse_unit_weather_input_schedule(
             realized_weather,
             controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=setpoints.light_w_m2),
+            project=project,
+            calibration_profile=_study_calibration_profile(project),
         )
         actuator = HeatingActuator(
             rated_capacity_w_m2=p.rated_heat_w_m2,

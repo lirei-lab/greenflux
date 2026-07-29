@@ -488,6 +488,54 @@ class GreenhouseProjectTest(unittest.TestCase):
         self.assertGreater(inputs.heating_power_w_m2, 0.0)
         self.assertGreater(inputs.co2_injection_mg_m2_s, 0.0)
 
+    def test_weather_input_schedule_applies_condensation_without_measured_controls(self):
+        """A project without a measured-control dataset must still condense on the cover.
+
+        Every non-replay caller (studies, forward runs) builds its schedule from weather
+        alone. Dropping the calibrated ``condensation_multiplier`` there removes the
+        dominant passive dehumidification path of a closed winter greenhouse.
+        """
+
+        project = _project()
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(
+                    time_s=0.0,
+                    timestamp=None,
+                    source="measured",
+                    temperature_c=2.0,
+                    relative_humidity_percent=80.0,
+                    wind_speed_m_s=3.0,
+                ),
+            )
+        )
+        schedule = greenhouse_unit_weather_input_schedule(dataset, project=project)
+        state = replace(initial_greenhouse_unit_state(project), vapour_pressure_pa=1800.0)
+
+        inputs = schedule(0.0, state)
+
+        self.assertGreater(inputs.vapour_sink_kg_m2_s, 0.0)
+
+    def test_weather_input_schedule_without_project_has_no_condensation(self):
+        """No project means no calibration profile, so there is no sink to apply."""
+
+        dataset = WeatherDataset(
+            records=(
+                WeatherRecord(
+                    time_s=0.0,
+                    timestamp=None,
+                    source="measured",
+                    temperature_c=2.0,
+                    relative_humidity_percent=80.0,
+                    wind_speed_m_s=3.0,
+                ),
+            )
+        )
+        schedule = greenhouse_unit_weather_input_schedule(dataset)
+        state = replace(initial_greenhouse_unit_state(_project()), vapour_pressure_pa=1800.0)
+
+        self.assertEqual(schedule(0.0, state).vapour_sink_kg_m2_s, 0.0)
+
     def test_resolve_project_control_dataset_loads_agc_controls(self):
         project = replace(
             _project(),
