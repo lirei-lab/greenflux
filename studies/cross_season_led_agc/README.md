@@ -3,9 +3,10 @@
 
 > **Re-measured 2026-07-29 on the corrected plant** (nine physics fixes; see
 > `docs/physics_audit_2026_07.md`). The OUT-OF-SAMPLE block below is the re-run. The
-> IN-SAMPLE block still carries pre-fix numbers: `examples/run_study.py` truncates its
-> printout at 2000 characters, so that section of the result was never captured. Re-read it
-> from the study result rather than trusting the figures shown for it.
+> Both blocks are the re-run. The in-sample block was initially missed because
+> `examples/run_study.py` truncated its printout at 2000 characters; that truncation is now
+> removed and the section recaptured. Note the sign flip: in-sample
+> `value_of_stochastic_in_loop` is now **-0.022**, having been +0.095.
 >
 > The Monte-Carlo aggregate over paths now reads `value_of_feedback +0.018` and
 > `value_of_stochastic_in_loop +0.324`. The conclusions are unchanged; the numbers moved.
@@ -51,8 +52,8 @@ project throughout, which is what makes this an inter-annual test rather than a 
 
 ```
 IN-SAMPLE      (plan & execute on GreenLight 2009/10 — the cold winter)
-  open_loop         -0.531      deterministic_mpc -0.542      stochastic_mpc -0.446
-  value_of_feedback +0.085      value_of_stochastic_in_loop +0.095
+  open_loop         -1.166      deterministic_mpc -1.118      stochastic_mpc -1.141
+  value_of_feedback +0.025      value_of_stochastic_in_loop -0.022
 
 OUT-OF-SAMPLE  (same planner, executed on AGC 2019/20 — the mild winter)
   open_loop         +2.274      deterministic_mpc +1.769      stochastic_mpc +2.058

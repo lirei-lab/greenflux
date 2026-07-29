@@ -23,7 +23,10 @@ def main() -> int:
     study = load_study(study_path)
     result = run_study(study, projects_root=Path("projects"), data_root=Path("data/raw"))
     print(f"study '{study.study_id}' ({study.type}):")
-    print(json.dumps(result, indent=2, sort_keys=True)[:2000])
+    # No truncation: this is the study's only machine-readable output, and a 2000-character
+    # cap silently dropped whole result sections (cross_season_led_agc lost its in-sample
+    # block, which then went un-updated in its README because nobody had the numbers).
+    print(json.dumps(result, indent=2, sort_keys=True))
     return 0
 
 

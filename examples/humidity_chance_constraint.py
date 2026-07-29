@@ -1,40 +1,39 @@
 """Chance-constrained vs deterministic humidity control (simulator-as-predictor).
 
 RESULT over 6 runs (4 weeks x day 20/40/60/80, plus 2 extra forecast seeds on day 40; limit
-85 % RH, epsilon 0.10, 6 openings, 8 scenarios). Mean [min-max] across runs:
+85 % RH, epsilon 0.10, 11 openings, 8 scenarios), measured on the plant AFTER the nine physics
+fixes of docs/physics_audit_2026_07.md. Mean [min-max] across runs:
 
-    controller                   violations %        gas kWh/m2   gas vs det MPC
-    always closed (no control)  33.1 [19.0-55.4]  16.30 [ 9.3-23.5]        93 %
-    reactive rule               13.0 [ 7.1-20.8]  18.76 [13.3-24.9]       109 %
-    deterministic MPC            4.7 [ 3.6- 6.5]  17.42 [11.2-24.2]       100 %
-    chance-constrained MPC       0.9 [ 0.0- 1.8]  17.86 [11.7-24.6]       103 %
-    always open (safety ceiling) 0.4 [ 0.0- 2.4]  41.76 [30.0-53.4]       244 %
+    controller                   violations %        gas kWh/m2
+    always closed (no control)  41.4 [21.4-60.7]  16.31 [ 9.3-23.5]
+    reactive rule               19.9 [12.5-28.0]  18.53 [12.2-25.3]
+    deterministic MPC           14.3 [ 7.7-20.8]  17.42 [10.7-24.1]
+    chance-constrained MPC       2.7 [ 0.6- 4.2]  18.57 [12.4-25.6]
+    always open (safety ceiling) 0.0               30.85 [26.1-41.2]
 
-Paired across the runs (each controller sees the same week and the same forecast draw, i.e.
-common random numbers), +/- one standard error:
+Paired across the runs (same week, same forecast draw), +/- one standard error:
 
-    violation hours avoided vs deterministic MPC   6.33 +/- 0.99  per 168 h week
-    extra gas vs deterministic MPC                 2.73 +/- 0.39 %
-    gas as a fraction of always-open              42.25 +/- 1.06 %
+    violation hours avoided vs deterministic MPC  19.50 +/- 2.87  per 168 h week
+    extra gas vs deterministic MPC                 7.36 +/- 1.62 %
+    gas as a fraction of always-open              59.57 +/- 2.54 %
 
-**Five times fewer violations for 2.7 % more gas**, and the safety of always-open at 42 % of its
-energy. The deterministic controller *plans* to respect the limit but treats the forecast as
-certain, so it violates whenever the forecast error materialises; the chance-constrained one holds
-margin. Same order and mechanism as Svensen et al. (2024), who report 50-72 % -> 0.6-1.3 %.
+**Five times fewer violations for 7 % more gas**, at 6.8 standard errors -- the only result in
+this line of work that clears the model-specification noise which drowned every other one. The
+deterministic controller *plans* to respect the limit but treats the forecast as certain, so it
+violates whenever the forecast error materialises; the chance-constrained one holds margin. Same
+order and mechanism as Svensen et al. (2024), who report 50-72 % -> 0.6-1.3 %.
 
-The effect is 6.4 standard errors -- the first result in this line of work that clears the
-model-specification noise (+/-0.2 units) that drowned every earlier control conclusion.
+**This headline survived the physics fixes, and grew.** Measured on the defective plant the same
+comparison gave 6.33 +/- 0.99 hours avoided at 6.4 sigma; corrected, it is 19.50 +/- 2.87 at
+6.8 sigma. The corrected greenhouse is genuinely more humid (uncontrolled baseline 33 % -> 41 % of
+the week in violation), so there is more to win and the controller wins it. That is the opposite
+of what happened to every margin-based finding in this repository, and the reason is structural:
+this study measures constraint satisfaction, which is robust to the plant, rather than expected
+margin, which is not.
 
-Two honest qualifications:
-
-- The controller is **more conservative than it promises**: it commits to epsilon = 10 % and
-  realises 0.90 +/- 0.23 %. The candidate openings are a coarse grid (0, 0.05, 0.1, 0.2, 0.35,
-  0.6), so the smallest opening that satisfies the ensemble usually overshoots. A finer grid would
-  recover some of the 2.7 % gas.
-- **These numbers supersede an earlier version of this file** that reported "7x fewer violations"
-  against a 109 h baseline. That run used a plant with the calibrated cover-condensation sink
-  silently dropped and no calibration profile applied to the unit (fixed in 76836e4 and 4346b5b),
-  which inflated the baseline roughly 2x and under-vented the roof.
+The controller still under-delivers on its own promise: it commits to epsilon = 10 % and realises
+2.70 +/- 0.52 %. A finer candidate grid did NOT recover the gap -- it lets both controllers shave,
+and the deterministic one shaves into violation while the chance-constrained one keeps its margin.
 
 Two design choices make this the cleanest measurement in the repository:
 
