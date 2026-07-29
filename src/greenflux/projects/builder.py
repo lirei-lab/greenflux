@@ -7,7 +7,7 @@ from statistics import mean
 from pathlib import Path
 
 from greenflux.components.air import AirState
-from greenflux.constants import co2_ppm_to_mg_m3, celsius_to_kelvin
+from greenflux.constants import co2_ppm_to_mg_m3, celsius_to_kelvin, kelvin_to_celsius
 from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.flows.mass_transfer import cover_condensation_vapour_sink_kg_m2_s
@@ -157,8 +157,14 @@ def greenhouse_unit_weather_input_schedule(
             dehumidifier_control=weather_controls.dehumidifier_control,
             fogging_control=weather_controls.fogging_control,
         )
-        if project is None or measured_controls is None:
+        if project is None:
             return base
+        if measured_controls is None:
+            # No measured-control record to drive the calibrated sink, so apply it from
+            # the weather record instead. Without this branch every non-replay caller
+            # (studies, forward runs) silently drops condensation_multiplier, i.e. runs a
+            # winter greenhouse with no passive dehumidification at all.
+            return _with_cover_condensation_sink(base, project, state, calibration_profile)
         return _apply_measured_controls(
             project,
             base,
@@ -443,6 +449,31 @@ def _subset_for_case(dataset: WeatherDataset, case: SimulationCaseDefinition | N
     if case is None:
         return dataset
     return dataset.subset(start_s=case.start_s, stop_s=case.stop_s)
+
+
+def _with_cover_condensation_sink(
+    base: GreenhouseUnitInputs,
+    project: GreenhouseProject,
+    state: GreenhouseUnitState,
+    calibration_profile: GreenhouseCalibrationProfile | None,
+) -> GreenhouseUnitInputs:
+    """Add the calibrated cover-condensation vapour sink to a weather-only input record.
+
+    The replay path applies the same term from the measured-control record inside
+    ``_apply_measured_controls``; this is the weather-driven equivalent, so the two paths
+    stay a single physical model rather than diverging on which term they carry.
+    """
+
+    profile = calibration_profile or GreenhouseCalibrationProfile()
+    sink = cover_condensation_vapour_sink_kg_m2_s(
+        floor_area_m2=project.geometry.floor_area_m2,
+        air_temperature_k=state.air_temperature_k,
+        vapour_pressure_air_pa=state.vapour_pressure_pa,
+        outside_temperature_c=kelvin_to_celsius(base.outside_temperature_k),
+        wind_speed_m_s=base.wind_speed_m_s,
+        multiplier=profile.condensation_multiplier,
+    )
+    return replace(base, vapour_sink_kg_m2_s=base.vapour_sink_kg_m2_s + sink)
 
 
 def _apply_measured_controls(

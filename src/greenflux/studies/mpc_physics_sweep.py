@@ -91,6 +91,7 @@ def _run_one_path(payload):
         _forecast_center,
         _resolve_weather,
         _sample_planning_scenarios,
+        _study_calibration_profile,
     )
 
     p = PlanningStudyParams.from_mapping(params_mapping)
@@ -126,6 +127,8 @@ def _run_one_path(payload):
         schedule = greenhouse_unit_weather_input_schedule(
             realized_weather,
             controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=setpoints.light_w_m2),
+            project=project,
+            calibration_profile=_study_calibration_profile(project),
         )
         actuator = HeatingActuator(
             rated_capacity_w_m2=p.rated_heat_w_m2,

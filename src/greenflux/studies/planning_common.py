@@ -81,7 +81,23 @@ def _biomass_kg_m2(state):
     ) / 1e6
 
 
-def _planning_forward(unit, weather, setpoint_c, lamp_w, start_s, stop_s, p: PlanningStudyParams):
+def _study_calibration_profile(project):
+    """The project's declared default calibration profile, or None if it declares none.
+
+    Studies build their input schedules from weather alone, so without this the profile's
+    control-side fields — notably ``condensation_multiplier`` — never reach the plant and
+    the study runs a greenhouse with no passive dehumidification.
+    """
+
+    try:
+        return project.calibration_profile(project.default_calibration_profile)
+    except KeyError:
+        return None
+
+
+def _planning_forward(
+    unit, weather, setpoint_c, lamp_w, start_s, stop_s, p: PlanningStudyParams, *, project=None
+):
     actuator = HeatingActuator(
         rated_capacity_w_m2=p.rated_heat_w_m2,
         efficiency=p.boiler_efficiency,
@@ -90,7 +106,10 @@ def _planning_forward(unit, weather, setpoint_c, lamp_w, start_s, stop_s, p: Pla
         ),
     )
     schedule = greenhouse_unit_weather_input_schedule(
-        weather, controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=lamp_w)
+        weather,
+        controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=lamp_w),
+        project=project,
+        calibration_profile=None if project is None else _study_calibration_profile(project),
     )
     state0 = GreenhouseUnitState(
         air_temperature_k=celsius_to_kelvin(setpoint_c),
@@ -120,7 +139,7 @@ def _initial_crop_state(temperature_c: float = 18.0):
     )
 
 
-def _calibrate_macro(unit, weather, days, p, t0):
+def _calibrate_macro(unit, weather, days, p, t0, *, project=None):
     """Fit the macro coefficients from forward runs on representative window(s).
 
     With ``calibration_windows == 1`` this fits on the warmest window (least heating saturation).
@@ -155,7 +174,9 @@ def _calibrate_macro(unit, weather, days, p, t0):
         if first is None:
             first = (win_start, win_stop, outdoor)
         for setpoint_c, lamp_w in zip(p.calibration_setpoints_c, p.calibration_light_w_m2):
-            res = _planning_forward(unit, weather, setpoint_c, lamp_w, win_start, win_stop, p)
+            res = _planning_forward(
+                unit, weather, setpoint_c, lamp_w, win_start, win_stop, p, project=project
+            )
             states = res.states()
             observations.append(
                 MacroObservation(

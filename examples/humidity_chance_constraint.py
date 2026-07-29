@@ -44,21 +44,25 @@ from greenflux.equations.psychrometrics import relative_humidity_from_vapour_pre
 from greenflux.projects.builder import (GreenhouseUnitWeatherControls, build_greenhouse_unit,
                                         greenhouse_unit_weather_input_schedule)
 from greenflux.simulators.forward import simulate_forward
-from greenflux.studies.planning_common import _initial_crop_state, _resolve_project, _resolve_weather
+from greenflux.studies.planning_common import (_initial_crop_state, _resolve_project, _resolve_weather,
+                                                _study_calibration_profile)
 
 LIMIT_RH   = 85.0          # Botrytis risk threshold, %
 EPSILON    = 0.10          # tolerated violation probability for the chance constraint
 CANDIDATES = (0.0, 0.05, 0.1, 0.2, 0.35, 0.6)
 N_SCEN     = 8
 HOURS      = int(sys.argv[1]) if len(sys.argv) > 1 else 168
-START_DAY  = 40
+START_DAY  = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+SEED       = int(sys.argv[3]) if len(sys.argv) > 3 else 7
 FORECAST_TEMP_SIGMA, FORECAST_SOLAR_SIGMA = 1.0, 0.25   # day-ahead forecast error
 
 proj = _resolve_project("greenlight_led_bleiswijk", projects_root="projects")
 unit = build_greenhouse_unit(proj)
 weather = _resolve_weather(proj, data_root="data/raw")
 t0 = weather.records[0].time_s + START_DAY * 86400.0
-base_schedule = greenhouse_unit_weather_input_schedule(weather, controls=GreenhouseUnitWeatherControls())
+profile = _study_calibration_profile(proj)   # carries the calibrated cover-condensation sink
+base_schedule = greenhouse_unit_weather_input_schedule(
+    weather, controls=GreenhouseUnitWeatherControls(), project=proj, calibration_profile=profile)
 
 def actuator():
     return HeatingActuator(rated_capacity_w_m2=300.0, efficiency=0.9,
@@ -68,7 +72,8 @@ def schedule_for(roof, temp_offset=0.0, solar_scale=1.0):
     """Weather schedule with a roof opening and an optional forecast perturbation."""
     def schedule(time_s, state):
         inputs = greenhouse_unit_weather_input_schedule(
-            weather, controls=GreenhouseUnitWeatherControls(roof_opening=roof))(time_s, state)
+            weather, controls=GreenhouseUnitWeatherControls(roof_opening=roof),
+            project=proj, calibration_profile=profile)(time_s, state)
         if temp_offset or solar_scale != 1.0:
             inputs = replace(inputs,
                 outside_temperature_k=inputs.outside_temperature_k + temp_offset,
@@ -86,7 +91,7 @@ def rh_of(state):
     return 100.0 * relative_humidity_from_vapour_pressure(
         state.air_temperature_k - 273.15, state.vapour_pressure_pa)
 
-rng = np.random.default_rng(7)
+rng = np.random.default_rng(SEED)
 # ONE forecast realisation per hour, shared by every controller: they see the same information
 forecast = [(float(rng.normal(0.0, FORECAST_TEMP_SIGMA)),
              float(np.exp(rng.normal(0.0, FORECAST_SOLAR_SIGMA)))) for _ in range(HOURS)]

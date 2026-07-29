@@ -464,10 +464,18 @@ def run_project_greenhouse_unit_forward_case(
 
     # Weather-only forcing (no measured-control overlay -> it does not fight the actuators).
     dataset = resolve_project_weather(project, case_name=selected_case, data_root=Path(data_root), project_root=path.parent)
-    schedule = greenhouse_unit_weather_input_schedule(dataset, controls=GreenhouseUnitWeatherControls())
 
     # Unit with the calibration profile + the fan flow from forward_control.
     profile = _resolve_calibration_profile(project, calibration_profile_name)
+    # The profile is passed to the schedule as well as to the unit: its control-side
+    # cover-condensation sink is a physical term, not a replay-only artifact, and a forward
+    # run without it has no passive dehumidification path at all.
+    schedule = greenhouse_unit_weather_input_schedule(
+        dataset,
+        controls=GreenhouseUnitWeatherControls(),
+        project=project,
+        calibration_profile=profile,
+    )
     unit_project = project if profile is None else _apply_profile_to_project(project, profile)
     unit = build_greenhouse_unit(unit_project)
     resolved = forward_control.resolve(project)

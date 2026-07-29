@@ -51,10 +51,10 @@ from greenflux.provenance import RunProvenance
 from greenflux.simulators.forward import ForwardRecord, simulate_forward
 from greenflux.studies.params import AnomalyStudyParams, PlanningStudyParams
 from greenflux.studies.planning_common import (
-    _forecast_center,
     _biomass_kg_m2,
     _calibrate_macro,
     _degree_days,
+    _forecast_center,
     _initial_crop_state,
     _mean_air_temperature_c,
     _planning_forward,
@@ -62,6 +62,7 @@ from greenflux.studies.planning_common import (
     _resolve_project,
     _resolve_weather,
     _sample_planning_scenarios,
+    _study_calibration_profile,
 )
 from greenflux.studies.schema import StudyDefinition
 from greenflux.systems.greenhouse_unit import GreenhouseUnitState
@@ -122,7 +123,9 @@ def run_planning_study(project, params, *, data_root) -> dict:
     unit = build_greenhouse_unit(project)
     t0 = weather.records[0].time_s
 
-    coeffs, calib_start, calib_stop, calib_outdoor = _calibrate_macro(unit, weather, days, p, t0)
+    coeffs, calib_start, calib_stop, calib_outdoor = _calibrate_macro(
+        unit, weather, days, p, t0, project=project
+    )
     scenarios = _sample_planning_scenarios(days, p, seed=p.seed)
     inputs = _planning_inputs(
         p,
@@ -138,7 +141,9 @@ def run_planning_study(project, params, *, data_root) -> dict:
     # Validate: run the first committed weekly regime through the simulator over the
     # calibration window; compare realized gas/degree-days to the macro prediction.
     planned_regime0 = plan.temperature_c[0] if plan.temperature_c else 18.0
-    val = _planning_forward(unit, weather, planned_regime0, 0.0, calib_start, calib_stop, p)
+    val = _planning_forward(
+        unit, weather, planned_regime0, 0.0, calib_start, calib_stop, p, project=project
+    )
     dd_sim = _degree_days(val.states(), val.times_s, p.base_temperature_c)
     return {
         "status": plan.status,
@@ -188,7 +193,7 @@ def run_stochastic_mpc_study(
     days = all_days[p.start_day_offset : needed]
     unit = build_greenhouse_unit(project)
     t0 = weather.records[0].time_s + p.start_day_offset * 86400.0
-    coeffs, _cs, _ce, _co = _calibrate_macro(unit, weather, days, p, t0)
+    coeffs, _cs, _ce, _co = _calibrate_macro(unit, weather, days, p, t0, project=project)
     n_weeks = p.horizon_days // p.regime_length_days
     contract = p.contracts[0]
 
@@ -199,6 +204,8 @@ def run_stochastic_mpc_study(
         schedule = greenhouse_unit_weather_input_schedule(
             weather,
             controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=setpoints.light_w_m2),
+            project=project,
+            calibration_profile=_study_calibration_profile(project),
         )
         actuator = HeatingActuator(
             rated_capacity_w_m2=p.rated_heat_w_m2,
@@ -454,6 +461,8 @@ def _run_cross_season(
         schedule = greenhouse_unit_weather_input_schedule(
             eval_weather,
             controls=GreenhouseUnitWeatherControls(lighting_power_w_m2=setpoints.light_w_m2),
+            project=project,
+            calibration_profile=_study_calibration_profile(project),
         )
         actuator = HeatingActuator(
             rated_capacity_w_m2=p.rated_heat_w_m2,
@@ -578,7 +587,10 @@ def run_anomaly_study(project, params, *, data_root) -> dict:
     start_s = t0 + p.window_start_day * 86400.0
     stop_s = start_s + p.window_days * 86400.0
     base_schedule = greenhouse_unit_weather_input_schedule(
-        weather, controls=GreenhouseUnitWeatherControls()
+        weather,
+        controls=GreenhouseUnitWeatherControls(),
+        project=project,
+        calibration_profile=_study_calibration_profile(project),
     )
     expected = _anomaly_forward(
         unit, base_schedule, p.rated_heat_w_m2, p.setpoint_c, p.dt_s, start_s, stop_s
