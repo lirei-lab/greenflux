@@ -123,13 +123,24 @@ perturbing the measured season (per-day temperature offset + irradiance scale), 
 
 ```
 mode                mean     std     worst      (macro mean, same paths)
-open_loop          +3.921            +0.356      3.720
-deterministic_mpc  +3.288            -1.516      3.841
-stochastic_mpc     +3.474            -1.413      4.025
-value_of_feedback        (E[stochastic_mpc − open_loop])          = -0.447  (se 0.140, ~3σ)
-value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = +0.186  (se 0.061, ~3σ)
-surrogate_bias (macro − physics):  open_loop -0.20, determ +0.55, stochastic +0.55
+open_loop          +2.980    4.001    -5.655      2.971
+deterministic_mpc  +2.912    4.183    -6.527      3.228
+stochastic_mpc     +2.999    4.266    -6.753      3.302
+value_of_feedback        (E[stochastic_mpc − open_loop])          = +0.019  (se 0.149, ~0σ)
+value_of_stochastic_loop (E[stochastic_mpc − deterministic_mpc])  = +0.087  (se 0.057, ~1.5σ)
+surrogate_bias (macro − physics):  open_loop -0.01, determ +0.32, stochastic +0.30
 ```
+
+**Sixth measurement, and it sharpens this study's own conclusion.** On the corrected plant
+`value_of_feedback` is **+0.019 ± 0.149 — statistically zero**, where the previous run had it at
+−0.447 at ~3σ. The sequence is now +0.006 → +0.81 → −0.45 → −0.30 → +0.02 → **+0.019**. Nine
+physics fixes moved it 0.47 units, against an effect size of ~±0.2. That is exactly the thesis
+recorded below: *model-specification error exceeds the effect under study.*
+
+It also costs this repository its one durable control finding.
+`value_of_stochastic_in_loop` drops from ~3σ to **+0.087 ± 0.057 (~1.5σ)** — still positive, no
+longer clearly significant. The claim "the only control finding that survived every test" should
+not be repeated without re-establishing it on more paths.
 
 **What the physics sweep is for — and what it overturned:**
 

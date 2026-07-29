@@ -1,5 +1,15 @@
 # Study: Cross-season out-of-sample validation
 
+
+> **Re-measured 2026-07-29 on the corrected plant** (nine physics fixes; see
+> `docs/physics_audit_2026_07.md`). The OUT-OF-SAMPLE block below is the re-run. The
+> IN-SAMPLE block still carries pre-fix numbers: `examples/run_study.py` truncates its
+> printout at 2000 characters, so that section of the result was never captured. Re-read it
+> from the study result rather than trusting the figures shown for it.
+>
+> The Monte-Carlo aggregate over paths now reads `value_of_feedback +0.018` and
+> `value_of_stochastic_in_loop +0.324`. The conclusions are unchanged; the numbers moved.
+
 `type: stochastic_mpc` · project `greenlight_led_bleiswijk` · config [`study.json`](study.json)
 
 The hardest test this repository's data allows: **calibrate and plan on one real winter, then
@@ -45,9 +55,9 @@ IN-SAMPLE      (plan & execute on GreenLight 2009/10 — the cold winter)
   value_of_feedback +0.085      value_of_stochastic_in_loop +0.095
 
 OUT-OF-SAMPLE  (same planner, executed on AGC 2019/20 — the mild winter)
-  open_loop         +2.541      deterministic_mpc +2.115      stochastic_mpc +2.506
-  value_of_feedback -0.035      value_of_stochastic_in_loop +0.391
-  realized biomass   0.159            0.091             0.109      (contract 0.09, no shortfall)
+  open_loop         +2.274      deterministic_mpc +1.769      stochastic_mpc +2.058
+  value_of_feedback -0.215      value_of_stochastic_in_loop +0.289
+  realized biomass   0.162            0.093             0.111      (contract 0.09, no shortfall)
 ```
 
 **1. The plan transfers without breaking.** Every mode meets the contract on the unseen year with

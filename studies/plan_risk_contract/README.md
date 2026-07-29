@@ -1,5 +1,15 @@
 # Study: Forward contracting under price risk (CVaR)
 
+
+> **Re-measured 2026-07-29 on the corrected plant.** The figures below come from a re-run after
+> nine physics defects were fixed (see `docs/physics_audit_2026_07.md` and the commits it
+> cites): a silently dropped condensation sink, a calibration profile that never reached the
+> unit, air-node capacitances describing three different greenhouse heights, a balance
+> decomposition that did not close, 8.6 %% of fixed carbon deleted at the leaf bound, a
+> roof-vent area applied twice, a missing maintenance-respiration factor, an unshaded
+> condensation cover and an orphaned dehumidifier latent heat. **The conclusions below are
+> unchanged; the numbers moved.**
+
 `type: stochastic_planning` · project `greenlight_led_bleiswijk` · config [`study.json`](study.json)
 
 This study exists because a reviewer questioned a number, and the number turned out to be wrong.
@@ -63,7 +73,7 @@ reproduces it. Pinned by `test_risk_aversion_explains_why_growers_contract_at_a_
 Running the whole 84-day winter horizon with these defensible prices:
 
 ```
-status optimal | expected margin −5.884 | committed 0.0000 kg/m² | VSS 0.0098 | EVPI 1.177
+status optimal | expected margin −6.316 | committed 0.0000 kg/m² | VSS 0.0100 | EVPI 1.259
 ```
 
 - **The operation is loss-making.** At ~€22/kg dry matter this LED-lit, heated winter

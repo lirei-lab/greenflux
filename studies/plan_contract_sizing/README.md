@@ -1,5 +1,15 @@
 # Study: Contract sizing as a first-stage decision (newsvendor)
 
+
+> **Re-measured 2026-07-29 on the corrected plant.** The figures below come from a re-run after
+> nine physics defects were fixed (see `docs/physics_audit_2026_07.md` and the commits it
+> cites): a silently dropped condensation sink, a calibration profile that never reached the
+> unit, air-node capacitances describing three different greenhouse heights, a balance
+> decomposition that did not close, 8.6 %% of fixed carbon deleted at the leaf bound, a
+> roof-vent area applied twice, a missing maintenance-respiration factor, an unshaded
+> condensation cover and an orphaned dehumidifier latent heat. **The conclusions below are
+> unchanged; the numbers moved.**
+
 `type: stochastic_planning` · project `greenlight_led_bleiswijk` · config [`study.json`](study.json)
 
 Same greenhouse and horizon as [`../plan_led_demo`](../plan_led_demo/README.md), with one
@@ -47,10 +57,10 @@ not just its arithmetic.
 
 ```
 status                       : optimal
-committed contract quantity  : 0.2686 kg/m²   (cap 0.40 — the grower commits 67 % of what the buyer would take)
-expected margin              : 8.105
-RP 8.105   EEV 7.906   WS 9.319
-VSS  0.200  (2.5 % of RP)          EVPI 1.214  (15 % of RP)
+committed contract quantity  : 0.2855 kg/m²   (cap 0.40 — the grower commits 71 % of what the buyer would take)
+expected margin              : 9.100
+RP 9.100   EEV 8.888   WS 10.391
+VSS  0.212  (2.3 % of RP)          EVPI 1.291  (14 % of RP)
 ```
 
 **How to read this — with an important correction to an earlier claim.**

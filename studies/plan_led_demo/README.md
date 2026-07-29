@@ -1,5 +1,15 @@
 # Study: Stochastic Optimal Planning (LED demo)
 
+
+> **Re-measured 2026-07-29 on the corrected plant.** The figures below come from a re-run after
+> nine physics defects were fixed (see `docs/physics_audit_2026_07.md` and the commits it
+> cites): a silently dropped condensation sink, a calibration profile that never reached the
+> unit, air-node capacitances describing three different greenhouse heights, a balance
+> decomposition that did not close, 8.6 %% of fixed carbon deleted at the leaf bound, a
+> roof-vent area applied twice, a missing maintenance-respiration factor, an unshaded
+> condensation cover and an orphaned dehumidifier latent heat. **The conclusions below are
+> unchanged; the numbers moved.**
+
 `type: stochastic_planning` · project `greenlight_led_bleiswijk` · config
 [`study.json`](study.json)
 
@@ -201,7 +211,7 @@ plan_temperature_c     : [16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]   (one
 plan_light_w_m2        : [26, 20, 51, 24, 17, 41, 49, 61, 120, 105, 120, 120]  (rises into the cold weeks)
 coefficients           : gas/°·day 0.118, lamp credit 0.106 °C per W/m², biomass/light-mol 0.00011
 validation             : gas 6.41 vs 2.29 kWh/m² on the WARM window (see note below)
-stochastic_value       : VSS 1.20,  EVPI 0.34
+stochastic_value       : VSS 1.37,  EVPI 0.31   (RP 3.368, EEV 1.996, WS 3.683)
 ```
 
 ### Does stochastic optimization actually help here? (VSS / EVPI)
@@ -292,8 +302,8 @@ the contract layer matches perishable-supply-chain SP
 ([Pathy & Rahimian 2024](https://link.springer.com/article/10.1007/s10589-024-00593-5)), the
 24-scenario budget sits in the usual small-discrete range, and VSS/EVPI are the rigorous
 value-of-uncertainty metrics ([Escudero et al. 2007](https://link.springer.com/article/10.1007/s11750-007-0005-4)).
-The instance above is tuned to a **representative positive-VSS regime** (VSS 1.20 on an
-expected margin of 3.69, i.e. ~32 % — above the ~10-13 % typical of the literature).
+The instance above is tuned to a **representative positive-VSS regime** (VSS 1.37 on an
+expected margin of 3.37, i.e. ~41 % — above the ~10-13 % typical of the literature).
 
 Remaining honest limitations:
 
