@@ -1,18 +1,40 @@
 """Chance-constrained vs deterministic humidity control (simulator-as-predictor).
 
-RESULT (168 h from day 40, limit 85 % RH, epsilon 0.10, 6 openings, 8 scenarios):
+RESULT over 6 runs (4 weeks x day 20/40/60/80, plus 2 extra forecast seeds on day 40; limit
+85 % RH, epsilon 0.10, 6 openings, 8 scenarios). Mean [min-max] across runs:
 
-    controller                 violations        gas kWh/m2   mean roof
-    always closed (no control) 109 h  (64.9 %)        12.88      0.000
-    reactive rule               65 h  (38.7 %)        15.59      0.133
-    deterministic MPC           29 h  (17.3 %)        15.13      0.125
-    chance-constrained MPC       4 h  ( 2.4 %)        15.71      0.145
-    always open (safety ceiling) 0 h  ( 0.0 %)        25.80      0.600
+    controller                   violations %        gas kWh/m2   gas vs det MPC
+    always closed (no control)  33.1 [19.0-55.4]  16.30 [ 9.3-23.5]        93 %
+    reactive rule               13.0 [ 7.1-20.8]  18.76 [13.3-24.9]       109 %
+    deterministic MPC            4.7 [ 3.6- 6.5]  17.42 [11.2-24.2]       100 %
+    chance-constrained MPC       0.9 [ 0.0- 1.8]  17.86 [11.7-24.6]       103 %
+    always open (safety ceiling) 0.4 [ 0.0- 2.4]  41.76 [30.0-53.4]       244 %
 
-**7x fewer violations for 3.8 % more gas**, and near the safety of always-open at 61 % of its
-cost. The deterministic controller *plans* to respect the limit but treats the forecast as
-certain, so it violates whenever the forecast error materialises; the chance-constrained one
-holds margin. Same order and mechanism as Svensen et al. (2024), who report 50-72 % -> 0.6-1.3 %.
+Paired across the runs (each controller sees the same week and the same forecast draw, i.e.
+common random numbers), +/- one standard error:
+
+    violation hours avoided vs deterministic MPC   6.33 +/- 0.99  per 168 h week
+    extra gas vs deterministic MPC                 2.73 +/- 0.39 %
+    gas as a fraction of always-open              42.25 +/- 1.06 %
+
+**Five times fewer violations for 2.7 % more gas**, and the safety of always-open at 42 % of its
+energy. The deterministic controller *plans* to respect the limit but treats the forecast as
+certain, so it violates whenever the forecast error materialises; the chance-constrained one holds
+margin. Same order and mechanism as Svensen et al. (2024), who report 50-72 % -> 0.6-1.3 %.
+
+The effect is 6.4 standard errors -- the first result in this line of work that clears the
+model-specification noise (+/-0.2 units) that drowned every earlier control conclusion.
+
+Two honest qualifications:
+
+- The controller is **more conservative than it promises**: it commits to epsilon = 10 % and
+  realises 0.90 +/- 0.23 %. The candidate openings are a coarse grid (0, 0.05, 0.1, 0.2, 0.35,
+  0.6), so the smallest opening that satisfies the ensemble usually overshoots. A finer grid would
+  recover some of the 2.7 % gas.
+- **These numbers supersede an earlier version of this file** that reported "7x fewer violations"
+  against a 109 h baseline. That run used a plant with the calibrated cover-condensation sink
+  silently dropped and no calibration profile applied to the unit (fixed in 76836e4 and 4346b5b),
+  which inflated the baseline roughly 2x and under-vented the roof.
 
 Two design choices make this the cleanest measurement in the repository:
 
@@ -28,7 +50,7 @@ The metric is **violations, not expected margin**. Measuring expected margin is 
 repository previously concluded, wrongly, that uncertainty modelling bought nothing: stochastic
 optimisation pays where uncertainty threatens something irreversible -- here, a hard limit.
 
-Usage: python examples/humidity_chance_constraint.py [hours]
+Usage: python examples/humidity_chance_constraint.py [hours] [start_day] [seed]
 """
 import warnings; warnings.filterwarnings("ignore")
 import sys, time
