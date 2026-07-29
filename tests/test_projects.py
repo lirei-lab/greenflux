@@ -1244,3 +1244,48 @@ class AirNodeCapacitanceTest(unittest.TestCase):
         ) / parameters.vapour_capacity_pa_s_kg
 
         self.assertAlmostEqual(implied_height_m, project.geometry.effective_height_m, places=6)
+
+
+class ExportedVentAreaTest(unittest.TestCase):
+    """The exported geometry must be GEOMETRIC, not a calibrated result.
+
+    The GreenLight calibration is fitted against a 0.12 geometric roof-to-floor ratio and its
+    `vent_area_multiplier` scales that base. The export baked the PRODUCT into the geometry,
+    so applying a profile on top multiplied a second time: the replay path resolved 0.683
+    instead of the intended 0.286, and `measured_replay_physical` -- whose entire purpose is a
+    physical vent area -- could never express itself.
+    """
+
+    GEOMETRIC_ROOF_TO_FLOOR_RATIO = 0.12
+
+    def test_shipped_projects_export_the_geometric_ratio(self):
+        from pathlib import Path
+
+        from greenflux.projects.store import load_project
+
+        for project_id in ("greenlight_led_bleiswijk", "greenlight_hps_bleiswijk"):
+            with self.subTest(project=project_id):
+                project = load_project(Path(f"projects/{project_id}/project.json"))
+
+                self.assertAlmostEqual(
+                    project.equipment.ventilation.roof_to_floor_area_ratio,
+                    self.GEOMETRIC_ROOF_TO_FLOOR_RATIO,
+                )
+
+    def test_applying_a_profile_yields_the_base_times_its_multiplier(self):
+        from pathlib import Path
+
+        from greenflux.projects.builder import _apply_profile_to_project, build_greenhouse_unit
+        from greenflux.projects.store import load_project
+
+        for project_id in ("greenlight_led_bleiswijk", "greenlight_hps_bleiswijk"):
+            project = load_project(Path(f"projects/{project_id}/project.json"))
+            for profile in project.calibration_profiles:
+                with self.subTest(project=project_id, profile=profile.name):
+                    unit = build_greenhouse_unit(_apply_profile_to_project(project, profile))
+
+                    self.assertAlmostEqual(
+                        unit.parameters.roof_vent.roof_to_floor_area_ratio,
+                        self.GEOMETRIC_ROOF_TO_FLOOR_RATIO * profile.vent_area_multiplier,
+                        places=9,
+                    )

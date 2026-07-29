@@ -49,10 +49,17 @@ class ReplayByteStabilityTest(unittest.TestCase):
     # gain. Out of sample over 14 strided periods the effect is vapour RMSE -4 to -6 %, CO2
     # +11 to +16 % (its calibration was fitted around the 4.0 m depth) and temperature
     # unchanged to two decimals.
+    #
+    # Re-pinned again for the vent-area export fix: project.json carried the CALIBRATED
+    # roof-to-floor ratio (0.12 x the measured_replay multiplier) instead of the geometric
+    # 0.12, so applying any profile multiplied a second time and this replay path -- which
+    # does receive a project -- resolved 0.683 instead of the intended 0.286. Out of sample
+    # the effect is small (HPS T 2.37 -> 2.34 C, RH 9.06 -> 8.83 %; LED flat), because the
+    # measured winter vent openings are small enough that infiltration dominates the flow.
     EXPECTED = {
-        ("HPS", "measured_replay"): "cb4dbe995dbe4dbf1a5d60d58e84dc003d428094db976390b0c159b67e6ab7bb",
-        ("HPS", "measured_replay_physical"): "2770d49f03c5c0d2aad58d620237f30dcfd9ca1510613d89732770973d175401",
-        ("LED", "measured_replay"): "100ec1c8044eb35fb8607976372828e681a38e654cec8eddfece72c9ebe6804c",
+        ("HPS", "measured_replay"): "4e4ce2f2348e5c65b711523de279d6bac6f3a0139fcbe729edb4cba35542980d",
+        ("HPS", "measured_replay_physical"): "ae9e17c5d730a29b3f4a299d352faacb6876047bb7a060169561c2c143036bb7",
+        ("LED", "measured_replay"): "7063da6b2718a0f8f2ffa2c9c9105d2675d322ad83436327bfdebb545636ea41",
     }
 
     def test_replay_trajectories_are_byte_stable(self):

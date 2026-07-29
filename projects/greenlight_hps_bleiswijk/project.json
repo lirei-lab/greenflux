@@ -289,7 +289,7 @@
       "infiltration_base_exchange_m3_m2_s": 0.00015,
       "infiltration_wind_gain_m3_m2_s_per_m_s": 2e-05,
       "leakage_coefficient": 0.00015,
-      "roof_to_floor_area_ratio": 0.26600146772735084,
+      "roof_to_floor_area_ratio": 0.12,
       "roof_vent_area_m2": null,
       "screen_flow_resistance_coefficient": 0.0,
       "vent_height_m": 0.68,

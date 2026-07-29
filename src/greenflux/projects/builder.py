@@ -724,10 +724,13 @@ def _apply_profile_to_project(
     and ``envelope_screen_insulation_factor`` is a unit parameter applied after
     the unit is built — those are intentionally not repeated here.
 
-    Note: ``vent_area_multiplier`` scales the effective roof-vent ratio, which the
-    exported project definition does NOT bake in, so this is where project-run
-    picks up the calibrated venting it previously ignored (it otherwise under-vents
-    relative to the validated path).
+    Note: ``vent_area_multiplier`` scales the roof-vent ratio, so the exported project
+    definition must carry the GEOMETRIC ratio (0.12 for the GreenLight compartments),
+    never a calibrated product. It briefly did carry the product, which multiplied a
+    second time here: the replay path resolved 0.683 instead of the intended 0.286, and
+    ``measured_replay_physical`` could not express its physical vent area at all. This is
+    the only multiplicative field in this function; every other one is an idempotent
+    ``replace()``, which is why the double application went unnoticed.
 
     Delegates to :func:`apply_greenlight_calibration_to_project` (the shared source of
     truth). The profile carries no dehumidifier/fogging capacity, so those are left as
