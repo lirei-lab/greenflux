@@ -265,3 +265,45 @@ class EquipmentTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DehumidifierEnergyClosureTest(unittest.TestCase):
+    """A dehumidifier's latent heat must reach the air, not vanish.
+
+    Water condensing on a coil inside the greenhouse releases its latent heat there; only the
+    water mass drains away. The model computed `latent_power_w_m2`, surfaced it as a flux, and
+    no balance ever read it -- 24.5 W/m2 deleted at full control on the one shipped project
+    with a non-zero capacity. `sensible_heat_fraction` is the share of the unit's TOTAL heat
+    rejection that stays indoors, so it applies to electric + latent.
+    """
+
+    def test_air_receives_the_latent_heat_as_well_as_the_electric_input(self):
+        from greenflux.equipment.humidity import Dehumidifier
+
+        unit = Dehumidifier(
+            capacity_kg_m2_s=1.0e-5,
+            electric_power_w_per_kg_s=1.2e6,
+            sensible_heat_fraction=1.0,
+            latent_heat_j_kg=2.45e6,
+        )
+
+        result = unit.output(control=1.0)
+
+        expected = result.electric_power_w_m2 + result.latent_power_w_m2
+        self.assertAlmostEqual(result.sensible_heat_w_m2, expected)
+        self.assertGreater(result.latent_power_w_m2, result.electric_power_w_m2)
+
+    def test_the_fraction_splits_total_rejection_not_just_the_electric_input(self):
+        from greenflux.equipment.humidity import Dehumidifier
+
+        unit = Dehumidifier(
+            capacity_kg_m2_s=1.0e-5,
+            electric_power_w_per_kg_s=1.2e6,
+            sensible_heat_fraction=0.65,
+            latent_heat_j_kg=2.45e6,
+        )
+
+        result = unit.output(control=1.0)
+
+        total = result.electric_power_w_m2 + result.latent_power_w_m2
+        self.assertAlmostEqual(result.sensible_heat_w_m2, 0.65 * total)

@@ -141,10 +141,16 @@ class Dehumidifier:
         requested = self.capacity_kg_m2_s * control
         removed = min(requested, max(0.0, vapour_excess_kg_m2_s)) if vapour_excess_kg_m2_s is not None else requested
         electric = removed * self.electric_power_w_per_kg_s
+        # Water condensing on the coil releases its latent heat wherever the coil is; only the
+        # water mass drains away. For a unit inside the envelope the air therefore gains the
+        # electric input AND the latent heat, so `sensible_heat_fraction` is the share of the
+        # unit's TOTAL rejection that stays indoors -- not a share of the electric input alone.
+        # Applying it to electric only left `latent_power_w_m2` computed, surfaced as a flux,
+        # and read by no balance: 24.5 W/m2 deleted at full control.
         latent = removed * self.latent_heat_j_kg
         return HumidityControlOutput(
             vapour_removed_kg_m2_s=removed,
-            sensible_heat_w_m2=electric * self.sensible_heat_fraction,
+            sensible_heat_w_m2=(electric + latent) * self.sensible_heat_fraction,
             latent_power_w_m2=latent,
             electric_power_w_m2=electric,
         )
