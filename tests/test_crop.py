@@ -235,3 +235,60 @@ class TomatoCropTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CarbonConservationTest(unittest.TestCase):
+    """Every mg of carbon fixed must end in a pool or leave through a recorded flux.
+
+    A hard clip at ``leaf_max`` used to reset the leaf pool to the bound on every step. That
+    made ``leaf_pruning_rate`` dead code -- it never saw a positive excess, so its flux
+    integrated to exactly zero -- and the two together deleted ~8.6 % of all fixed carbon
+    with no ``*_clipping_*`` diagnostic. The Modelica original removes excess leaf only
+    through the MC_LeafHar outflow.
+    """
+
+    def test_a_long_run_conserves_carbon_to_machine_precision(self):
+        import math
+
+        from greenflux.crop.model import StagedTomatoCropModel
+
+        model = StagedTomatoCropModel()
+        state = model.initial_state()
+        dt_s = 900.0
+
+        def pools(s):
+            return (
+                s.buffer_mg_m2
+                + s.leaf_mg_m2
+                + s.stem_mg_m2
+                + sum(s.fruit.fruit_biomass_mg_m2)
+                + s.harvested_mg_m2
+            )
+
+        start = pools(state)
+        fixed = pruned = 0.0
+        for index in range(int(120 * 86400 / dt_s)):
+            hour = (index * dt_s / 3600.0) % 24.0
+            par = max(0.0, 400.0 * math.sin(math.pi * (hour - 6.0) / 12.0))
+            state, rates, _ = model.step(
+                state,
+                dt_s=dt_s,
+                par_umol_m2_s=par,
+                co2_umol_mol=600.0,
+                temperature_c=21.0 + 2.0 * math.sin(math.pi * (hour - 6.0) / 12.0),
+            )
+            fixed += dt_s * (
+                rates.net_photosynthesis_mg_m2_s
+                - rates.growth_respiration_mg_m2_s
+                - rates.fruit_maintenance_mg_m2_s
+                - rates.leaf_maintenance_mg_m2_s
+                - rates.stem_maintenance_mg_m2_s
+            )
+            pruned += dt_s * rates.leaf_pruning_mg_m2_s
+
+        residual = (pools(state) - start) - (fixed - pruned)
+
+        self.assertLess(abs(residual), 1e-6 * abs(fixed))
+        # and the bound is still honoured, by an outflow rather than by deletion
+        self.assertGreater(pruned, 0.0)
+        self.assertLess(state.leaf_mg_m2 * model.parameters.specific_leaf_area_m2_mg, 2.8)

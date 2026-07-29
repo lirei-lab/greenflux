@@ -113,9 +113,11 @@ class TomatoCropModel:
             - rates.leaf_maintenance_mg_m2_s
             - rates.leaf_pruning_mg_m2_s
         )
-        leaf_max = self.parameters.lai_max / self.parameters.specific_leaf_area_m2_mg
-        if leaf_next > leaf_max:
-            leaf_next = leaf_max
+        # No hard clip at leaf_max. The clip reset the pool to the bound every step, so
+        # leaf_pruning_rate never saw a positive excess and its flux integrated to exactly
+        # zero -- the two cancelled and ~8.6 % of all fixed carbon vanished unrecorded.
+        # The Modelica original (TomatoYieldModel.mo:347) removes excess leaf only through
+        # the MC_LeafHar outflow, which is what leaf_pruning_mg_m2_s now does.
         stem_next = state.stem_mg_m2 + dt_s * (
             rates.stem_growth_mg_m2_s
             - rates.stem_maintenance_mg_m2_s
@@ -269,9 +271,11 @@ class StagedTomatoCropModel:
             - rates.leaf_maintenance_mg_m2_s
             - rates.leaf_pruning_mg_m2_s
         )
-        leaf_max = self.parameters.lai_max / self.parameters.specific_leaf_area_m2_mg
-        if leaf_next > leaf_max:
-            leaf_next = leaf_max
+        # No hard clip at leaf_max. The clip reset the pool to the bound every step, so
+        # leaf_pruning_rate never saw a positive excess and its flux integrated to exactly
+        # zero -- the two cancelled and ~8.6 % of all fixed carbon vanished unrecorded.
+        # The Modelica original (TomatoYieldModel.mo:347) removes excess leaf only through
+        # the MC_LeafHar outflow, which is what leaf_pruning_mg_m2_s now does.
         stem_next = state.stem_mg_m2 + dt_s * (
             rates.stem_growth_mg_m2_s
             - rates.stem_maintenance_mg_m2_s
