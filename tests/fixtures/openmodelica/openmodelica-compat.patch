@@ -1,0 +1,231 @@
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Air.mo /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Air.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Air.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Air.mo	2026-07-30 16:12:22.947255552 +0000
+@@ -54,11 +54,11 @@
+         rotation=-90,
+         origin={-50,60})));
+ equation
+-  if cardinality(R_Air_Glob)==0 then
+-    for i in 1:N_rad loop
++  for i in 1:N_rad loop
++    if cardinality(R_Air_Glob[i])==0 then
+       R_Air_Glob[i]=0;
+-    end for;
+-  end if;
++    end if;
++  end for;
+   P_Air = sum(R_Air_Glob)*A;
+ 
+   V= A*h_Air;
+@@ -83,6 +83,8 @@
+ initial equation
+   if steadystate then
+     der(T)=0;
++  else
++    T=T_start;
+   end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}}),
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Air_Top.mo /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Air_Top.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Air_Top.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Air_Top.mo	2026-07-30 16:12:22.947255552 +0000
+@@ -70,6 +70,8 @@
+ initial equation
+   if steadystate then
+     der(T)=0;
++  else
++    T=T_start;
+   end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}}),
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/BasicComponents/AirVP.mo /tmp/gh1/lib/Greenhouses/Components/Greenhouse/BasicComponents/AirVP.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/BasicComponents/AirVP.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/Greenhouse/BasicComponents/AirVP.mo	2026-07-30 16:12:22.947255552 +0000
+@@ -43,6 +43,8 @@
+ initial equation
+   if steadystate then
+     der(VP)=0;
++  else
++    VP=VP_start;
+   end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}}), graphics), Icon(coordinateSystem(
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/BasicComponents/Layer.mo /tmp/gh1/lib/Greenhouses/Components/Greenhouse/BasicComponents/Layer.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/BasicComponents/Layer.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/Greenhouse/BasicComponents/Layer.mo	2026-07-30 16:12:34.867141774 +0000
+@@ -7,6 +7,9 @@
+   parameter Modelica.SIunits.Area A "floor surface";
+ 
+   /******************** Initialization ********************/
++  parameter Modelica.SIunits.Temperature T_start=288.15
++    "Start value of T, used when steadystate=false"
++    annotation (Dialog(tab="Initialization"));
+   parameter Boolean steadystate=true
+     "if true, sets the derivative of T to zero during Initialization"
+     annotation (Dialog(group="Initialization options", tab="Initialization"));
+@@ -42,6 +45,8 @@
+ initial equation
+    if steadystate then
+      der(T)=0;
++   else
++     T=T_start;
+    end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}}),
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Canopy.mo /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Canopy.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Canopy.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Canopy.mo	2026-07-30 16:12:22.947255552 +0000
+@@ -49,11 +49,11 @@
+         transformation(extent={{-50,60},{-10,100}}), iconTransformation(extent=
+             {{-50,60},{-10,100}})));
+ equation
+-  if cardinality(R_Can_Glob)==0 then
+-    for i in 1:N_rad loop
++  for i in 1:N_rad loop
++    if cardinality(R_Can_Glob[i])==0 then
+       R_Can_Glob[i]=0;
+-    end for;
+-  end if;
++    end if;
++  end for;
+   P_Can = sum(R_Can_Glob)*A;
+ 
+   // Long-wave radiation model
+@@ -77,6 +77,8 @@
+ initial equation
+   if steadystate then
+     der(T)=0;
++  else
++    T=T_start;
+   end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}})),     Icon(coordinateSystem(preserveAspectRatio=false,
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Cover.mo /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Cover.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Cover.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Cover.mo	2026-07-30 16:12:22.947255552 +0000
+@@ -70,6 +70,8 @@
+ initial equation
+   if steadystate then
+     der(T)=0;
++  else
++    T=T_start;
+   end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}}),
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Floor.mo /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Floor.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/Floor.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/Greenhouse/Floor.mo	2026-07-30 16:12:22.947255552 +0000
+@@ -37,11 +37,11 @@
+         rotation=-90,
+         origin={-60,40})));
+ equation
+-  if cardinality(R_Flr_Glob)==0 then
+-    for i in 1:N_rad loop
++  for i in 1:N_rad loop
++    if cardinality(R_Flr_Glob[i])==0 then
+       R_Flr_Glob[i]=0;
+-    end for;
+-  end if;
++    end if;
++  end for;
+   P_Flr = sum(R_Flr_Glob)*A;
+ 
+   // Balance on the floor
+@@ -56,6 +56,8 @@
+ initial equation
+   if steadystate then
+     der(T)=0;
++  else
++    T=T_start;
+   end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}}),
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/ThermalScreen.mo /tmp/gh1/lib/Greenhouses/Components/Greenhouse/ThermalScreen.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/Greenhouse/ThermalScreen.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/Greenhouse/ThermalScreen.mo	2026-07-30 16:12:22.947255552 +0000
+@@ -66,6 +66,8 @@
+ initial equation
+   if steadystate then
+     der(T)=0;
++  else
++    T=T_start;
+   end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}}),
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/HVAC/HeatStorageWaterHeater/Flow1DimInc.mo /tmp/gh1/lib/Greenhouses/Components/HVAC/HeatStorageWaterHeater/Flow1DimInc.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Components/HVAC/HeatStorageWaterHeater/Flow1DimInc.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Components/HVAC/HeatStorageWaterHeater/Flow1DimInc.mo	2026-07-30 16:05:09.395245501 +0000
+@@ -52,7 +52,7 @@
+   parameter Medium.Temperature Tstart_outlet "Outlet temperature start value"
+      annotation (Dialog(tab="Initialization"));
+   parameter Medium.SpecificEnthalpy hstart[N]=linspace(
+-        Medium.specificEnthalpy_pTX(pstart,Tstart_inlet,fill(0,0)),Medium.specificEnthalpy_pTX(pstart,Tstart_outlet,fill(0,0)),
++        Medium.specificEnthalpy_pTX(pstart,Tstart_inlet,Medium.X_default),Medium.specificEnthalpy_pTX(pstart,Tstart_outlet,Medium.X_default),
+         N) "Start value of enthalpy vector (initialized by default)"
+     annotation (Dialog(tab="Initialization"));
+ /***************************************   NUMERICAL OPTIONS  ***************************************************/
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/ControlSystems/PID.mo /tmp/gh1/lib/Greenhouses/ControlSystems/PID.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/ControlSystems/PID.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/ControlSystems/PID.mo	2026-07-30 16:10:17.880438759 +0000
+@@ -63,6 +63,13 @@
+     if Td > 0 then
+       D = 0;
+     end if;
++  else
++    if Ti > 0 then
++      I = CSstart/Kp;
++    end if;
++    if Td > 0 then
++      Dx = c*PVstart - PVstart;
++    end if;
+   end if;
+   annotation (
+     Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,-100},{
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Flows/CO2MassTransfer/CO2_Air.mo /tmp/gh1/lib/Greenhouses/Flows/CO2MassTransfer/CO2_Air.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Flows/CO2MassTransfer/CO2_Air.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Flows/CO2MassTransfer/CO2_Air.mo	2026-07-30 16:12:22.947255552 +0000
+@@ -44,6 +44,8 @@
+ initial equation
+   if steadystate then
+     der(CO2)=0;
++  else
++    CO2=CO2_start;
+   end if;
+   annotation (Diagram(coordinateSystem(preserveAspectRatio=false, extent={{-100,
+             -100},{100,100}}), graphics), Icon(coordinateSystem(
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Flows/FluidFlow/Cell1DimInc.mo /tmp/gh1/lib/Greenhouses/Flows/FluidFlow/Cell1DimInc.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Flows/FluidFlow/Cell1DimInc.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Flows/FluidFlow/Cell1DimInc.mo	2026-07-30 16:12:34.863141815 +0000
+@@ -121,6 +121,8 @@
+ initial equation
+   if steadystate then
+     der(h) = 0;
++  else
++    h = hstart;
+       end if;
+ 
+ equation
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Flows/FluidFlow/Flow1DimInc.mo /tmp/gh1/lib/Greenhouses/Flows/FluidFlow/Flow1DimInc.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Flows/FluidFlow/Flow1DimInc.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Flows/FluidFlow/Flow1DimInc.mo	2026-07-30 16:05:09.403245430 +0000
+@@ -50,7 +50,7 @@
+   parameter Medium.Temperature Tstart_outlet "Outlet temperature start value"
+      annotation (Dialog(tab="Initialization"));
+   parameter Medium.SpecificEnthalpy hstart[N]=linspace(
+-        Medium.specificEnthalpy_pTX(pstart,Tstart_inlet,fill(0,0)),Medium.specificEnthalpy_pTX(pstart,Tstart_outlet,fill(0,0)),
++        Medium.specificEnthalpy_pTX(pstart,Tstart_inlet,Medium.X_default),Medium.specificEnthalpy_pTX(pstart,Tstart_outlet,Medium.X_default),
+         N) "Start value of enthalpy vector (initialized by default)"
+     annotation (Dialog(tab="Initialization"));
+ /***************************************   NUMERICAL OPTIONS  ***************************************************/
+diff -ru --strip-trailing-cr /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Flows/FluidFlow/Reservoirs/SourceMdot.mo /tmp/gh1/lib/Greenhouses/Flows/FluidFlow/Reservoirs/SourceMdot.mo
+--- /home/lirei-lenovo/lirei/greenhouses/vendor/Greenhouses-Library/Greenhouses/Flows/FluidFlow/Reservoirs/SourceMdot.mo	2026-06-03 19:38:57.177926178 +0000
++++ /tmp/gh1/lib/Greenhouses/Flows/FluidFlow/Reservoirs/SourceMdot.mo	2026-07-30 16:05:09.399245465 +0000
+@@ -51,7 +51,7 @@
+     in_T = T_0 "Temperature set by parameter";
+   end if;
+   if UseT then
+-    h = Medium.specificEnthalpy_pTX(p,in_T,fill(0,0));
++    h = Medium.specificEnthalpy_pTX(p,in_T,Medium.X_default);
+     flangeB.h_outflow = h;
+   else
+     flangeB.h_outflow = in_h;
