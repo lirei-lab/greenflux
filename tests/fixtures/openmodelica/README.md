@@ -33,27 +33,37 @@ Three things will waste a day if you rediscover them the hard way:
 - The Modelica Standard Library is not in the minimal image; install it in-container with
   `installPackage(Modelica, "3.2.2", exactMatch=false)`.
 
-## What it says about the Python port (2026-07-30)
+## What it says about the Python port
 
-| quantity | Python | Modelica | ratio |
+**READ THIS FIRST — the trace covers 100 days, not the season.** `simulate` was given
+`stopTime = 8_640_000 s`, but the driving data `10Dec-22Nov.txt` spans **29_804_400 s**
+(8279 hourly rows, ~345 days). The Python `simulate_greenhouse_1_full()` runs the whole file.
+**Any comparison must clip the Python run to the same window**, or it compares 100 days against
+345 and every ratio is meaningless. An earlier reading of this fixture did exactly that and
+reported thermal 2.55x, illumination 2.08x and dry matter 6.84x as physics disagreements. They
+were not; they were the span mismatch.
+
+Once the windows are matched, the one quantity checked so far agrees exactly:
+
+| quantity | Python (0 → 8.64e6 s) | Modelica | difference |
 | --- | ---: | ---: | ---: |
-| thermal energy kWh/m² | 370.47 | **145.17** | 2.55x |
-| illumination kWh/m² | 248.90 | **119.90** | 2.08x |
-| harvested dry matter kg/m² | 4.418 | **0.646** | 6.84x |
-| final LAI | 2.70 | 2.70 | 1.00 |
+| illumination kWh/m² | 119.9 | 119.9 | **0.0 %** |
 
-Three independent disagreements. The LAI match is not evidence of agreement — the Python
-`lai_max` is exactly 2.7, so both are sitting on a ceiling, and the Modelica source declares
-`LAI_MAX = 3.5`.
+The lamp schedule is column 10 of the data file, read identically by both (`TMY_and_control.y[10]`
+with `columns=1:10` maps to file column 10; the Python reads index 9 of the same row). Integrating
+the column directly gives 1199 on-hours inside the window and 2489 over the full file — matching
+each side's own figure. So the Python reads and integrates the schedule correctly.
 
-The illumination gap is the cleanest lead: it is an integral of installed power times on-hours,
-so a factor of two comes from comparing two numbers rather than from an investigation. Nothing in
-the July 2026 work touched lighting, so it is an isolated pre-existing defect.
+The thermal and crop channels have **not** been compared on a matched window yet. Do that before
+drawing any conclusion about them. A known Python-side defect that will show up when you do: the
+`U_vents` law keys on **outside** relative humidity (`vent_rh_gain * max(0, rh_out − 80)`), so it
+cracks the vents in 63 % of winter hours because the Dutch winter outdoors is humid — cheap while
+ventilation was a bookkeeping artifact, expensive now that it is a real loss.
 
-The thermal gap is partly explained: the `U_vents` law keys on **outside** relative humidity
-(`vent_rh_gain * max(0, rh_out − 80)`), so it cracks the vents in 63 % of winter hours because the
-Dutch winter outdoors is humid. That cost nothing while ventilation was a bookkeeping artifact and
-is expensive now that it is a real loss. How much of the 2.55x it accounts for is unmeasured.
+The final LAI matches at 2.70 on both sides, but that is not evidence of agreement: the Python
+`lai_max` is exactly 2.7, so both sit on a ceiling, and the Modelica source declares `LAI_MAX = 3.5`.
+
+Regenerating over the full span means `stopTime = 29804400`. Budget several hours.
 
 **Do not treat these numbers as a defect list for `greenhouse_unit.py`.** That is a different
 model of a different greenhouse, with no Modelica counterpart, validated against measured data
