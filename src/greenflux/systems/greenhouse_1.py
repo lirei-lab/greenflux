@@ -5,22 +5,140 @@ Modelica example while using the aggregate Python equations that are available
 today. The intent is an executable bridge: every major Modelica subsystem has a
 named Python-side signal, and the resulting time series can be compared against
 future OpenModelica golden traces.
+
+``air.T`` is a genuine integrated state. The sensible-heat assembly mirrors
+``systems/greenhouse_unit.py`` (the project's validated simulator): every term
+is summed into a signed ``sensible_heat_flow_w`` and handed to
+:meth:`GreenhouseAir.temperature_derivative`. Heating is what the ``PID_Mdot``
+controller *delivers* through the pipe circuits, capacity-limited, so the air
+temperature is free to droop below the setpoint in cold weather and to run
+above it whenever solar gain outruns the vents.
 """
 
 from __future__ import annotations
 
 import csv
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from greenflux.components.air import AirState, GreenhouseAir, GreenhouseAirParameters
-from greenflux.constants import CO2_PPM_TO_MG_M3
+from greenflux.constants import (
+    CO2_PPM_TO_MG_M3,
+    JOULES_PER_KWH,
+    SECONDS_PER_HOUR,
+    celsius_to_kelvin,
+    kelvin_to_celsius,
+)
 from greenflux.crop.model import StagedTomatoCropModel
 from greenflux.equations.psychrometrics import water_vapour_pressure
 from greenflux.graph import Component, EquationGraph, PortConnection, Residual, Variable
 from greenflux.graph_builders import TwoPortFlowSpec, assemble_two_port_flow
-from greenflux.systems.examples import ExamplePaths, _screen_closure, _validate_weather_row, load_example_tables
-from greenflux.validation import ValidationIssue, validate_air_parameters, validate_air_state
+from greenflux.systems.examples import (
+    ExamplePaths,
+    _screen_closure,
+    _validate_weather_row,
+    load_example_tables,
+)
+from greenflux.validation import (
+    ValidationIssue,
+    validate_air_parameters,
+    validate_air_state,
+)
+
+
+def envelope_heat_loss_w_m2(
+    *,
+    cover_u_w_m2_k: float,
+    screen_closure: float,
+    screen_heat_loss_reduction: float,
+    air_temperature_k: float,
+    outside_temperature_k: float,
+) -> float:
+    """Sensible exchange through the cover, per m2 of floor.
+
+    Sign convention: positive leaves the greenhouse air (a loss), negative
+    enters it. The term is deliberately *not* floored at zero. A
+    ``max(0.0, T_in - T_out)`` guard makes the greenhouse adiabatic to a warm
+    outside, which silently removes a real heating term on every day that is
+    warmer than the indoor setpoint.
+    """
+
+    insulated_u_w_m2_k = cover_u_w_m2_k * (1.0 - screen_closure * screen_heat_loss_reduction)
+    return insulated_u_w_m2_k * (air_temperature_k - outside_temperature_k)
+
+
+def ventilation_air_exchange_per_hour(
+    *,
+    vent_opening: float,
+    leakage_air_exchange_per_hour: float,
+    vent_air_exchange_per_hour: float,
+) -> float:
+    """Air changes per hour: envelope leakage plus the vent-driven contribution."""
+
+    return leakage_air_exchange_per_hour + vent_opening * (
+        vent_air_exchange_per_hour - leakage_air_exchange_per_hour
+    )
+
+
+def ventilation_heat_loss_w_m2(
+    *,
+    air_exchange_per_hour: float,
+    height_m: float,
+    density_kg_m3: float,
+    specific_heat_j_kg_k: float,
+    air_temperature_k: float,
+    outside_temperature_k: float,
+) -> float:
+    """Sensible heat carried out by air exchange, per m2 of floor.
+
+    Sign convention: positive leaves the greenhouse air (a loss), negative
+    enters it when the outside air is warmer than the inside air.
+    """
+
+    volumetric_flow_m3_m2_s = air_exchange_per_hour * height_m / SECONDS_PER_HOUR
+    return (
+        density_kg_m3
+        * specific_heat_j_kg_k
+        * volumetric_flow_m3_m2_s
+        * (air_temperature_k - outside_temperature_k)
+    )
+
+
+def vent_opening(
+    *,
+    air_temperature_k: float,
+    setpoint_temperature_k: float,
+    outside_relative_humidity_percent: float,
+    vent_temperature_gain: float,
+    vent_rh_gain: float,
+    vent_rh_threshold_percent: float,
+) -> float:
+    """``U_vents`` controller output in ``[0, 1]`` (Uvents_RH_T_Mdot)."""
+
+    return min(
+        1.0,
+        max(
+            0.0,
+            vent_temperature_gain * max(0.0, air_temperature_k - setpoint_temperature_k)
+            + vent_rh_gain * max(0.0, outside_relative_humidity_percent - vent_rh_threshold_percent),
+        ),
+    )
+
+
+def heating_mass_flow_kg_s(
+    *,
+    air_temperature_k: float,
+    setpoint_temperature_k: float,
+    pid_mdot_gain_kg_s_k: float,
+    pid_mdot_max_kg_s: float,
+) -> float:
+    """``PID_Mdot`` controller output: pipe-water mass flow, saturated at the pump limit."""
+
+    return min(
+        pid_mdot_max_kg_s,
+        max(0.0, pid_mdot_gain_kg_s_k * max(0.0, setpoint_temperature_k - air_temperature_k)),
+    )
 
 
 @dataclass(frozen=True)
@@ -35,8 +153,14 @@ class Greenhouse1EmpiricalCoefficients:
     vent_temperature_gain: float = 0.12
     vent_rh_gain: float = 0.012
     vent_rh_threshold_percent: float = 80.0
-    pid_mdot_gain_kg_s_k: float = 0.7
+    # Re-tuned when air.T became a real state: the old 0.7 kg/s/K drove nothing
+    # (PID_Mdot was recorded but unused), so it had never been sized against a
+    # closed loop. 35 kg/s/K maps, through the pipe capacity below, to a
+    # proportional gain of ~60 W/m2/K -- roughly a 2 K droop at design load.
+    pid_mdot_gain_kg_s_k: float = 35.0
     pid_mdot_max_kg_s: float = 86.75
+    leakage_air_exchange_per_hour: float = 0.75
+    vent_air_exchange_per_hour: float = 40.0
     rh_min_percent: float = 45.0
     rh_max_percent: float = 85.0
     rh_screen_gain_percent: float = 8.0
@@ -92,6 +216,13 @@ class Greenhouse1Parameters:
     upper_pipe_heat_share: float = 0.32
     outside_co2_ppm: float = 340.0
     co2_injection_capacity_mg_m2_s: float = 27.0
+    #: Installed pipe heating capacity (both circuits) delivered to the air.
+    heating_capacity_w_m2: float = 150.0
+    #: Explicit-Euler sub-step for the air energy balance. The weather table is
+    #: hourly, but the air node's time constant against an open vent is ~40 s,
+    #: so a 3600 s explicit step is unconditionally unstable. Sub-stepping keeps
+    #: the integration deterministic without changing the record cadence.
+    max_integration_substep_s: float = 20.0
     empirical: Greenhouse1EmpiricalCoefficients = field(default_factory=Greenhouse1EmpiricalCoefficients)
 
 
@@ -133,6 +264,12 @@ class Greenhouse1Record:
     q_low_w_m2: float
     q_up_w_m2: float
     q_tot_w_m2: float
+    #: Heat the controller asked for but the pipe capacity could not deliver,
+    #: interval-averaged. Non-zero means the air temperature was allowed to
+    #: fall below the setpoint rather than the demand being back-solved.
+    q_heating_clipping_w_m2: float
+    envelope_loss_w_m2: float
+    ventilation_loss_w_m2: float
     q_cnv_can_air_w_m2: float
     q_cnv_flr_air_w_m2: float
     q_cnv_air_cov_w_m2: float
@@ -293,6 +430,7 @@ def build_greenhouse_1_residual_graph(
     previous_e_el = previous.e_el_tot_kwh_m2 if previous is not None else 0.0
     previous_co2_top = previous.co2_top_ppm if previous is not None else record.co2_top_ppm
     empirical = parameters.empirical
+    air_reference = GreenhouseAirParameters(floor_area_m2=parameters.surface_m2, height_m=record.h_air_m)
 
     variables: list[Variable] = [
         Variable("time_s", record.time_s, "input"),
@@ -308,6 +446,12 @@ def build_greenhouse_1_residual_graph(
         Variable("low_pipe_heat_share", parameters.low_pipe_heat_share, "parameter"),
         Variable("upper_pipe_heat_share", parameters.upper_pipe_heat_share, "parameter"),
         Variable("outside_co2_ppm", parameters.outside_co2_ppm, "parameter"),
+        Variable("cover_u_w_m2_k", parameters.cover_u_w_m2_k, "parameter"),
+        Variable("heating_capacity_w_m2", parameters.heating_capacity_w_m2, "parameter"),
+        Variable("air_density_kg_m3", air_reference.density_kg_m3, "parameter"),
+        Variable("air_specific_heat_j_kg_k", air_reference.specific_heat_j_kg_k, "parameter"),
+        Variable("empirical.leakage_air_exchange_per_hour", empirical.leakage_air_exchange_per_hour, "parameter"),
+        Variable("empirical.vent_air_exchange_per_hour", empirical.vent_air_exchange_per_hour, "parameter"),
         Variable("empirical.vent_temperature_gain", empirical.vent_temperature_gain, "parameter"),
         Variable("empirical.vent_rh_gain", empirical.vent_rh_gain, "parameter"),
         Variable("empirical.vent_rh_threshold_percent", empirical.vent_rh_threshold_percent, "parameter"),
@@ -381,14 +525,17 @@ def build_greenhouse_1_residual_graph(
         "mv_can_air_kg_m2_s",
         "mc_air_can_mg_co2_m2_s",
         "mc_ext_air_mg_co2_m2_s",
+        "envelope_loss_w_m2",
+        "ventilation_loss_w_m2",
+        "q_heating_clipping_w_m2",
     )
     variables.extend(Variable(field, getattr(record, field), "algebraic") for field in additional_flow_fields)
 
-    canopy_vapour_pressure_pa = water_vapour_pressure(record.canopy_temperature_k - 273.15, 100.0)
+    canopy_vapour_pressure_pa = water_vapour_pressure(kelvin_to_celsius(record.canopy_temperature_k), 100.0)
     variables.extend(
         (
-            Variable("outside_temperature_k", record.t_out_c + 273.15, "input"),
-            Variable("sky_temperature_k", record.sky_temperature_c + 273.15, "input"),
+            Variable("outside_temperature_k", celsius_to_kelvin(record.t_out_c), "input"),
+            Variable("sky_temperature_k", celsius_to_kelvin(record.sky_temperature_c), "input"),
             Variable("soil_temperature_k", empirical.soil_reference_temperature_k, "parameter"),
             Variable("canopy_vapour_pressure_pa", canopy_vapour_pressure_pa, "algebraic"),
             Variable("canopy_co2_ppm", record.co2_air_ppm, "algebraic"),
@@ -514,15 +661,13 @@ def build_greenhouse_1_residual_graph(
                 Residual(
                     "opening",
                     lambda values: values["u_vents"]
-                    - min(
-                        1.0,
-                        max(
-                            0.0,
-                            values["empirical.vent_temperature_gain"]
-                            * max(0.0, values["air_temperature_k"] - (values["air_setpoint_c"] + 273.15))
-                            + values["empirical.vent_rh_gain"]
-                            * max(0.0, values["rh_out_percent"] - values["empirical.vent_rh_threshold_percent"]),
-                        ),
+                    - vent_opening(
+                        air_temperature_k=values["air_temperature_k"],
+                        setpoint_temperature_k=celsius_to_kelvin(values["air_setpoint_c"]),
+                        outside_relative_humidity_percent=values["rh_out_percent"],
+                        vent_temperature_gain=values["empirical.vent_temperature_gain"],
+                        vent_rh_gain=values["empirical.vent_rh_gain"],
+                        vent_rh_threshold_percent=values["empirical.vent_rh_threshold_percent"],
                     ),
                 ),
             ),
@@ -533,13 +678,11 @@ def build_greenhouse_1_residual_graph(
                 Residual(
                     "control_signal",
                     lambda values: values["pid_mdot_kg_s"]
-                    - min(
-                        values["empirical.pid_mdot_max_kg_s"],
-                        max(
-                            0.0,
-                            values["empirical.pid_mdot_gain_kg_s_k"]
-                            * max(0.0, values["air_setpoint_c"] + 273.15 - values["air_temperature_k"]),
-                        ),
+                    - heating_mass_flow_kg_s(
+                        air_temperature_k=values["air_temperature_k"],
+                        setpoint_temperature_k=celsius_to_kelvin(values["air_setpoint_c"]),
+                        pid_mdot_gain_kg_s_k=values["empirical.pid_mdot_gain_kg_s_k"],
+                        pid_mdot_max_kg_s=values["empirical.pid_mdot_max_kg_s"],
                     ),
                 ),
             ),
@@ -564,7 +707,7 @@ def build_greenhouse_1_residual_graph(
                     "thermal_integral",
                     lambda values: values["e_th_tot_kwh_m2"]
                     - values["previous_e_th_tot_kwh_m2"]
-                    - max(0.0, values["q_tot_w_m2"]) * values["dt_s"] / 3.6e6,
+                    - max(0.0, values["q_tot_w_m2"]) * values["dt_s"] / JOULES_PER_KWH,
                 ),
                 Residual("thermal_area", lambda values: values["e_th_tot_kwh"] - values["e_th_tot_kwh_m2"] * values["surface_m2"]),
             ),
@@ -576,7 +719,7 @@ def build_greenhouse_1_residual_graph(
                     "electric_integral",
                     lambda values: values["e_el_tot_kwh_m2"]
                     - values["previous_e_el_tot_kwh_m2"]
-                    - values["illumination_power_w_m2"] * values["lighting_on"] * values["dt_s"] / 3.6e6,
+                    - values["illumination_power_w_m2"] * values["lighting_on"] * values["dt_s"] / JOULES_PER_KWH,
                 ),
                 Residual("w_el_identity", lambda values: values["w_el_illu_kwh_m2"] - values["e_el_tot_kwh_m2"]),
                 Residual("electric_area", lambda values: values["e_el_tot_kwh"] - values["e_el_tot_kwh_m2"] * values["surface_m2"]),
@@ -601,7 +744,7 @@ def build_greenhouse_1_residual_graph(
                 Residual(
                     "vapour_pressure",
                     lambda values: values["air_vapour_pressure_pa"]
-                    - water_vapour_pressure(values["air_temperature_k"] - 273.15, values["air_relative_humidity_percent"]),
+                    - water_vapour_pressure(kelvin_to_celsius(values["air_temperature_k"]), values["air_relative_humidity_percent"]),
                 ),
             ),
         ),
@@ -616,9 +759,9 @@ def build_greenhouse_1_residual_graph(
                     "cover_temperature",
                     lambda values: values["cover_temperature_k"]
                     - (
-                        (values["t_out_c"] + 273.15)
+                        celsius_to_kelvin(values["t_out_c"])
                         + values["empirical.cover_air_temperature_weight"]
-                        * (values["air_temperature_k"] - (values["t_out_c"] + 273.15))
+                        * (values["air_temperature_k"] - celsius_to_kelvin(values["t_out_c"]))
                     ),
                 ),
                 Residual(
@@ -653,6 +796,43 @@ def build_greenhouse_1_residual_graph(
             ),
         ),
     ]
+    # Appended after ``thermal_states`` on purpose: the residual ordering of the
+    # components above is pinned by the Jacobian sparsity test, so new residuals
+    # go at the end.
+    components.append(
+        Component(
+            "air_energy_balance",
+            (
+                Residual(
+                    "envelope_exchange",
+                    lambda values: values["envelope_loss_w_m2"]
+                    - envelope_heat_loss_w_m2(
+                        cover_u_w_m2_k=values["cover_u_w_m2_k"],
+                        screen_closure=values["screen_closure"],
+                        screen_heat_loss_reduction=values["screen_heat_loss_reduction"],
+                        air_temperature_k=values["air_temperature_k"],
+                        outside_temperature_k=values["outside_temperature_k"],
+                    ),
+                ),
+                Residual(
+                    "ventilation_exchange",
+                    lambda values: values["ventilation_loss_w_m2"]
+                    - ventilation_heat_loss_w_m2(
+                        air_exchange_per_hour=ventilation_air_exchange_per_hour(
+                            vent_opening=values["u_vents"],
+                            leakage_air_exchange_per_hour=values["empirical.leakage_air_exchange_per_hour"],
+                            vent_air_exchange_per_hour=values["empirical.vent_air_exchange_per_hour"],
+                        ),
+                        height_m=values["h_air_m"],
+                        density_kg_m3=values["air_density_kg_m3"],
+                        specific_heat_j_kg_k=values["air_specific_heat_j_kg_k"],
+                        air_temperature_k=values["air_temperature_k"],
+                        outside_temperature_k=values["outside_temperature_k"],
+                    ),
+                ),
+            ),
+        )
+    )
     if state_derivative_residuals:
         components.append(Component("state_derivatives", state_derivative_residuals))
     components.append(Component("port_flow_identities", tuple(port_flow_residuals)))
@@ -672,7 +852,7 @@ def simulate_greenhouse_1_full(
     crop_model = StagedTomatoCropModel()
     crop_state = crop_model.initial_state()
     initial_setpoint_c = setpoints.interpolate(weather.rows[0][0])[1]
-    air_temperature_k = initial_setpoint_c + 273.15
+    air_temperature_k = celsius_to_kelvin(initial_setpoint_c)
     top_temperature_k = air_temperature_k - empirical.top_screen_temperature_drop_k
     floor_temperature_k = air_temperature_k + 1.5
     cover_temperature_k = air_temperature_k - 2.0
@@ -705,10 +885,8 @@ def simulate_greenhouse_1_full(
         air_params = GreenhouseAirParameters(floor_area_m2=parameters.surface_m2, height_m=h_air)
         issues.extend(validate_air_parameters(air_params))
 
-        target_k = air_setpoint_c + 273.15
-        current_c = air_temperature_k - 273.15
-        heat_loss_factor = 1.0 - screen * parameters.screen_heat_loss_reduction
-        envelope_loss_w_m2 = parameters.cover_u_w_m2_k * heat_loss_factor * max(0.0, current_c - outside_c)
+        target_k = celsius_to_kelvin(air_setpoint_c)
+        outside_temperature_k = celsius_to_kelvin(outside_c)
         solar_gain_w_m2 = (
             parameters.solar_heat_gain_fraction
             * max(0.0, global_rad)
@@ -716,32 +894,113 @@ def simulate_greenhouse_1_full(
         )
         lighting_w_m2 = parameters.illumination_power_w_m2 * lighting_on
         lighting_heat_w_m2 = parameters.illumination_heat_fraction * lighting_w_m2
-        storage_w_m2 = air_params.heat_capacity_j_k / parameters.surface_m2 * (target_k - air_temperature_k) / dt_s
-        q_tot = max(0.0, storage_w_m2 + envelope_loss_w_m2 - solar_gain_w_m2 - lighting_heat_w_m2)
-        raw_net_w_m2 = q_tot - envelope_loss_w_m2 + solar_gain_w_m2 + lighting_heat_w_m2
-        ventilation_cooling_w_m2 = max(0.0, raw_net_w_m2 - storage_w_m2)
-        net_w_m2 = raw_net_w_m2 - ventilation_cooling_w_m2
-        air_temperature_k = GreenhouseAir(air_params).step_temperature(
-            air_temperature_k,
-            dt_s,
-            sensible_heat_flow_w=net_w_m2 * parameters.surface_m2,
-        )
+
+        # Air energy balance. Boundary conditions (weather, setpoint, screen,
+        # lighting) are constant across the hourly interval; the controllers and
+        # the temperature-driven losses are re-evaluated every sub-step, so this
+        # is a genuine closed loop and not a back-solved setpoint.
+        air_model = GreenhouseAir(air_params)
+        heating_w_m2_per_kg_s = parameters.heating_capacity_w_m2 / empirical.pid_mdot_max_kg_s
+        substeps = max(1, math.ceil(dt_s / parameters.max_integration_substep_s))
+        dt_sub_s = dt_s / substeps
+        delivered_heat_j_m2 = 0.0
+        unmet_heat_j_m2 = 0.0
+        for _ in range(substeps):
+            mdot_kg_s = heating_mass_flow_kg_s(
+                air_temperature_k=air_temperature_k,
+                setpoint_temperature_k=target_k,
+                pid_mdot_gain_kg_s_k=empirical.pid_mdot_gain_kg_s_k,
+                pid_mdot_max_kg_s=empirical.pid_mdot_max_kg_s,
+            )
+            # Unclipped demand first, then the pump/pipe saturation, so the
+            # shortfall can be recorded instead of being absorbed silently.
+            demanded_mdot_kg_s = empirical.pid_mdot_gain_kg_s_k * max(0.0, target_k - air_temperature_k)
+            delivered_w_m2 = heating_w_m2_per_kg_s * mdot_kg_s
+            demanded_w_m2 = heating_w_m2_per_kg_s * demanded_mdot_kg_s
+            opening = vent_opening(
+                air_temperature_k=air_temperature_k,
+                setpoint_temperature_k=target_k,
+                outside_relative_humidity_percent=rh_out,
+                vent_temperature_gain=empirical.vent_temperature_gain,
+                vent_rh_gain=empirical.vent_rh_gain,
+                vent_rh_threshold_percent=empirical.vent_rh_threshold_percent,
+            )
+            envelope_w_m2 = envelope_heat_loss_w_m2(
+                cover_u_w_m2_k=parameters.cover_u_w_m2_k,
+                screen_closure=screen,
+                screen_heat_loss_reduction=parameters.screen_heat_loss_reduction,
+                air_temperature_k=air_temperature_k,
+                outside_temperature_k=outside_temperature_k,
+            )
+            ventilation_w_m2 = ventilation_heat_loss_w_m2(
+                air_exchange_per_hour=ventilation_air_exchange_per_hour(
+                    vent_opening=opening,
+                    leakage_air_exchange_per_hour=empirical.leakage_air_exchange_per_hour,
+                    vent_air_exchange_per_hour=empirical.vent_air_exchange_per_hour,
+                ),
+                height_m=air_params.height_m,
+                density_kg_m3=air_params.density_kg_m3,
+                specific_heat_j_kg_k=air_params.specific_heat_j_kg_k,
+                air_temperature_k=air_temperature_k,
+                outside_temperature_k=outside_temperature_k,
+            )
+            sensible_w = parameters.surface_m2 * (
+                delivered_w_m2
+                + lighting_heat_w_m2
+                + solar_gain_w_m2
+                - envelope_w_m2
+                - ventilation_w_m2
+            )
+            air_temperature_k = air_model.step_temperature(
+                air_temperature_k,
+                dt_sub_s,
+                sensible_heat_flow_w=sensible_w,
+            )
+            delivered_heat_j_m2 += delivered_w_m2 * dt_sub_s
+            unmet_heat_j_m2 += (demanded_w_m2 - delivered_w_m2) * dt_sub_s
+
+        # Interval means, so the reported q_tot integrates exactly to E_th.
+        q_tot = delivered_heat_j_m2 / dt_s
+        q_heating_clipping = unmet_heat_j_m2 / dt_s
         q_low = q_tot * parameters.low_pipe_heat_share
         q_up = q_tot * parameters.upper_pipe_heat_share
-        e_th_kwh_m2 += max(0.0, q_tot) * dt_s / 3.6e6
-        e_el_kwh_m2 += lighting_w_m2 * dt_s / 3.6e6
+        e_th_kwh_m2 += q_tot * dt_s / JOULES_PER_KWH
+        e_el_kwh_m2 += lighting_w_m2 * dt_s / JOULES_PER_KWH
 
-        u_vents = min(
-            1.0,
-            max(
-                0.0,
-                empirical.vent_temperature_gain * max(0.0, air_temperature_k - target_k)
-                + empirical.vent_rh_gain * max(0.0, rh_out - empirical.vent_rh_threshold_percent),
-            ),
+        # Controller and passive-flux readings at the recorded (end-of-interval)
+        # state; the same laws the sub-step loop ran on.
+        u_vents = vent_opening(
+            air_temperature_k=air_temperature_k,
+            setpoint_temperature_k=target_k,
+            outside_relative_humidity_percent=rh_out,
+            vent_temperature_gain=empirical.vent_temperature_gain,
+            vent_rh_gain=empirical.vent_rh_gain,
+            vent_rh_threshold_percent=empirical.vent_rh_threshold_percent,
         )
-        pid_mdot = min(
-            empirical.pid_mdot_max_kg_s,
-            max(0.0, empirical.pid_mdot_gain_kg_s_k * max(0.0, target_k - air_temperature_k)),
+        pid_mdot = heating_mass_flow_kg_s(
+            air_temperature_k=air_temperature_k,
+            setpoint_temperature_k=target_k,
+            pid_mdot_gain_kg_s_k=empirical.pid_mdot_gain_kg_s_k,
+            pid_mdot_max_kg_s=empirical.pid_mdot_max_kg_s,
+        )
+        envelope_loss_w_m2 = envelope_heat_loss_w_m2(
+            cover_u_w_m2_k=parameters.cover_u_w_m2_k,
+            screen_closure=screen,
+            screen_heat_loss_reduction=parameters.screen_heat_loss_reduction,
+            air_temperature_k=air_temperature_k,
+            outside_temperature_k=outside_temperature_k,
+        )
+        ventilation_loss_w_m2 = ventilation_heat_loss_w_m2(
+            air_exchange_per_hour=ventilation_air_exchange_per_hour(
+                vent_opening=u_vents,
+                leakage_air_exchange_per_hour=empirical.leakage_air_exchange_per_hour,
+                vent_air_exchange_per_hour=empirical.vent_air_exchange_per_hour,
+            ),
+            height_m=air_params.height_m,
+            density_kg_m3=air_params.density_kg_m3,
+            specific_heat_j_kg_k=air_params.specific_heat_j_kg_k,
+            air_temperature_k=air_temperature_k,
+            outside_temperature_k=outside_temperature_k,
         )
         indoor_rh = min(
             empirical.rh_max_percent,
@@ -750,10 +1009,10 @@ def simulate_greenhouse_1_full(
                 rh_out + empirical.rh_screen_gain_percent * screen - empirical.rh_vent_reduction_percent * u_vents,
             ),
         )
-        vp_air = water_vapour_pressure(air_temperature_k - 273.15, indoor_rh)
+        vp_air = water_vapour_pressure(kelvin_to_celsius(air_temperature_k), indoor_rh)
         top_temperature_k = air_temperature_k - empirical.top_screen_temperature_drop_k * screen - empirical.top_vent_temperature_drop_k * u_vents
         top_vp = empirical.top_vp_air_weight * vp_air + (1.0 - empirical.top_vp_air_weight) * vp_out
-        cover_temperature_k = 273.15 + outside_c + empirical.cover_air_temperature_weight * (air_temperature_k - (273.15 + outside_c))
+        cover_temperature_k = outside_temperature_k + empirical.cover_air_temperature_weight * (air_temperature_k - outside_temperature_k)
         screen_temperature_k = air_temperature_k - empirical.screen_temperature_drop_k * screen
         floor_temperature_k = (
             air_temperature_k + empirical.floor_solar_temperature_gain_k_m2_w * solar_gain_w_m2 - empirical.floor_screen_temperature_drop_k * screen
@@ -766,7 +1025,7 @@ def simulate_greenhouse_1_full(
         par_umol_m2_s = (
             empirical.solar_par_umol_per_w
             * solar_gain_w_m2
-            * (1.0 - pow(2.718281828, -empirical.canopy_extinction_coefficient * max(0.0, lai)))
+            * (1.0 - math.exp(-empirical.canopy_extinction_coefficient * max(0.0, lai)))
             + empirical.lighting_par_umol_per_w * lighting_w_m2
         )
         next_crop, crop_rates, fruit_rates = crop_model.step(
@@ -774,7 +1033,7 @@ def simulate_greenhouse_1_full(
             dt_s=dt_s,
             par_umol_m2_s=max(0.0, par_umol_m2_s),
             co2_umol_mol=co2_air_ppm,
-            temperature_c=canopy_temperature_k - 273.15,
+            temperature_c=kelvin_to_celsius(canopy_temperature_k),
             time_s=time_s,
         )
         co2_error = max(0.0, co2_setpoint_ppm - co2_air_ppm)
@@ -798,15 +1057,17 @@ def simulate_greenhouse_1_full(
         q_cnv_flr_air = empirical.q_cnv_flr_air_solar_fraction * solar_gain_w_m2
         q_cnv_air_cov = empirical.q_cnv_air_cov_envelope_fraction * envelope_loss_w_m2
         q_cnv_air_scr = screen * empirical.q_cnv_air_scr_envelope_fraction * envelope_loss_w_m2
-        q_ven_air_out = empirical.q_ven_air_out_cooling_fraction * ventilation_cooling_w_m2
-        q_ven_top_out = empirical.q_ven_top_out_cooling_fraction * ventilation_cooling_w_m2
+        q_ven_air_out = empirical.q_ven_air_out_cooling_fraction * ventilation_loss_w_m2
+        q_ven_top_out = empirical.q_ven_top_out_cooling_fraction * ventilation_loss_w_m2
         q_ven_air_top = screen * empirical.q_ven_air_top_screen_gain * abs(air_temperature_k - top_temperature_k)
         q_rad_can_cov = empirical.q_rad_can_cov_solar_fraction * solar_gain_w_m2
         q_rad_flr_can = empirical.q_rad_flr_can_solar_fraction * solar_gain_w_m2
         q_rad_flr_cov = empirical.q_rad_flr_cov_solar_fraction * solar_gain_w_m2
         q_rad_cov_sky = max(
             0.0,
-            empirical.cover_sky_emissivity * empirical.stefan_boltzmann_w_m2_k4 * ((cover_temperature_k**4) - ((sky_c + 273.15) ** 4)),
+            empirical.cover_sky_emissivity
+            * empirical.stefan_boltzmann_w_m2_k4
+            * ((cover_temperature_k**4) - (celsius_to_kelvin(sky_c) ** 4)),
         )
         q_cd_soil = empirical.soil_conduction_w_m2_k * max(0.0, floor_temperature_k - empirical.soil_reference_temperature_k)
         mv_can_air = max(0.0, empirical.mv_can_air_lai_solar_gain * lai * max(0.0, solar_gain_w_m2))
@@ -842,14 +1103,19 @@ def simulate_greenhouse_1_full(
                 top_vapour_pressure_pa=top_vp,
                 co2_air_ppm=co2_air_ppm,
                 co2_top_ppm=co2_top_ppm,
-                lai=lai,
-                crop_leaf_mg_m2=crop_state.leaf_mg_m2,
-                crop_stem_mg_m2=crop_state.stem_mg_m2,
-                crop_fruit_mg_m2=float(crop_state.fruit.fruit_biomass_mg_m2.sum()),
-                dm_harvest_mg_m2=crop_state.harvested_mg_m2,
+                # Post-step crop, to line up with the post-step climate above.
+                # The record used to mix post-step climate with pre-step crop.
+                lai=crop_model.lai(next_crop),
+                crop_leaf_mg_m2=next_crop.leaf_mg_m2,
+                crop_stem_mg_m2=next_crop.stem_mg_m2,
+                crop_fruit_mg_m2=float(next_crop.fruit.fruit_biomass_mg_m2.sum()),
+                dm_harvest_mg_m2=next_crop.harvested_mg_m2,
                 q_low_w_m2=q_low,
                 q_up_w_m2=q_up,
                 q_tot_w_m2=q_tot,
+                q_heating_clipping_w_m2=q_heating_clipping,
+                envelope_loss_w_m2=envelope_loss_w_m2,
+                ventilation_loss_w_m2=ventilation_loss_w_m2,
                 q_cnv_can_air_w_m2=q_cnv_can_air,
                 q_cnv_flr_air_w_m2=q_cnv_flr_air,
                 q_cnv_air_cov_w_m2=q_cnv_air_cov,
