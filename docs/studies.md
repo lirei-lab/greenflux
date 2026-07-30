@@ -25,6 +25,17 @@ study (studies/<id>/study.json)               — WHICH analysis is run on it
   plan? operational anomaly?). It is the analysis layer, not a new greenhouse — so it does not
   live in `projects/`.
 
+## Chance-constrained humidity control
+
+`studies/humidity_chance_constraint` — the smallest roof opening whose forecast **ensemble**
+violates an 85 % RH limit at most epsilon, against a deterministic MPC that treats one forecast as
+certain. Five times fewer violations for 7 % more gas, at 6.8 standard errors.
+
+This is the only control result here whose sign, magnitude and significance all survived the
+July 2026 physics corrections — and it grew. It measures **constraint satisfaction**, where the
+planning and MPC studies measure **expected margin**; a margin moves with the plant's calibration
+and a violated limit barely does. See `studies/humidity_chance_constraint/README.md`.
+
 ## Relationship to the experiment framework
 
 GreenFlux already has a programmatic workflow —

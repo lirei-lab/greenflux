@@ -1,5 +1,18 @@
 # Study: Stochastic MPC (LED demo)
 
+
+> **STATUS 2026-07-30: this study's headline metric is a NEGATIVE result, measured six times.**
+> `value_of_feedback` is now **+0.019 ± 0.149 — statistically zero**. The sequence across model
+> fixes is +0.006 → +0.81 → −0.45 → −0.30 → +0.02 → +0.019, and the July 2026 physics corrections
+> moved it 0.47 units against an effect size of ~±0.2. `value_of_stochastic_in_loop` fell from
+> ~3σ to +0.087 ± 0.057 (~1.5σ); the claim that it is "the only control finding that survived
+> every test" must not be repeated until re-established.
+>
+> Read this document as **evidence for the methodology conclusion**, not as a control finding.
+> It is the strongest material in the repository for that argument, because the nine defects are
+> named, the fixes are individually committed with tests, and the metric was re-measured after
+> each. For a control result that survived, see `studies/humidity_chance_constraint/`.
+
 `type: stochastic_mpc` · project `greenlight_led_bleiswijk` · config [`study.json`](study.json)
 
 This study answers a **control** question: *does re-planning every week from the realized state

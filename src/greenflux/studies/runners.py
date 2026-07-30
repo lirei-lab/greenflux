@@ -91,6 +91,12 @@ def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) 
         result = run_planning_study(project, study.params, data_root=data_root)
     elif study.type == "anomaly_detection":
         result = run_anomaly_study(project, study.params, data_root=data_root)
+    elif study.type == "chance_constrained_control":
+        from greenflux.studies.humidity_control_study import (
+            run_humidity_chance_constraint_study,
+        )
+
+        result = run_humidity_chance_constraint_study(project, study.params, data_root=data_root)
     elif study.type == "stochastic_mpc":
         result = run_stochastic_mpc_study(
             project,

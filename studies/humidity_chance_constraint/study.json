@@ -1,0 +1,21 @@
+{
+  "study_id": "humidity_chance_constraint",
+  "name": "Chance-constrained humidity control (LED)",
+  "project_id": "greenlight_led_bleiswijk",
+  "type": "chance_constrained_control",
+  "params": {
+    "humidity_limit_percent": 85.0,
+    "epsilon": 0.10,
+    "hours": 168,
+    "start_day": 40,
+    "seed": 7,
+    "n_scenarios": 8,
+    "setpoint_c": 18.0,
+    "rated_heat_w_m2": 300.0,
+    "dt_s": 900.0,
+    "roof_candidates": [0.0, 0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.35, 0.6],
+    "forecast_temperature_sigma_c": 1.0,
+    "forecast_solar_sigma_log": 0.25
+  },
+  "metadata": {}
+}
