@@ -1,0 +1,9 @@
+setCommandLineOptions("--removeSimpleEquations=none"); getErrorString();
+installPackage(Modelica, "3.2.2", exactMatch=false); getErrorString();
+loadModel(Modelica, {"3.2.2"}); getErrorString();
+loadFile("/ghlib/Greenhouses/package.mo"); getErrorString();
+simulate(Greenhouses.Examples.Greenhouse_1,
+  startTime=0, stopTime=8640000, numberOfIntervals=8640,
+  method="dassl", tolerance=1e-6, outputFormat="csv",
+  variableFilter="time|q_tot|q_low|q_up|E_th_tot_kWhm2|E_th_tot|DM_Har|W_el_illu|air[.]T|air[.]RH|illu[.]W_el|TYM[.]LAI");
+getErrorString();
