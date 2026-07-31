@@ -40,3 +40,32 @@ def choose_roof_opening(candidates, predict_rh, *, limit: float, epsilon: float)
         if exceeding / len(predictions) <= epsilon:
             return roof
     return openings[-1]
+
+
+def choose_actuation_for_lower_bound(candidates, predict, *, limit: float, epsilon: float) -> float:
+    """Cheapest actuation whose ensemble stays ABOVE ``limit`` with probability ``1 - epsilon``.
+
+    The mirror of :func:`choose_roof_opening` for a lower-bounded state. Humidity is capped from
+    above by ventilating more; air temperature is floored from below by heating more. Both share
+    the structure that makes the chance-constrained comparison meaningful: the actuation is
+    monotone in the constrained quantity and monotone in cost, so the cheapest feasible candidate
+    is the smallest feasible one and a search is a scan.
+
+    Kept as a separate function rather than a ``direction`` flag on the other one because the
+    comparison operator is the entire content of each: fusing them would hide it behind a
+    parameter, in a module whose whole purpose is to make that choice explicit.
+    """
+
+    ordered = sorted(candidates)
+    if not ordered:
+        raise ValueError("candidates must not be empty")
+    if not 0.0 <= epsilon <= 1.0:
+        raise ValueError("epsilon must be a probability in [0, 1]")
+    for candidate in ordered:
+        predictions = list(predict(candidate))
+        if not predictions:
+            raise ValueError("predict must yield at least one prediction")
+        below = sum(1 for value in predictions if value < limit)
+        if below / len(predictions) <= epsilon:
+            return candidate
+    return ordered[-1]

@@ -97,6 +97,10 @@ def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) 
         )
 
         result = run_humidity_chance_constraint_study(project, study.params, data_root=data_root)
+    elif study.type == "chilling_protection":
+        from greenflux.studies.chilling_protection_study import run_chilling_protection_study
+
+        result = run_chilling_protection_study(project, study.params, data_root=data_root)
     elif study.type == "stochastic_mpc":
         result = run_stochastic_mpc_study(
             project,

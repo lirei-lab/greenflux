@@ -10,6 +10,7 @@ STUDY_TYPES = (
     "anomaly_detection",
     "stochastic_mpc",
     "chance_constrained_control",
+    "chilling_protection",
 )
 
 
