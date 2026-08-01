@@ -59,21 +59,26 @@ def _profile_parameters(project: GreenhouseProject, name: str = "measured_replay
 
 
 def _simulate(period, *, installation, project, parameters, co2_setpoint_gain=0.0):
+    """Replay one window with EVERY calibrated field, not a hand-listed subset.
+
+    This used to enumerate ten parameters by hand and silently dropped the other fifteen --
+    including `wind_pressure_coefficient`, `dynamic_condensation_enabled` and all five
+    cover-condensation fields -- so anyone measuring the effect of one of those got "no
+    difference" when the truth was "not passed". Building the kwargs from the dataclass makes a
+    new calibration field reach this harness automatically, which is what
+    `tests/test_replay_byte_stability.py` already did correctly.
+    """
+
+    kwargs = {
+        name: getattr(parameters, name)
+        for name in GreenLightCalibrationParameters.__dataclass_fields__
+    }
     return simulate_greenlight_open_loop(
         period,
         installation=installation,
         project=project,
-        pipe_heat_transfer_multiplier=parameters.pipe_heat_transfer_multiplier,
-        effective_envelope_u_w_m2_k=parameters.effective_envelope_u_w_m2_k,
-        ventilation_opening_scale=parameters.ventilation_opening_scale,
-        vent_area_multiplier=parameters.vent_area_multiplier,
-        vent_discharge_coefficient=parameters.vent_discharge_coefficient,
-        vent_flow_resistance_coefficient=parameters.vent_flow_resistance_coefficient,
-        co2_capacity_multiplier=parameters.co2_capacity_multiplier,
-        co2_ventilation_loss_multiplier=parameters.co2_ventilation_loss_multiplier,
-        co2_injection_duty_factor=parameters.co2_injection_duty_factor,
-        condensation_multiplier=parameters.condensation_multiplier,
         co2_setpoint_gain_mg_m2_s_per_ppm=co2_setpoint_gain,
+        **kwargs,
     )
 
 
