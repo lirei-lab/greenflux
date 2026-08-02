@@ -73,6 +73,29 @@ def _simulate(period, *, installation, project, parameters, co2_setpoint_gain=0.
         name: getattr(parameters, name)
         for name in GreenLightCalibrationParameters.__dataclass_fields__
     }
+    if co2_setpoint_gain:
+        # Setpoint-tracking dosing and the calibrated pulse memory are ALTERNATIVE fixes for the
+        # same defect -- the replay CO2 signal is a binary on/off status, not a flux -- and both
+        # at once double-counts. Measured over 14 strided out-of-sample periods (2026-08-02):
+        #
+        #     mechanism                LED CO2 RMSE   HPS CO2 RMSE
+        #     setpoint gain only            100.5 ppm      64.8 ppm
+        #     calibrated memory only        243.9          364.1
+        #     both                          288.4           95.4
+        #     neither                       621.6          618.2
+        #
+        # The gain wins on both installations, so it takes precedence and the memory is
+        # neutralised rather than silently compounded. Pass co2_setpoint_gain=0.0 to evaluate the
+        # calibrated memory on its own.
+        kwargs.update(
+            co2_pulse_gain=0.0,
+            co2_pulse_time_constant_s=300.0,
+            co2_injection_timing_blend=0.0,
+            co2_sensor_global_weight=1.0,
+            co2_local_volume_fraction=1.0,
+            co2_local_exchange_rate_s=0.0,
+            co2_local_injection_capture_fraction=0.0,
+        )
     return simulate_greenlight_open_loop(
         period,
         installation=installation,
