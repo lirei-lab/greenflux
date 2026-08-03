@@ -58,6 +58,7 @@ from greenflux.studies.planning_common import (
     _mean_air_temperature_c,
     _planning_forward,
     _planning_inputs,
+    _remaining_offtake,
     _resolve_project,
     _resolve_weather,
     _sample_planning_scenarios,
@@ -188,6 +189,42 @@ def run_planning_study(project, params, *, data_root) -> dict:
 
 # --- stochastic MPC runner (receding horizon over the full-physics plant) ---
 
+def _mode_summary(result) -> dict:
+    """One executed season, reported the way the off-take literature reports it."""
+
+    summary = {
+        "realized_margin": result.realized_margin,
+        "realized_biomass_kg_m2": result.realized_biomass_kg_m2,
+        "shortfall_kg_m2": result.shortfall_kg_m2,
+        "weekly_light_w_m2": [round(s.light_w_m2, 1) for s in result.weekly_setpoints],
+    }
+    if result.economics is not None:
+        summary["economics"] = {
+            "revenue": result.economics.revenue,
+            "penalty": result.economics.penalty,
+            "gas_cost": result.economics.gas_cost,
+            "electricity_cost": result.economics.light_cost,
+            "co2_cost": result.economics.co2_cost,
+        }
+    if result.per_delivery:
+        summary["deliveries"] = [
+            {
+                "due_day": d.due_period,
+                "cumulative_target_kg_m2": d.cumulative_target_kg_m2,
+                "cumulative_yield_kg_m2": d.cumulative_yield_kg_m2,
+                "shortfall_kg_m2": d.shortfall_kg_m2,
+                "surplus_kg_m2": d.surplus_kg_m2,
+                "penalty": d.penalty,
+            }
+            for d in result.per_delivery
+        ]
+        summary["delivery_shortfall_count"] = result.delivery_shortfall_count()
+        summary["mean_absolute_delivery_deviation_kg_m2"] = (
+            result.mean_absolute_delivery_deviation_kg_m2()
+        )
+    return summary
+
+
 def run_stochastic_mpc_study(
     project, params, *, data_root, project_id=None, projects_root=None
 ) -> dict:
@@ -205,7 +242,6 @@ def run_stochastic_mpc_study(
     t0 = weather.records[0].time_s + p.start_day_offset * 86400.0
     coeffs, _cs, _ce, _co = _calibrate_macro(unit, weather, days, p, t0, project=project)
     n_weeks = p.horizon_days // p.regime_length_days
-    contract = p.contracts[0]
 
     def step_week(sim_state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
         # advance the FULL simulator one week under the real weather, from the carried state
@@ -251,16 +287,19 @@ def run_stochastic_mpc_study(
             scenarios = _sample_planning_scenarios(forecast_days, p, seed=p.seed + week)
             if not stochastic:
                 scenarios = (_mean_scenario(scenarios),)
-            remaining_due = min(
-                n_remaining, max(1, contract.due_period - week * p.regime_length_days)
+            remaining = _remaining_offtake(
+                p.contracts,
+                week=week,
+                regime_length_days=p.regime_length_days,
+                n_remaining=n_remaining,
             )
             inputs = _planning_inputs(
                 p,
                 coeffs,
                 scenarios,
                 n_days=n_remaining,
-                contracts=(replace(contract, due_period=remaining_due),),
-                cdd_required_per_contract={remaining_due: p.cdd_required},
+                contracts=remaining,
+                cdd_required_per_contract={remaining[0].due_period: p.cdd_required},
                 initial_biomass_kg_m2=initial_biomass,
                 initial_degree_days=initial_degree_days,
             )
@@ -290,7 +329,8 @@ def run_stochastic_mpc_study(
         )
 
     economics = dict(
-        contract=contract,
+        contracts=p.contracts,
+        settlement=p.settlement,
         spot_price_per_kg=p.spot_price_per_kg,
         gas_price_per_kwh=p.gas_price_mean,  # realized gas price = the true mean
         electricity_price_per_kwh=p.electricity_price_per_kwh,
@@ -315,12 +355,7 @@ def run_stochastic_mpc_study(
             step_week=step_week,
             **economics,
         )
-        modes[mode] = {
-            "realized_margin": r.realized_margin,
-            "realized_biomass_kg_m2": r.realized_biomass_kg_m2,
-            "shortfall_kg_m2": r.shortfall_kg_m2,
-            "weekly_light_w_m2": [round(s.light_w_m2, 1) for s in r.weekly_setpoints],
-        }
+        modes[mode] = _mode_summary(r)
 
     vof = modes["stochastic_mpc"]["realized_margin"] - modes["open_loop"]["realized_margin"]
     vos = (
@@ -412,7 +447,8 @@ def _mpc_monte_carlo(p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaini
 
     def economics_for_path(path):
         return dict(
-            contract=p.contracts[0],
+            contracts=p.contracts,
+            settlement=p.settlement,
             spot_price_per_kg=p.spot_price_per_kg,
             gas_price_per_kwh=path.gas_price_per_kwh,  # this path's realized gas price
             electricity_price_per_kwh=p.electricity_price_per_kwh,
@@ -437,8 +473,12 @@ def _mpc_monte_carlo(p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaini
         "per_mode_std": mc.per_mode_std,
         "per_mode_worst": mc.per_mode_worst,
         "value_of_feedback_mean": mc.value_of_feedback_mean,
+        "value_of_feedback_se": mc.value_of_feedback_se,
         "value_of_stochastic_in_loop_mean": mc.value_of_stochastic_in_loop_mean,
+        "value_of_stochastic_in_loop_se": mc.value_of_stochastic_in_loop_se,
         "stochastic_win_rate": mc.stochastic_win_rate,
+        "per_mode_economics": mc.per_mode_economics,
+        "per_mode_reliability": mc.per_mode_reliability,
     }
 
 
@@ -501,7 +541,8 @@ def _run_cross_season(
         )
 
     economics = dict(
-        contract=p.contracts[0],
+        contracts=p.contracts,
+        settlement=p.settlement,
         spot_price_per_kg=p.spot_price_per_kg,
         gas_price_per_kwh=p.gas_price_mean,
         electricity_price_per_kwh=p.electricity_price_per_kwh,
@@ -525,11 +566,7 @@ def _run_cross_season(
             step_week=step_week,
             **economics,
         )
-        modes[mode] = {
-            "realized_margin": r.realized_margin,
-            "realized_biomass_kg_m2": r.realized_biomass_kg_m2,
-            "shortfall_kg_m2": r.shortfall_kg_m2,
-        }
+        modes[mode] = _mode_summary(r)
     return {
         "evaluation_forcing_source": p.evaluation_forcing_source,
         "modes": modes,

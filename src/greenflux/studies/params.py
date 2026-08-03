@@ -5,13 +5,38 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from greenflux.analysis.economics import CropContract
+from greenflux.analysis.economics import CropContract, offtake_schedule
 
 _ANOMALY_FAULT_TYPES = (
     "sensor_drift",
     "equipment_degradation",
     "ventilation_overexchange",
 )
+
+
+def _offtake_contracts(block: dict[str, Any]) -> tuple[CropContract, ...]:
+    """Expand a declarative off-take agreement into its schedule of cumulative targets.
+
+    A study declares the agreement the way a contract states it — a per-date quantity delivered
+    every ``interval_days`` from ``first_delivery_day``, with an asymmetric penalty around a
+    tolerance band — rather than enumerating one contract entry per delivery date.
+    """
+
+    n_deliveries = int(block["n_deliveries"])
+    if n_deliveries <= 0:
+        raise ValueError("offtake.n_deliveries must be positive")
+    interval = int(block["interval_days"])
+    if interval <= 0:
+        raise ValueError("offtake.interval_days must be positive")
+    first = int(block["first_delivery_day"])
+    return offtake_schedule(
+        due_periods=[first + interval * i for i in range(n_deliveries)],
+        quantity_kg_m2=float(block["quantity_kg_m2"]),
+        price_per_kg=float(block["price_per_kg"]),
+        shortfall_penalty_per_kg=float(block["shortfall_penalty_per_kg"]),
+        surplus_penalty_per_kg=float(block.get("surplus_penalty_per_kg", 0.0)),
+        tolerance_fraction=float(block.get("tolerance_fraction", 0.0)),
+    )
 
 
 @dataclass(frozen=True)
@@ -63,20 +88,29 @@ class PlanningStudyParams:
     spot_price_sigma_log: float = 0.0
     forecast_skill_days: float = 0.0
     forecast_day1_sigma_c: float | None = None
+    settlement: str = "incremental"
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
         m = dict(mapping)
-        contracts = tuple(
-            CropContract(
-                quantity_kg_m2=float(c["quantity_kg_m2"]),
-                due_period=int(c["due_day"]),  # daily index within the horizon
-                price_per_kg=float(c["price_per_kg"]),
-                shortfall_penalty_per_kg=float(c["shortfall_penalty_per_kg"]),
+        if ("contracts" in m) == ("offtake" in m):
+            raise ValueError("supply exactly one of 'contracts' or 'offtake'")
+        if "offtake" in m:
+            contracts = _offtake_contracts(m["offtake"])
+            settlement = "cumulative_offtake"
+        else:
+            contracts = tuple(
+                CropContract(
+                    quantity_kg_m2=float(c["quantity_kg_m2"]),
+                    due_period=int(c["due_day"]),  # daily index within the horizon
+                    price_per_kg=float(c["price_per_kg"]),
+                    shortfall_penalty_per_kg=float(c["shortfall_penalty_per_kg"]),
+                )
+                for c in m["contracts"]
             )
-            for c in m["contracts"]
-        )
+            settlement = "incremental"
         params = cls(
+            settlement=settlement,
             horizon_days=int(m["horizon_days"]),
             regime_length_days=int(m["regime_length_days"]),
             calibration_window_days=float(m["calibration_window_days"]),
@@ -159,6 +193,15 @@ class PlanningStudyParams:
         for contract in self.contracts:
             if not (1 <= contract.due_period <= self.horizon_days):
                 raise ValueError("contract due_day must be within [1, horizon_days]")
+        if self.settlement == "cumulative_offtake":
+            # the closed loop reads the cumulative position off a weekly ledger, so every
+            # delivery date must land on a regime boundary
+            for contract in self.contracts:
+                if contract.due_period % self.regime_length_days != 0:
+                    raise ValueError(
+                        f"delivery day {contract.due_period} is not a multiple of "
+                        f"regime_length_days ({self.regime_length_days})"
+                    )
 
 
 @dataclass(frozen=True)

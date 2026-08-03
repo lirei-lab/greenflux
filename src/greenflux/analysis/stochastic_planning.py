@@ -26,6 +26,16 @@ from greenflux.analysis.economics import CropContract
 from greenflux.analysis.planning_surrogate import MacroCoefficients
 from greenflux.analysis.scenarios import PlanningScenario
 
+#: How a delivery obligation is scored inside the LP.
+#:
+#: ``incremental`` — the repository's original scheme: deliver up to the contracted quantity at
+#: each due date against harvest available by then, sell whatever is left at spot, penalize the
+#: undelivered remainder.
+#: ``cumulative_offtake`` — the off-take-agreement scheme: each contract states a *cumulative*
+#: target, the whole crop is sold at the nominal price, and the asymmetric deviation cost of the
+#: contract's tolerance band is charged at every delivery date on the cumulative position.
+SETTLEMENTS = ("incremental", "cumulative_offtake")
+
 
 @dataclass(frozen=True)
 class PlanningInputs:
@@ -59,9 +69,18 @@ class PlanningInputs:
     optimize_contract_quantity: bool = False
     cvar_alpha: float = 0.2
     cvar_weight: float = 0.0
+    settlement: str = "incremental"
 
     def n_regimes(self) -> int:
         return (self.n_days + self.regime_length_days - 1) // self.regime_length_days
+
+    def __post_init__(self) -> None:
+        if self.settlement not in SETTLEMENTS:
+            raise ValueError(f"unknown settlement '{self.settlement}'; expected {SETTLEMENTS}")
+        if self.settlement == "cumulative_offtake" and self.optimize_contract_quantity:
+            raise ValueError(
+                "cumulative_offtake settles a signed contract; the quantity is not a decision"
+            )
 
 
 @dataclass(frozen=True)
@@ -172,37 +191,60 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
         biomass_rate = c.biomass_kg_per_light_mol * dli_daily + c.biomass_kg_per_co2_ppm * co2_daily
         potential_yield = inputs.initial_biomass_kg_m2 + cp.cumsum(biomass_rate)
 
-        harvest = cp.Variable(n_days, nonneg=True)
-        cumulative_harvest = cp.cumsum(harvest)
-        constraints.append(cumulative_harvest <= potential_yield)
-
-        scenario_revenue = 0.0
-        scenario_penalty = 0.0
-        cumulative_contract_delivery = 0.0
-        for contract, committed in zip(inputs.contracts, committed_out):
-            deliver = cp.Variable(nonneg=True)
-            constraints.append(
-                deliver
-                <= cumulative_harvest[contract.due_period - 1] - cumulative_contract_delivery
-            )
-            constraints.append(deliver <= committed)
-            cumulative_contract_delivery = cumulative_contract_delivery + deliver
-            scenario_revenue = scenario_revenue + contract.price_per_kg * deliver
-
-            shortfall = cp.Variable(nonneg=True)
-            constraints.append(shortfall >= committed - deliver)
-            scenario_penalty = scenario_penalty + contract.shortfall_penalty_per_kg * shortfall
-
-            delivered_out.append(deliver)
-            shortfall_out.append(shortfall)
-
-        surplus = cumulative_harvest[n_days - 1] - cumulative_contract_delivery
         spot_price = (
             scenario.spot_price_per_kg
             if getattr(scenario, "spot_price_per_kg", None) is not None
             else inputs.spot_price_per_kg
         )
-        scenario_revenue = scenario_revenue + spot_price * surplus
+
+        if inputs.settlement == "cumulative_offtake":
+            # The signed off-take agreement: the whole crop sells at the nominal price and the
+            # asymmetric deviation cost is charged on the CUMULATIVE position at every date.
+            # There is no harvest-timing decision — the position is what the plant has grown.
+            scenario_revenue = inputs.contracts[0].price_per_kg * potential_yield[n_days - 1]
+            scenario_penalty = 0.0
+            for contract in inputs.contracts:
+                realized = potential_yield[contract.due_period - 1]
+                shortfall = cp.Variable(nonneg=True)
+                surplus = cp.Variable(nonneg=True)
+                constraints.append(shortfall >= contract.lower_band_kg_m2() - realized)
+                constraints.append(surplus >= realized - contract.upper_band_kg_m2())
+                scenario_penalty = (
+                    scenario_penalty
+                    + contract.shortfall_penalty_per_kg * shortfall
+                    + contract.surplus_penalty_per_kg * surplus
+                )
+                delivered_out.append(realized)
+                shortfall_out.append(shortfall)
+        else:
+            harvest = cp.Variable(n_days, nonneg=True)
+            cumulative_harvest = cp.cumsum(harvest)
+            constraints.append(cumulative_harvest <= potential_yield)
+
+            scenario_revenue = 0.0
+            scenario_penalty = 0.0
+            cumulative_contract_delivery = 0.0
+            for contract, committed in zip(inputs.contracts, committed_out):
+                deliver = cp.Variable(nonneg=True)
+                constraints.append(
+                    deliver
+                    <= cumulative_harvest[contract.due_period - 1] - cumulative_contract_delivery
+                )
+                constraints.append(deliver <= committed)
+                cumulative_contract_delivery = cumulative_contract_delivery + deliver
+                scenario_revenue = scenario_revenue + contract.price_per_kg * deliver
+
+                shortfall = cp.Variable(nonneg=True)
+                constraints.append(shortfall >= committed - deliver)
+                scenario_penalty = (
+                    scenario_penalty + contract.shortfall_penalty_per_kg * shortfall
+                )
+
+                delivered_out.append(deliver)
+                shortfall_out.append(shortfall)
+
+            surplus = cumulative_harvest[n_days - 1] - cumulative_contract_delivery
+            scenario_revenue = scenario_revenue + spot_price * surplus
 
         # lamps offset heating: deficit = max(T - T_out - k*light, 0), still affine inside pos()
         deficit = cp.pos(

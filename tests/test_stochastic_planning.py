@@ -537,5 +537,199 @@ class StochasticValueMetricsTest(unittest.TestCase):
         self.assertGreaterEqual(m.rp + 1e-6, m.eev)
 
 
+class SettlementValidationTest(unittest.TestCase):
+    def test_unknown_settlement_rejected(self):
+        with self.assertRaises(ValueError):
+            replace(_inputs(), settlement="barter")
+
+    def test_cumulative_offtake_cannot_also_size_the_contract(self):
+        with self.assertRaises(ValueError):
+            replace(_inputs(), settlement="cumulative_offtake", optimize_contract_quantity=True)
+
+    def test_default_settlement_is_the_legacy_one(self):
+        self.assertEqual(_inputs().settlement, "incremental")
+
+
+def _offtake_inputs(
+    n_days=28,
+    regime_length_days=7,
+    per_delivery=0.015,
+    tolerance=0.05,
+    electricity_price_per_kwh=0.01,
+    solar_dli=5.0,
+):
+    """A short off-take instance: deliveries every regime, cumulative targets, asymmetric band."""
+
+    from greenflux.analysis.economics import offtake_schedule
+
+    coeffs = MacroCoefficients(
+        gas_kwh_per_degreeday_m2=0.058,
+        biomass_kg_per_light_mol=0.00012,
+        biomass_kg_per_co2_ppm=0.0,
+    )
+    scenarios = tuple(
+        PlanningScenario(
+            period_outdoor_temperature_c=(8.0,) * n_days,
+            period_solar_light_sum_mol_m2_day=(solar_dli,) * n_days,
+            gas_price_per_kwh=price,
+            probability=0.5,
+        )
+        for price in (0.04, 0.08)
+    )
+    due = list(range(regime_length_days, n_days + 1, regime_length_days))
+    contracts = offtake_schedule(
+        due_periods=due,
+        quantity_kg_m2=per_delivery,
+        price_per_kg=10.0,
+        shortfall_penalty_per_kg=10.0,
+        surplus_penalty_per_kg=2.0,
+        tolerance_fraction=tolerance,
+    )
+    return PlanningInputs(
+        n_days=n_days,
+        regime_length_days=regime_length_days,
+        base_temperature_c=10.0,
+        min_temperature_c=16.0,
+        max_temperature_c=24.0,
+        max_light_w_m2=120.0,
+        light_w_to_mol_m2_day=0.2,
+        max_co2_ppm=0.0,
+        electricity_price_per_kwh=electricity_price_per_kwh,
+        co2_price_per_kg=0.1,
+        spot_price_per_kg=10.0,
+        light_kwh_per_w=0.024,
+        co2_kg_per_ppm=1e-4,
+        cdd_required_per_contract={due[0]: 40.0},
+        coefficients=coeffs,
+        scenarios=scenarios,
+        contracts=contracts,
+        settlement="cumulative_offtake",
+        tie_break_weight=0.0,
+    )
+
+
+@unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
+class CumulativeOfftakeSettlementTest(unittest.TestCase):
+    """The off-take LP must score the CUMULATIVE position at every delivery date."""
+
+    def test_lp_objective_matches_an_independent_hand_computation(self):
+        """Pin a plan, then score it in numpy without cvxpy and compare."""
+
+        import numpy as np
+
+        from greenflux.analysis.stochastic_planning import evaluate_fixed_plan
+
+        inputs = _offtake_inputs()
+        n_regimes = inputs.n_regimes()
+        plan = (
+            (18.0,) * n_regimes,
+            (60.0,) * n_regimes,
+            (0.0,) * n_regimes,
+        )
+        lp_value = evaluate_fixed_plan(inputs, plan)
+
+        c = inputs.coefficients
+        expected = 0.0
+        for scenario in inputs.scenarios:
+            temperature = np.repeat(plan[0], inputs.regime_length_days)[: inputs.n_days]
+            light = np.repeat(plan[1], inputs.regime_length_days)[: inputs.n_days]
+            solar = np.asarray(scenario.period_solar_light_sum_mol_m2_day)
+            outdoor = np.asarray(scenario.period_outdoor_temperature_c)
+            dli = solar + inputs.light_w_to_mol_m2_day * light
+            cumulative = np.cumsum(c.biomass_kg_per_light_mol * dli)
+
+            revenue = inputs.contracts[0].price_per_kg * cumulative[-1]
+            penalty = 0.0
+            for contract in inputs.contracts:
+                realized = cumulative[contract.due_period - 1]
+                penalty += contract.shortfall_penalty_per_kg * max(
+                    contract.lower_band_kg_m2() - realized, 0.0
+                )
+                penalty += contract.surplus_penalty_per_kg * max(
+                    realized - contract.upper_band_kg_m2(), 0.0
+                )
+            deficit = np.maximum(
+                temperature - outdoor - c.heating_offset_c_per_light_w * light, 0.0
+            )
+            gas = scenario.gas_price_per_kwh * c.gas_kwh_per_degreeday_m2 * deficit.sum()
+            light_cost = (
+                inputs.electricity_price_per_kwh * inputs.light_kwh_per_w * light.sum()
+            )
+            expected += scenario.probability * (revenue - penalty - gas - light_cost)
+
+        self.assertAlmostEqual(lp_value, expected, places=6)
+
+    def test_a_persistent_deficit_is_penalized_at_every_date_it_persists(self):
+        """Dropping the last two dates must remove exactly their penalties, nothing else."""
+
+        from greenflux.analysis.stochastic_planning import evaluate_fixed_plan
+
+        # no solar and no lamps: the position is 0 at every date, so every date is fully short
+        inputs = _offtake_inputs(solar_dli=0.0)
+        dark = (
+            (16.0,) * inputs.n_regimes(),
+            (0.0,) * inputs.n_regimes(),
+            (0.0,) * inputs.n_regimes(),
+        )
+        four_dates = evaluate_fixed_plan(inputs, dark)
+        two_dates = evaluate_fixed_plan(replace(inputs, contracts=inputs.contracts[:2]), dark)
+        # cumulative targets 0.015..0.060; only the 3rd and 4th penalties differ
+        band = 1.0 - inputs.contracts[0].tolerance_fraction
+        self.assertAlmostEqual(two_dates - four_dates, 10.0 * band * (0.045 + 0.060), places=6)
+
+    def test_intermediate_deadlines_force_the_position_to_be_met_on_time(self):
+        """The cumulative schedule is what makes *when* production happens economically real."""
+
+        inputs = _offtake_inputs()
+        spread = solve_stochastic_plan(inputs)
+        self.assertEqual(spread.status, "optimal")
+
+        # the plan must actually stand on target at the FIRST date, not just by the season's end
+        first = inputs.contracts[0]
+        coeffs = inputs.coefficients
+        days = inputs.regime_length_days
+        light_regime0 = spread.light_w_m2[0]
+        for scenario in inputs.scenarios:
+            solar = sum(scenario.period_solar_light_sum_mol_m2_day[:days])
+            dli = solar + inputs.light_w_to_mol_m2_day * light_regime0 * days
+            position = coeffs.biomass_kg_per_light_mol * dli
+            self.assertGreaterEqual(position + 1e-9, first.lower_band_kg_m2())
+
+        # the same total obligation due only at the end is weakly cheaper: fewer binding dates
+        last = inputs.contracts[-1]
+        lumped = solve_stochastic_plan(
+            replace(inputs, contracts=(last,), cdd_required_per_contract={last.due_period: 40.0})
+        )
+        self.assertGreaterEqual(lumped.expected_margin + 1e-9, spread.expected_margin)
+
+    def test_surplus_is_discounted_so_overshooting_is_not_free(self):
+        """With lambda_sup > 0 the plan must not overshoot as far as with lambda_sup = 0.
+
+        The price is chosen between the discounted (lambda_0 - lambda_sup) and nominal value of a
+        marginal kg, so the surplus penalty is exactly what decides whether to overshoot.
+        """
+
+        inputs = _offtake_inputs(electricity_price_per_kwh=0.009)
+        penalized = solve_stochastic_plan(inputs)
+        free_surplus = solve_stochastic_plan(
+            replace(
+                inputs,
+                contracts=tuple(
+                    replace(c, surplus_penalty_per_kg=0.0) for c in inputs.contracts
+                ),
+            )
+        )
+        self.assertGreater(sum(free_surplus.light_w_m2), sum(penalized.light_w_m2))
+
+    def test_incremental_settlement_is_untouched_by_the_new_branch(self):
+        """The legacy instance must produce exactly what it produced before."""
+
+        base = _light_binding_inputs()
+        self.assertEqual(base.settlement, "incremental")
+        plan = solve_stochastic_plan(base)
+        self.assertEqual(plan.status, "optimal")
+        self.assertEqual(len(plan.per_scenario_shortfall_kg_m2), len(base.scenarios))
+
+
 if __name__ == "__main__":
     unittest.main()

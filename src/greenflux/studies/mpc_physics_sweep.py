@@ -14,16 +14,24 @@ MODES = ("open_loop", "stochastic_mpc", "deterministic_mpc")
 
 
 def aggregate_physics_results(per_path: dict) -> dict:
-    """Aggregate per-path realized margins into means, tails and PAIRED standard errors.
+    """Aggregate per-path realized outcomes into means, tails and PAIRED standard errors.
 
     Modes are compared on the *same* paths (common random numbers), so the differences are paired
     — which is what makes a modest number of expensive physics paths informative.
+
+    Each ``per_path[i][mode]`` is either a bare margin (the legacy single-number payload) or the
+    flattened season record of :func:`_picklable_outcome`; the richer payload additionally yields
+    the cost decomposition and the delivery-reliability view.
     """
 
     if not per_path:
         raise ValueError("per_path must be non-empty")
     order = sorted(per_path)
-    margins = {mode: [per_path[i][mode] for i in order] for mode in MODES}
+    outcomes = {mode: [per_path[i][mode] for i in order] for mode in MODES}
+    margins = {
+        mode: [v if isinstance(v, (int, float)) else v["realized_margin"] for v in values]
+        for mode, values in outcomes.items()
+    }
 
     def _mean(xs):
         return sum(xs) / len(xs)
@@ -34,7 +42,7 @@ def aggregate_physics_results(per_path: dict) -> dict:
     feedback = [s - o for s, o in zip(margins["stochastic_mpc"], margins["open_loop"])]
     stochastic = [s - d for s, d in zip(margins["stochastic_mpc"], margins["deterministic_mpc"])]
     wins = sum(1 for x in stochastic if x >= 0.0)
-    return {
+    aggregated = {
         "n_paths": len(order),
         "per_mode_mean": {m: _mean(v) for m, v in margins.items()},
         "per_mode_std": {
@@ -46,6 +54,54 @@ def aggregate_physics_results(per_path: dict) -> dict:
         "value_of_stochastic_in_loop_mean": _mean(stochastic),
         "value_of_stochastic_in_loop_se": _se(stochastic),
         "stochastic_win_rate": wins / len(order),
+    }
+    economics = {m: _mean_economics(v) for m, v in outcomes.items()}
+    reliability = {m: _reliability(v) for m, v in outcomes.items()}
+    if any(economics.values()):
+        aggregated["per_mode_economics"] = economics
+    if any(reliability.values()):
+        aggregated["per_mode_reliability"] = reliability
+        aggregated["shortfall_probability_gain"] = (
+            reliability["deterministic_mpc"]["delivery_shortfall_probability"]
+            - reliability["stochastic_mpc"]["delivery_shortfall_probability"]
+        )
+    return aggregated
+
+
+_COST_KEYS = ("revenue", "penalty", "gas_cost", "electricity_cost", "co2_cost")
+
+
+def _mean_economics(values) -> dict:
+    records = [v for v in values if isinstance(v, dict) and v.get("revenue") is not None]
+    if not records:
+        return {}
+    out = {key: sum(r[key] for r in records) / len(records) for key in _COST_KEYS}
+    out["resource_cost"] = out["gas_cost"] + out["electricity_cost"] + out["co2_cost"]
+    return out
+
+
+def _reliability(values) -> dict:
+    """The constraint-satisfaction view: how often a delivery date is missed, and by how much."""
+
+    seasons = [v for v in values if isinstance(v, dict) and v.get("deliveries")]
+    if not seasons:
+        return {}
+    events = [d for s in seasons for d in s["deliveries"]]
+    return {
+        "n_delivery_events": len(events),
+        "delivery_shortfall_probability": sum(
+            1 for d in events if d["shortfall_kg_m2"] > 0.0
+        )
+        / len(events),
+        "season_shortfall_probability": sum(
+            1 for s in seasons if any(d["shortfall_kg_m2"] > 0.0 for d in s["deliveries"])
+        )
+        / len(seasons),
+        "mean_absolute_delivery_deviation_kg_m2": sum(
+            abs(d["realized"] - d["target"]) for d in events
+        )
+        / len(events),
+        "mean_shortfall_kg_m2": sum(d["shortfall_kg_m2"] for d in events) / len(events),
     }
 
 
@@ -61,8 +117,6 @@ def _run_one_path(payload):
     )
 
     # imported here so the parent does not pay for them at module import time
-    from dataclasses import replace
-
     from greenflux.analysis.receding_horizon import StepOutcome, WeekSetpoints, run_closed_loop
     from greenflux.analysis.scenarios import (
         aggregate_weather_to_periods,
@@ -86,6 +140,7 @@ def _run_one_path(payload):
         _degree_days,
         _initial_crop_state,
         _planning_inputs,
+        _remaining_offtake,
         _resolve_project,
         _forecast_center,
         _resolve_weather,
@@ -120,7 +175,6 @@ def _run_one_path(payload):
     )
     t0 = realized_weather.records[0].time_s
     n_weeks = p.horizon_days // p.regime_length_days
-    contract = p.contracts[0]
 
     def step_week(sim_state, setpoints, week):
         week_start = t0 + week * p.regime_length_days * 86400.0
@@ -159,20 +213,25 @@ def _run_one_path(payload):
     # the planner never sees the realized path: it re-plans from its own belief + banked state
     def make_plan_remaining(stochastic, forecast_path=None):
         def plan_remaining(week, banked_biomass, banked_dd):
-            remaining = days[week * p.regime_length_days :]
-            centre = _forecast_center(remaining, forecast_path, week, p)
+            remaining_days = days[week * p.regime_length_days :]
+            centre = _forecast_center(remaining_days, forecast_path, week, p)
             scenarios = _sample_planning_scenarios(centre, p, seed=p.seed + week)
             if not stochastic:
                 scenarios = (_mean_scenario(scenarios),)
-            due = min(len(remaining), max(1, contract.due_period - week * p.regime_length_days))
+            remaining = _remaining_offtake(
+                p.contracts,
+                week=week,
+                regime_length_days=p.regime_length_days,
+                n_remaining=len(remaining_days),
+            )
             plan = solve_stochastic_plan(
                 _planning_inputs(
                     p,
                     coeffs,
                     scenarios,
-                    n_days=len(remaining),
-                    contracts=(replace(contract, due_period=due),),
-                    cdd_required_per_contract={due: p.cdd_required},
+                    n_days=len(remaining_days),
+                    contracts=remaining,
+                    cdd_required_per_contract={remaining[0].due_period: p.cdd_required},
                     initial_biomass_kg_m2=banked_biomass,
                     initial_degree_days=banked_dd,
                 )
@@ -199,7 +258,8 @@ def _run_one_path(payload):
         )
 
     economics = dict(
-        contract=contract,
+        contracts=p.contracts,
+        settlement=p.settlement,
         spot_price_per_kg=p.spot_price_per_kg,
         gas_price_per_kwh=path.gas_price_per_kwh,
         electricity_price_per_kwh=p.electricity_price_per_kwh,
@@ -208,22 +268,47 @@ def _run_one_path(payload):
         co2_kg_per_ppm=p.co2_kg_per_ppm,
         week_days=float(p.regime_length_days),
     )
-    margins = {}
+    outcomes = {}
     for mode, stochastic in (
         ("open_loop", True),
         ("stochastic_mpc", True),
         ("deterministic_mpc", False),
     ):
-        margins[mode] = run_closed_loop(
-            mode=mode,
-            n_weeks=n_weeks,
-            initial_state=_initial_crop_state(),
-            plan_open_loop=plan_open_loop,
-            plan_remaining=make_plan_remaining(stochastic, path),
-            step_week=step_week,
-            **economics,
-        ).realized_margin
-    return path_index, margins
+        outcomes[mode] = _picklable_outcome(
+            run_closed_loop(
+                mode=mode,
+                n_weeks=n_weeks,
+                initial_state=_initial_crop_state(),
+                plan_open_loop=plan_open_loop,
+                plan_remaining=make_plan_remaining(stochastic, path),
+                step_week=step_week,
+                **economics,
+            )
+        )
+    return path_index, outcomes
+
+
+def _picklable_outcome(result) -> dict:
+    """Flatten one executed season into plain data to cross the process boundary."""
+
+    return {
+        "realized_margin": result.realized_margin,
+        "realized_biomass_kg_m2": result.realized_biomass_kg_m2,
+        "revenue": None if result.economics is None else result.economics.revenue,
+        "penalty": None if result.economics is None else result.economics.penalty,
+        "gas_cost": None if result.economics is None else result.economics.gas_cost,
+        "electricity_cost": None if result.economics is None else result.economics.light_cost,
+        "co2_cost": None if result.economics is None else result.economics.co2_cost,
+        "deliveries": [
+            {
+                "due_day": d.due_period,
+                "target": d.cumulative_target_kg_m2,
+                "realized": d.cumulative_yield_kg_m2,
+                "shortfall_kg_m2": d.shortfall_kg_m2,
+            }
+            for d in result.per_delivery
+        ],
+    }
 
 
 def run_physics_sweep(

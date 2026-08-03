@@ -104,6 +104,63 @@ class PlanningParamsTest(unittest.TestCase):
             )
 
 
+def _offtake_params(**over):
+    block = dict(
+        first_delivery_day=56, interval_days=7, n_deliveries=9, quantity_kg_m2=0.02,
+        price_per_kg=10.0, shortfall_penalty_per_kg=10.0, surplus_penalty_per_kg=2.0,
+        tolerance_fraction=0.05,
+    )
+    block.update(over.pop("offtake", {}))
+    params = _planning_params(horizon_days=112, **over)
+    params.pop("contracts")
+    params["offtake"] = block
+    return params
+
+
+class OfftakeParamsTest(unittest.TestCase):
+    """A study declares the agreement, not one contract entry per delivery date."""
+
+    def test_offtake_block_expands_to_cumulative_targets(self):
+        p = PlanningStudyParams.from_mapping(_offtake_params())
+        self.assertEqual(p.settlement, "cumulative_offtake")
+        self.assertEqual(len(p.contracts), 9)
+        self.assertEqual([c.due_period for c in p.contracts][:3], [56, 63, 70])
+        self.assertAlmostEqual(p.contracts[0].quantity_kg_m2, 0.02)
+        self.assertAlmostEqual(p.contracts[-1].quantity_kg_m2, 0.18)
+        self.assertAlmostEqual(p.contracts[0].tolerance_fraction, 0.05)
+        self.assertAlmostEqual(p.contracts[0].surplus_penalty_per_kg, 2.0)
+
+    def test_plain_contracts_still_mean_incremental_settlement(self):
+        self.assertEqual(PlanningStudyParams.from_mapping(_planning_params()).settlement,
+                         "incremental")
+
+    def test_supplying_both_forms_rejected(self):
+        params = _offtake_params()
+        params["contracts"] = [{"quantity_kg_m2": 1.0, "due_day": 84, "price_per_kg": 1.0,
+                                "shortfall_penalty_per_kg": 1.0}]
+        with self.assertRaises(ValueError):
+            PlanningStudyParams.from_mapping(params)
+
+    def test_supplying_neither_form_rejected(self):
+        params = _planning_params()
+        params.pop("contracts")
+        with self.assertRaises(ValueError):
+            PlanningStudyParams.from_mapping(params)
+
+    def test_delivery_off_the_regime_grid_rejected(self):
+        with self.assertRaises(ValueError):
+            PlanningStudyParams.from_mapping(_offtake_params(offtake={"first_delivery_day": 55}))
+
+    def test_delivery_beyond_the_horizon_rejected(self):
+        with self.assertRaises(ValueError):
+            PlanningStudyParams.from_mapping(_offtake_params(offtake={"n_deliveries": 20}))
+
+    def test_nonpositive_schedule_rejected(self):
+        for bad in ({"n_deliveries": 0}, {"interval_days": 0}):
+            with self.assertRaises(ValueError):
+                PlanningStudyParams.from_mapping(_offtake_params(offtake=bad))
+
+
 class AnomalyParamsTest(unittest.TestCase):
     def test_parses_valid(self):
         p = AnomalyStudyParams.from_mapping(_anomaly_params())

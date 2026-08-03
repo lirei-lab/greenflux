@@ -1,0 +1,247 @@
+# Study: two-layer stochastic SHMPC under off-take agreements — external replication
+
+`type: stochastic_mpc` · project `greenlight_led_bleiswijk` · config [`study.json`](study.json)
+
+This study **replicates an external manuscript's central comparison on this repository's
+validated plant** and reports whether its headline number survives. The source is
+`studies/Two_layer_stochastic_model_predictive_control_for_greenhouse_under_off_take_agreements_and_weather_uncertainty.zip`
+— a LaTeX manuscript with figures and BibTeX, **no code**. That archive is the author's work and
+is deliberately **not tracked** here (see `.gitignore`); every parameter this study needs was read
+out of it and recorded in
+[`../../docs/external_paper_case_study_parameters.md`](../../docs/external_paper_case_study_parameters.md),
+with line references, so the study is reproducible without it. Everything here is a reimplementation
+from the paper's equations; nothing was ported from the authors' implementation, because none
+was shipped. See [`../../docs/external_paper_validation_plan.md`](../../docs/external_paper_validation_plan.md)
+for the plan this executes, and [`../../docs/studies.md`](../../docs/studies.md) for the schema.
+
+## What the paper claims
+
+A two-layer hierarchical controller for a tomato greenhouse under an off-take contract: an upper
+**shrinking-horizon** stochastic MPC choosing climate setpoints to minimise electricity, CO2 and
+expected contractual penalties, and a lower receding-horizon MPC tracking them. Against a
+**deterministic** SHMPC baseline over 150 out-of-sample weather realisations it reports
+electricity **−13.93 %**, CO2 **−22.41 %**, penalties **−27.88 %** and total profit **+20.98 %**,
+all with p < 0.001 and narrow, non-overlapping 95 % confidence intervals.
+
+The formulation is sound. The energy and vapour balances are standard, the contract set and
+cumulative yield target are cleanly defined, and mapping delivery days onto hourly indices is the
+right way to join the two timescales. **The question this study asks is not whether the paper's
+arithmetic is right — it is whether a metric of that kind survives a change of plant.**
+
+## Why this repository is the place to ask
+
+Every headline number in the paper is an **expected margin**: a cost mean over weather
+realisations. That is precisely the class of metric that collapsed here.
+[`../mpc_led_demo/README.md`](../mpc_led_demo/README.md) records `value_of_feedback` measured six
+times while nine physics defects were fixed; it moved 0.47 units against an effect size of ~±0.2
+until it reached statistical zero. The paper's Welch t-tests and confidence intervals do not
+address this: they measure dispersion **across weather realisations with the plant held fixed**,
+and say nothing about sensitivity to plant misspecification. A +20.98 % with a tight interval can
+still evaporate when the plant changes.
+
+## What was reimplemented
+
+| paper | here |
+|---|---|
+| upper-layer shrinking-horizon stochastic MPC | `analysis/stochastic_planning` re-solved each regime over the remaining horizon |
+| deterministic SHMPC baseline | the same planner handed the mean scenario (`deterministic_mpc`) |
+| off-take schedule with cumulative targets `Y_d^target` | `economics.offtake_schedule` — contracts carry the **cumulative** target so a shrinking horizon cannot forget a missed obligation |
+| asymmetric penalty `f_penalty,α` with dead band | `economics.offtake_settlement`, `settlement="cumulative_offtake"` in both the LP and the scorer |
+| Monte Carlo over out-of-sample realisations | `monte_carlo_modes` (surrogate plant) and `mpc_physics_sweep` (full physics), paired on common random numbers |
+| lower-layer RHMPC setpoint tracker | a PI heating actuator driving the full-physics simulator (see *Deviations*) |
+
+The paper's plant is a lumped three-state balance — temperature, absolute humidity, CO2 — with
+heating, solar, lamps, envelope, transpiration, ventilation and cover condensation. Every one of
+those terms exists in `systems/greenhouse_unit.py`, which is a validated superset: 2.17 °C (LED)
+and 2.34 °C (HPS) out-of-sample RMSE against measured Bleiswijk data.
+
+## Deviations, and why
+
+These are declared rather than buried: a replication that quietly changes the question answers a
+different one.
+
+| paper | here | why |
+|---|---|---|
+| 120-day cycle, 16 Dec 2019 – 14 Apr 2020 | 112 days of the GreenLight LED Bleiswijk winter season | the measured feed covers 112 days = 16 whole regimes |
+| 9 deliveries from day 60 of 120 | 9 deliveries from day 56 of 112 | the same fraction of the cycle, aligned to the regime grid |
+| `M_d` = 31.25 kg over 62.5 m² = 0.5 kg/m² per delivery | 0.045 kg/m² per delivery | this repository's crop state is a **dry-biomass proxy**, not fresh fruit weight. Sized from a measured ceiling — see *Sizing* |
+| λ0 = 10 $/kg, λ_inf = 10, λ_sup = 2 | 95 / 95 / 19 | identical **ratios** (1.0 and 0.2); the level is set so resource cost is ~58 % of contract income, matching the paper's own balance |
+| Time-of-Use electricity (0.55 peak / 0.05 off-peak) | flat 0.05 | the planning layer here runs at **daily** resolution and cannot see an intraday tariff. This removes the paper's load-shifting mechanism |
+| planner re-solved every 24 h, hourly setpoints | re-solved every 7 days, piecewise-constant weekly regimes | the repository's planning layer commits weekly tactical setpoints (the tomato truss rhythm) |
+| lower layer is an RHMPC tracking `x_ref` and `u_ref` | a PI heating actuator tracking the committed temperature | the paper's lower layer is **identical in both variants**, so it is a common tracking layer; the comparison is unaffected in kind, though not in magnitude |
+| CO2 is an active lever | **inert** | the macro surrogate's `biomass_kg_per_co2_ppm` fits to exactly 0.0, because `_calibrate_macro` never varies CO2 between calibration runs. The paper's −22.41 % CO2 result is therefore **out of scope here** — see *Limitations* |
+| 150 out-of-sample realisations | 150 on the surrogate plant, 16 on the full-physics plant | a full-physics path costs ~4 orders more; 16 is what is affordable, and its paired standard error is reported |
+
+## Sizing the contract, on evidence
+
+The plan that commissioned this work warns that a margin comparison is sensitive to the price
+ratio — this repository already had one headline collapse from 105 % to 2–4 % when an unrealistic
+contract-to-spot ratio was corrected. So the obligation was measured, not transplanted.
+
+Cumulative production over this season, from the calibrated macro surrogate:
+
+| lamps | season total (kg/m², dry proxy) | largest sustainable equal-increment schedule |
+|---|---|---|
+| none | 0.091 | 0.010 /delivery |
+| 60 W | 0.313 | 0.035 /delivery |
+| 120 W (capacity) | 0.463 | 0.051 /delivery |
+
+The chosen **0.045 kg/m² per delivery (0.405 kg/m² total)** is **87 % of the measured ceiling**. It
+needs ≈ 101 W of average supplemental light (84 % of installed capacity) and leaves only 13 %
+headroom at the final delivery date, so a bad season produces genuine misses. That is the regime
+the paper's own case study sits in: its perfect-foresight benchmark just meets the target and the
+two MPC variants fall a few percent short.
+
+**A first sizing was measured and rejected.** At 0.03 kg/m² per delivery (58 % of the ceiling) a
+pilot run returned `delivery_shortfall_probability = 0` in nearly every cell — the obligation was
+never missed, so the constraint-satisfaction comparison had no resolution at all, and the only
+penalty still active was the *surplus* side. That is the opposite of the paper's regime, where
+shortfall dominates. The target was raised on that evidence rather than left to produce a
+comparison of zeroes.
+
+| headroom at each delivery date, at full lamps | | | | | | | | |
+|---|---|---|---|---|---|---|---|---|
+| day 56 | 63 | 70 | 77 | 84 | 91 | 98 | 105 | 112 |
+| 81 % | 66 % | 54 % | 44 % | 35 % | 28 % | 22 % | 17 % | **13 %** |
+
+## Results
+
+Run `results/20260803T173503Z/`, 150 surrogate-plant paths and 16 full-physics paths drawn from
+the same seed (the physics paths are the first 16 of the same draw, so the two plants are compared
+on **identical weather**). Margins in currency/m².
+
+### The headline: +20.98 % does not survive, and the two plants disagree on its sign
+
+| | deterministic | stochastic | profit gain | paired `vos` | paper |
+|---|---|---|---|---|---|
+| **surrogate plant** (n=150) | 13.517 | 13.459 | **−0.43 %** | −0.058 ± 0.019 (**−3.1 σ**) | +20.98 % |
+| **full-physics plant** (n=16) | 11.869 | 12.260 | **+3.29 %** | +0.390 ± 0.069 (**+5.6 σ**) | +20.98 % |
+
+Neither of these is noise. Same planner, same weather paths, same seeds, same contract — the only
+thing that changes is the plant, and the effect **flips sign with high confidence on both sides**:
+significantly *negative* on the surrogate, significantly *positive* on the physics. The
+`surrogate_bias` between them is 1.2–4.3 margin units, i.e. **the disagreement between plants is
+3–10× the effect being measured.**
+
+That is the answer to the question this study was built to ask. The paper's Welch t-tests and
+confidence intervals are computed correctly; they are simply measuring the wrong axis. Its
+reported interval on profit (±0.06 on 20.47) is narrower than the gap a change of plant opens up
+here.
+
+### The mechanism the paper proposes does not reproduce
+
+Every subsidiary claim comes out with the **opposite sign** on both plants:
+
+| metric, stochastic vs deterministic | paper | surrogate | physics |
+|---|---|---|---|
+| total profit | **+20.98 %** | −0.43 % | +3.29 % |
+| electricity cost | **−13.93 %** | +1.34 % | +1.72 % |
+| contractual penalty | **−27.88 %** | +4.56 % | +1.16 % |
+| total income | −1.54 % | +1.02 % | +1.46 % |
+| CO2 cost | −22.41 % | *(inert — see limitations)* | *(inert)* |
+
+The paper attributes its gain to the stochastic planner issuing "more cautious setpoints", so it
+spends less on electricity and CO2 and incurs smaller penalties. Here the stochastic plan spends
+**more** electricity and pays **more** penalty; where it wins at all (physics plant) it wins by
+producing and selling **more**, not by economising. The sign of the claimed gain is reproduced on
+one plant; the causal story behind it is reproduced on neither.
+
+### The constraint-satisfaction version: the hopeful hypothesis is not confirmed
+
+The plan that commissioned this work expected shortfall probability to be the durable metric — if
+the margin gain shrank but the reliability gain held, the paper's conclusion would survive in a
+stronger form. **It does not hold.**
+
+| | P(shortfall per delivery) det → stoch | relative | P(any miss in a season) det → stoch | mean abs deviation (kg/m²) det / stoch |
+|---|---|---|---|---|
+| surrogate | 0.0815 → 0.0726 | **−10.9 %** | 0.593 → 0.533 | 0.0500 / 0.0526 |
+| physics | 0.1111 → 0.1111 | **0.0 %** | 1.000 → 1.000 | 0.0516 / 0.0538 |
+
+On the surrogate the reliability gain is real but modest; on the physics plant it is exactly zero.
+Note also that the paper's own accuracy metric — mean absolute deviation from target — is
+*marginally worse* for the stochastic plan on both plants (0.0526 vs 0.0500; 0.0538 vs 0.0516),
+where the paper reports it clearly better (0.0376 vs 0.0539).
+
+**Why the physics reliability figures are identical, and what it means.** On the full-physics
+plant the *only* missed date is the final one, day 112, and both MPC variants miss it in **every
+single season** — hence P = 1/9 exactly and a season-level probability of 1.0. The per-delivery
+trace shows why:
+
+```
+day        56     63     70     77     84     91     98    105    112
+target  0.045  0.090  0.135  0.180  0.225  0.270  0.315  0.360  0.405
+stoch   0.163  0.186  0.220  0.247  0.271  0.297  0.314  0.353  0.380  <- MISS
+        excess excess excess excess excess excess   ok     ok
+lamps (W/week)  67  35  84  59  35  31   0   7  119 120 120 120 120 120 120 120
+```
+
+The planner idles the lamps in weeks 7–8 because its surrogate says it is comfortably ahead; the
+physics plant then under-produces relative to that surrogate, and by the time the error is visible
+the lamps are **saturated at 120 W for the final eight weeks** and cannot recover. Deterministic
+and stochastic make the identical mistake, because **the error is in the model, not in the
+representation of the uncertainty** — and a stochastic MPC hedges against weather, not against
+model bias. This is the single most useful result on this page.
+
+### Open-loop is the odd one out
+
+| plant | open-loop margin | penalty | P(miss) |
+|---|---|---|---|
+| surrogate | 12.211 | 9.95 | 0.064 |
+| physics | 7.950 | **17.69** | **0.000** |
+
+On the physics plant the open-loop plan is the *only* one that never misses a delivery — it
+commits high light up front and runs it — but it pays the worst margin by far, because the whole
+of its 17.69 penalty is **surplus**, not shortfall: it overshoots the cumulative schedule at every
+date and is discounted for it. Reliability and margin genuinely trade against each other here, and
+which one a grower should buy is a decision the expected-margin framing cannot express.
+
+## Limitations
+
+- **The season's solar trend is the mirror image of the paper's.** This GreenLight season runs
+  autumn into winter, with daily light integral **falling** from 9.72 to 6.56 mol/m²/day; the
+  paper's 16 Dec – 14 Apr has light **rising** through the cycle. An equal-increment contract
+  (constant `M_d`, as the paper specifies) fits a decelerating season badly, which is exactly the
+  early-surplus / late-shortfall pattern seen above. A schedule shaped to the season would be
+  kinder to every strategy, but it would no longer be the paper's contract.
+- **The CO2 lever is inert.** `_calibrate_macro` never varies CO2 between calibration runs, so
+  `biomass_kg_per_co2_ppm` is structurally unidentifiable and fits to exactly 0.0. Every mode
+  reports `co2_cost = 0`. The paper's −22.41 % CO2 result is out of scope here, not refuted.
+- **16 physics paths, not 150.** A full-physics path costs ~4 orders of magnitude more than a
+  surrogate path. The paired standard error is reported so the precision is explicit, but the
+  physics estimate is the coarser of the two.
+- **No perfect-foresight benchmark.** The paper's third arm is not reproduced; `open_loop` is a
+  commit-once baseline, not a perfect-information one.
+- **No Time-of-Use tariff**, so the paper's load-shifting mechanism — which is where a good part
+  of its electricity saving comes from — cannot appear here at all. This is the deviation most
+  likely to explain the electricity-cost sign disagreement.
+- **Dry-biomass proxy.** Yield is total plant dry biomass, not harvested fresh fruit; the paper's
+  harvest index is folded into the price.
+- Inherits the planning study's surrogate limitations (fixed coefficients, no in-loop
+  re-calibration).
+
+## What this says about the paper
+
+Nothing here impugns the manuscript's mathematics, and the effort should not be read as an attack.
+The formulation is coherent, the statistics are correctly computed, and the contract model is
+cleanly stated. The finding is narrower and more uncomfortable: **the reported effect sizes are
+smaller than this system's sensitivity to how the plant is specified.** A +20.98 % profit gain with
+a ±0.06 confidence interval, measured with the plant held fixed, is not evidence that the gain
+would survive a different plant — and here the same comparison lands at −0.43 % or +3.29 %
+depending only on which of two plants executes it.
+
+The constructive suggestion the plan hoped to make — *report shortfall probability alongside
+expected penalty, because it is more robust* — **is not supported by this evidence** and should
+not be offered as though it were. What the evidence does support is narrower: report the
+comparison on more than one plant, because on this system that is the axis that decides the answer.
+
+## Reproduce
+
+```bash
+uv run --extra simulation --extra planning \
+  greenflux study run studies/offtake_two_layer/study.json
+```
+
+Implementation: `greenflux.studies.runners.run_stochastic_mpc_study` +
+`greenflux.analysis.receding_horizon` (closed loop, `settlement="cumulative_offtake"`) +
+`greenflux.analysis.stochastic_planning` (the per-regime LP) +
+`greenflux.studies.mpc_physics_sweep` (the full-physics Monte Carlo).

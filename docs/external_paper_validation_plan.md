@@ -1,5 +1,16 @@
 # Validating an external two-layer stochastic MPC paper on this platform
 
+> **EXECUTED 2026-08-03 → [`../studies/offtake_two_layer/`](../studies/offtake_two_layer/).**
+> Headline: the +20.98 % profit gain **does not survive**. The same comparison lands at
+> **−0.43 % (−3.1 σ)** on the surrogate plant and **+3.29 % (+5.6 σ)** on the full-physics plant —
+> it flips sign, confidently, on nothing but a change of plant. Point 3's hopeful hypothesis
+> (shortfall probability is the robust metric) is **not confirmed**: the reliability gain is
+> −10.9 % on one plant and exactly 0.0 % on the other.
+>
+> Two things in the plan below turned out not to be executable as written; see *Corrections* at
+> the end. Parameters read out of the manuscript are recorded in
+> [`external_paper_case_study_parameters.md`](external_paper_case_study_parameters.md).
+
 Source: `studies/Two_layer_stochastic_model_predictive_control_for_greenhouse_under_off_take_agreements_and_weather_uncertainty.zip` — a LaTeX manuscript (Elsevier `cas-dc`), not code.
 
 ## What it proposes
@@ -90,3 +101,37 @@ holds, the paper's conclusion survives in a stronger form than it currently clai
   an unrealistic contract-to-spot price ratio was corrected.
 - Freeze the tree before running any batch, and verify each actuator moves its cost before reading
   any violation or penalty number. Both rules were bought with real mistakes here.
+
+## Corrections, from executing it
+
+Recorded so the plan is not read as if it were followed literally.
+
+1. **Point 2 was not executable as written.** "Re-run with the nine corrected defects toggled"
+   assumes a toggle that does not exist — those defects were fixed and committed, and
+   re-introducing them would mean deliberately corrupting a validated plant. The same question was
+   answered through the axis that *is* available and is stronger: run the identical comparison on
+   two plants (the planner's own linear surrogate, which is the paper's own setup with plant and
+   model identical, versus the full-physics simulator with mismatch present), paired on common
+   random numbers. That is what produced the sign flip.
+
+2. **Point 3's premise did not hold.** The plan expected shortfall probability to be the robust
+   metric and framed the result as constructive advice to the authors on that basis. The
+   measurement does not support it. The advice that *is* supported is different and narrower:
+   report the comparison on more than one plant.
+
+3. **The verification rule in the practical notes paid off immediately, on CO2.** The macro
+   surrogate's `biomass_kg_per_co2_ppm` fits to exactly 0.0 because `_calibrate_macro` never varies
+   CO2 between calibration runs — the coefficient is structurally unidentifiable. The paper's
+   −22.41 % CO2 claim is therefore out of scope here rather than refuted, and any CO2 number this
+   platform reported without that check would have been meaningless.
+
+4. **The contract had to be sized twice.** A first sizing at 0.03 kg/m² per delivery left
+   `P(shortfall) = 0` almost everywhere, so the point-3 comparison would have been a table of
+   zeroes and the only live penalty was the surplus side — the opposite of the paper's regime. It
+   was raised to 0.045 (87 % of the measured plant ceiling) on that evidence. Both sizings are
+   documented in the study.
+
+5. **One limitation the plan did not anticipate.** This repository's GreenLight season runs autumn
+   into winter with *falling* daily light (9.72 → 6.56 mol/m²/day); the paper's Dec–Apr cycle has
+   *rising* light. The paper's equal-increment contract is anti-matched to a decelerating season,
+   which drives the early-surplus / late-shortfall pattern the results show.

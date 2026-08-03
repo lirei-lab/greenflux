@@ -231,6 +231,30 @@ and reports a `monte_carlo` block alongside the `single_physics_path` anchor: pe
 std / worst realized margin, `value_of_feedback_mean`, `value_of_stochastic_in_loop_mean`, and
 the `stochastic_win_rate` — the expectation-over-paths lens that a single path cannot give.
 
+### Settlement: `incremental` (default) vs `cumulative_offtake`
+
+A study declares its delivery obligation in one of two mutually exclusive forms, and the form
+picks the settlement used by **both** the LP and the realized scorer (they must agree, or the
+loop optimises one contract and is graded on another):
+
+- `contracts: [...]` → `incremental`. One quantity due by one date; deliver up to it against the
+  harvest available by then, sell the surplus at `spot_price_per_kg`, penalize the undelivered
+  remainder. This is the original scheme and every pre-existing study uses it.
+- `offtake: {...}` → `cumulative_offtake`. An off-take agreement: `n_deliveries` of
+  `quantity_kg_m2` every `interval_days` from `first_delivery_day`. Targets **accumulate**, the
+  whole crop is sold at `price_per_kg`, and an asymmetric piecewise-linear penalty applies at
+  every date around a `tolerance_fraction` dead band — `shortfall_penalty_per_kg` below it,
+  `surplus_penalty_per_kg` above. Because the target is cumulative, a deficit is charged again at
+  every date it persists, and being ahead at one date is still being ahead at the next. Delivery
+  dates must land on regime boundaries (the position is read off the weekly ledger).
+
+In `cumulative_offtake` the runner additionally reports the **constraint-satisfaction** view of
+the same runs — `per_mode_reliability` (`delivery_shortfall_probability`,
+`season_shortfall_probability`, `mean_absolute_delivery_deviation_kg_m2`) and `per_mode_economics`
+(revenue / penalty / gas / electricity / CO2). On this repository's evidence the reliability view
+survives plant changes that move the margin freely, so it is reported next to the margin rather
+than derived from it.
+
 ## Bundled studies
 
 - `studies/plan_led_demo/study.json` — stochastic planning on `greenlight_led_bleiswijk`.
@@ -243,6 +267,11 @@ the `stochastic_win_rate` — the expectation-over-paths lens that a single path
 - `studies/plan_risk_contract/study.json` — forward contracting under **price risk** with a CVaR
   objective, at defensible prices (~€22/kg dry matter). Shows that a risk-neutral grower refuses a
   contract priced below expected spot while a risk-averse one accepts it.
+- `studies/offtake_two_layer/study.json` — **external replication**: the stochastic-vs-deterministic
+  shrinking-horizon comparison of a two-layer MPC manuscript, re-run on this repository's validated
+  plant under the paper's own off-take agreement (9 cumulative deliveries, 5 % dead band,
+  asymmetric penalty). Reports both the margin gain the paper claims and the
+  shortfall-probability gain it does not.
 
 Both reproduce exactly what the (now removed) `examples/plan_stochastic_setpoints.py` and
 `examples/detect_operational_anomalies.py` scripts produced.

@@ -8,6 +8,7 @@ forward-run helpers, macro calibration, and the LP input construction.
 from __future__ import annotations
 
 import statistics
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -267,7 +268,31 @@ def _planning_inputs(
         optimize_contract_quantity=p.optimize_contract_quantity,
         cvar_alpha=p.cvar_alpha,
         cvar_weight=p.cvar_weight,
+        settlement=p.settlement,
     )
+
+
+def _remaining_offtake(contracts, *, week: int, regime_length_days: int, n_remaining: int):
+    """The delivery dates still ahead, rebased onto the remaining horizon.
+
+    Past dates drop out — that is the shrinking horizon — but the ones that remain keep their
+    **cumulative** targets, so the obligation the grower already fell behind on is still carried
+    (the planner's ``initial_biomass_kg_m2`` supplies the matching position). Dropping the target
+    with the date would let a lagging plan forget what it owes.
+    """
+
+    offset = week * regime_length_days
+    remaining = tuple(
+        replace(c, due_period=min(n_remaining, c.due_period - offset))
+        for c in sorted(contracts, key=lambda c: c.due_period)
+        if c.due_period > offset
+    )
+    if remaining:
+        return remaining
+    # every date has passed: keep the final obligation pinned to the end of the horizon so the
+    # planner is still scored against the full contract rather than being handed a free run
+    last = max(contracts, key=lambda c: c.due_period)
+    return (replace(last, due_period=max(1, n_remaining)),)
 
 
 def _forecast_center(remaining_days, path, week, p):

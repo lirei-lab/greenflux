@@ -1,19 +1,22 @@
 import unittest
+from dataclasses import replace
 
-from greenflux.analysis.economics import CropContract
+from greenflux.analysis.economics import CropContract, offtake_schedule
 from greenflux.analysis.receding_horizon import (
     MonteCarloResult,
     StepOutcome,
     WeekSetpoints,
     monte_carlo_modes,
     run_closed_loop,
+    summarize_mode_economics,
+    summarize_mode_reliability,
 )
 
 
 def _economics():
     return dict(
-        contract=CropContract(quantity_kg_m2=1.0, due_period=2, price_per_kg=10.0,
-                              shortfall_penalty_per_kg=20.0),
+        contracts=(CropContract(quantity_kg_m2=1.0, due_period=2, price_per_kg=10.0,
+                                shortfall_penalty_per_kg=20.0),),
         spot_price_per_kg=1.0, gas_price_per_kwh=0.05,
         electricity_price_per_kwh=0.05, light_kwh_per_w=0.024, co2_price_per_kg=0.0,
         co2_kg_per_ppm=0.0, week_days=7.0,
@@ -94,8 +97,8 @@ class MonteCarloModesTest(unittest.TestCase):
         def plan_open_loop():
             return (WeekSetpoints(16.0, 40.0, 0.0), WeekSetpoints(16.0, 40.0, 0.0))
 
-        econ = dict(contract=CropContract(quantity_kg_m2=1.0, due_period=2, price_per_kg=10.0,
-                                          shortfall_penalty_per_kg=20.0),
+        econ = dict(contracts=(CropContract(quantity_kg_m2=1.0, due_period=2, price_per_kg=10.0,
+                                            shortfall_penalty_per_kg=20.0),),
                     spot_price_per_kg=1.0, gas_price_per_kwh=0.0, electricity_price_per_kwh=0.0,
                     light_kwh_per_w=0.0, co2_price_per_kg=0.0, co2_kg_per_ppm=0.0, week_days=7.0)
         return monte_carlo_modes(
@@ -117,6 +120,193 @@ class MonteCarloModesTest(unittest.TestCase):
     def test_empty_paths_rejected(self):
         with self.assertRaises(ValueError):
             self._run([])
+
+    def test_paired_standard_errors_are_reported(self):
+        res = self._run([[0.6, 0.6], [0.4, 0.4]])
+        self.assertGreaterEqual(res.value_of_stochastic_in_loop_se, 0.0)
+        self.assertGreaterEqual(res.value_of_feedback_se, 0.0)
+
+    def test_a_single_path_has_no_standard_error(self):
+        res = self._run([[0.6, 0.6]])
+        self.assertEqual(res.value_of_stochastic_in_loop_se, 0.0)
+
+    def test_pairing_beats_the_per_mode_spread(self):
+        """The whole point of common random numbers: the paired SE must be far smaller.
+
+        Both modes see the same weather, so path-to-path variance cancels in the difference.
+        Reporting the per-mode spread would overstate the uncertainty on the comparison.
+        """
+
+        # four paths with wildly different productivity, but a constant gap between modes
+        res = self._run([[0.1, 0.1], [0.9, 0.9], [0.3, 0.3], [0.7, 0.7]])
+        spread = max(res.per_mode_std["stochastic_mpc"],
+                     res.per_mode_std["deterministic_mpc"])
+        self.assertGreater(spread, 0.0)
+        self.assertLess(res.value_of_stochastic_in_loop_se, spread)
+
+
+def _offtake_economics(n_deliveries=3, quantity=0.5, tolerance=0.05):
+    return dict(
+        contracts=offtake_schedule(
+            due_periods=[7 * (i + 1) for i in range(n_deliveries)],
+            quantity_kg_m2=quantity,
+            price_per_kg=10.0,
+            shortfall_penalty_per_kg=10.0,
+            surplus_penalty_per_kg=2.0,
+            tolerance_fraction=tolerance,
+        ),
+        settlement="cumulative_offtake",
+        spot_price_per_kg=0.0,
+        gas_price_per_kwh=0.0,
+        electricity_price_per_kwh=0.0,
+        light_kwh_per_w=0.0,
+        co2_price_per_kg=0.0,
+        co2_kg_per_ppm=0.0,
+        week_days=7.0,
+    )
+
+
+def _constant_plant(gain_per_week):
+    def step_week(state, setpoints, week):
+        gain = gain_per_week[week] if isinstance(gain_per_week, (list, tuple)) else gain_per_week
+        return StepOutcome(new_state=None, biomass_gain_kg_m2=gain, gas_kwh_m2=0.0,
+                           degree_days=6.0)
+
+    return step_week
+
+
+def _flat_planner(n_weeks=3):
+    def plan_open_loop():
+        return tuple(WeekSetpoints(16.0, 0.0, 0.0) for _ in range(n_weeks))
+
+    def plan_remaining(week, biomass, dd):
+        return WeekSetpoints(16.0, 0.0, 0.0)
+
+    return plan_open_loop, plan_remaining
+
+
+class CumulativeOfftakeClosedLoopTest(unittest.TestCase):
+    """The closed loop must score the CUMULATIVE position at every scheduled date."""
+
+    def _run(self, gains, **overrides):
+        plan_open_loop, plan_remaining = _flat_planner()
+        econ = _offtake_economics()
+        econ.update(overrides)
+        return run_closed_loop(
+            mode="open_loop", n_weeks=3, initial_state=None,
+            plan_open_loop=plan_open_loop, plan_remaining=plan_remaining,
+            step_week=_constant_plant(gains), **econ)
+
+    def test_on_target_season_is_unpenalized_and_paid_in_full(self):
+        res = self._run([0.5, 0.5, 0.5])
+        self.assertAlmostEqual(res.economics.penalty, 0.0)
+        self.assertAlmostEqual(res.economics.revenue, 15.0)
+        self.assertAlmostEqual(res.realized_margin, 15.0)
+        self.assertEqual(res.delivery_shortfall_count(), 0)
+
+    def test_a_deficit_carried_across_dates_is_charged_at_each_of_them(self):
+        # 0.1 behind after week 1, recovered only in week 3
+        res = self._run([0.4, 0.5, 0.6])
+        self.assertEqual(res.delivery_shortfall_count(), 2)
+        # bands 0.475 / 0.95 / 1.425 against positions 0.4 / 0.9 / 1.5
+        self.assertAlmostEqual(res.economics.penalty, 10.0 * (0.075 + 0.05))
+        self.assertAlmostEqual(res.shortfall_kg_m2, 0.125)
+
+    def test_overshooting_is_discounted_through_the_surplus_penalty(self):
+        res = self._run([0.7, 0.7, 0.7])
+        # positions 0.7 / 1.4 / 2.1 against upper bands 0.525 / 1.05 / 1.575
+        self.assertAlmostEqual(res.economics.penalty, 2.0 * (0.175 + 0.35 + 0.525))
+        self.assertAlmostEqual(res.economics.revenue, 21.0)
+
+    def test_deliveries_are_reported_per_date(self):
+        res = self._run([0.5, 0.5, 0.5])
+        self.assertEqual([d.due_period for d in res.per_delivery], [7, 14, 21])
+        self.assertEqual(
+            [d.cumulative_target_kg_m2 for d in res.per_delivery], [0.5, 1.0, 1.5]
+        )
+        self.assertEqual(res.cumulative_biomass_by_week, (0.5, 1.0, 1.5))
+
+    def test_the_cumulative_position_carries_forward_between_dates(self):
+        """Being ahead at date 1 must still count at date 2 — that is what cumulative means."""
+
+        ahead_then_idle = self._run([1.0, 0.0, 0.5])  # positions 1.0 / 1.0 / 1.5
+        self.assertEqual(ahead_then_idle.delivery_shortfall_count(), 0)
+
+    def test_a_delivery_off_the_regime_grid_is_rejected(self):
+        econ = _offtake_economics()
+        econ["contracts"] = (replace(econ["contracts"][0], due_period=10),)
+        plan_open_loop, plan_remaining = _flat_planner()
+        with self.assertRaises(ValueError):
+            run_closed_loop(
+                mode="open_loop", n_weeks=3, initial_state=None,
+                plan_open_loop=plan_open_loop, plan_remaining=plan_remaining,
+                step_week=_constant_plant(0.5), **econ)
+
+    def test_incremental_settlement_rejects_a_schedule(self):
+        econ = _offtake_economics()
+        econ["settlement"] = "incremental"
+        plan_open_loop, plan_remaining = _flat_planner()
+        with self.assertRaises(ValueError):
+            run_closed_loop(
+                mode="open_loop", n_weeks=3, initial_state=None,
+                plan_open_loop=plan_open_loop, plan_remaining=plan_remaining,
+                step_week=_constant_plant(0.5), **econ)
+
+    def test_unknown_settlement_rejected(self):
+        econ = _offtake_economics()
+        econ["settlement"] = "handshake"
+        plan_open_loop, plan_remaining = _flat_planner()
+        with self.assertRaises(ValueError):
+            run_closed_loop(
+                mode="open_loop", n_weeks=3, initial_state=None,
+                plan_open_loop=plan_open_loop, plan_remaining=plan_remaining,
+                step_week=_constant_plant(0.5), **econ)
+
+
+class ReliabilitySummaryTest(unittest.TestCase):
+    """The constraint-satisfaction view reported alongside the margin."""
+
+    def _results(self, per_season_gains):
+        plan_open_loop, plan_remaining = _flat_planner()
+        econ = _offtake_economics()
+        return [
+            run_closed_loop(
+                mode="open_loop", n_weeks=3, initial_state=None,
+                plan_open_loop=plan_open_loop, plan_remaining=plan_remaining,
+                step_week=_constant_plant(gains), **econ)
+            for gains in per_season_gains
+        ]
+
+    def test_event_and_season_probabilities_differ_when_misses_cluster(self):
+        # season A misses every date; seasons B and C miss none
+        summary = summarize_mode_reliability(
+            self._results([[0.0, 0.0, 0.0], [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]])
+        )
+        self.assertEqual(summary["n_delivery_events"], 9)
+        self.assertAlmostEqual(summary["delivery_shortfall_probability"], 3 / 9)
+        self.assertAlmostEqual(summary["season_shortfall_probability"], 1 / 3)
+
+    def test_mean_absolute_deviation_tracks_the_distance_from_target(self):
+        summary = summarize_mode_reliability(self._results([[0.6, 0.6, 0.6]]))
+        # positions 0.6/1.2/1.8 vs targets 0.5/1.0/1.5 -> deviations 0.1/0.2/0.3
+        self.assertAlmostEqual(
+            summary["mean_absolute_delivery_deviation_kg_m2"], 0.2, places=9
+        )
+
+    def test_economics_summary_averages_each_stream(self):
+        summary = summarize_mode_economics(self._results([[0.5, 0.5, 0.5], [0.0, 0.0, 0.0]]))
+        self.assertAlmostEqual(summary["revenue"], (15.0 + 0.0) / 2)
+        self.assertAlmostEqual(summary["penalty"], (0.0 + 10.0 * 0.95 * 3.0) / 2)
+
+    def test_summaries_are_empty_without_a_schedule(self):
+        plan_open_loop, plan_remaining = _flat_planner()
+        legacy = run_closed_loop(
+            mode="open_loop", n_weeks=2, initial_state=0,
+            plan_open_loop=lambda: (WeekSetpoints(16.0, 40.0, 0.0),) * 2,
+            plan_remaining=plan_remaining,
+            step_week=_constant_plant(0.4), **_economics())
+        self.assertEqual(summarize_mode_reliability([legacy]), {})
+        self.assertEqual(legacy.per_delivery, ())
 
 
 if __name__ == "__main__":
