@@ -47,11 +47,19 @@ def _resolve_project(project_id: str, *, projects_root: str | Path):
     return load_project(path)
 
 
-def _resolve_weather(project, *, data_root):
-    # prefer the project's first-case forcing; fall back to a direct greenlight source so the
-    # study gets the full-season dataset rather than a single-day case subset.
-    source = None
-    if project.simulations:
+def _resolve_weather(project, *, data_root, forcing_source=None):
+    """Resolve the season the study runs on.
+
+    ``forcing_source`` overrides the project's own forcing. A study asks a question of a
+    greenhouse; which season it asks it about is a property of the question, not of the
+    greenhouse, so replaying the same plant against a different measured season must not require
+    editing (or cloning) the project.
+    """
+
+    # prefer the explicit override, then the project's first-case forcing; fall back to a direct
+    # greenlight source so the study gets the full-season dataset rather than a single-day subset.
+    source = forcing_source
+    if not source and project.simulations:
         source = project.simulations[0].forcing_source
     if not source:
         source = project.site.weather_source or "greenlight:LED"
@@ -269,6 +277,7 @@ def _planning_inputs(
         cvar_alpha=p.cvar_alpha,
         cvar_weight=p.cvar_weight,
         settlement=p.settlement,
+        objective=p.objective,
     )
 
 

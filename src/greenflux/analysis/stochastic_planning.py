@@ -36,6 +36,17 @@ from greenflux.analysis.scenarios import PlanningScenario
 #: contract's tolerance band is charged at every delivery date on the cumulative position.
 SETTLEMENTS = ("incremental", "cumulative_offtake")
 
+#: What the planner optimises.
+#:
+#: ``profit`` — maximise revenue − resource cost − penalty. The grower is paid for everything it
+#: grows, so whenever a lever's marginal produce is worth more than the lever costs the planner
+#: uses it to saturation and the contract stops driving behaviour.
+#: ``cost_and_penalty`` — minimise resource cost + expected penalty, with **no revenue term**.
+#: The obligation is then the only reason to produce, so the plan grows what it owes and no more.
+#: This is the objective used in the off-take-agreement literature this repository replicates;
+#: revenue still appears in the *reported* economics, it is simply not optimised against.
+OBJECTIVES = ("profit", "cost_and_penalty")
+
 
 @dataclass(frozen=True)
 class PlanningInputs:
@@ -70,6 +81,7 @@ class PlanningInputs:
     cvar_alpha: float = 0.2
     cvar_weight: float = 0.0
     settlement: str = "incremental"
+    objective: str = "profit"
 
     def n_regimes(self) -> int:
         return (self.n_days + self.regime_length_days - 1) // self.regime_length_days
@@ -77,6 +89,13 @@ class PlanningInputs:
     def __post_init__(self) -> None:
         if self.settlement not in SETTLEMENTS:
             raise ValueError(f"unknown settlement '{self.settlement}'; expected {SETTLEMENTS}")
+        if self.objective not in OBJECTIVES:
+            raise ValueError(f"unknown objective '{self.objective}'; expected {OBJECTIVES}")
+        if self.objective == "cost_and_penalty" and self.settlement != "cumulative_offtake":
+            raise ValueError(
+                "cost_and_penalty only makes sense against a delivery obligation; "
+                "use settlement='cumulative_offtake'"
+            )
         if self.settlement == "cumulative_offtake" and self.optimize_contract_quantity:
             raise ValueError(
                 "cumulative_offtake settles a signed contract; the quantity is not a decision"
@@ -201,7 +220,15 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
             # The signed off-take agreement: the whole crop sells at the nominal price and the
             # asymmetric deviation cost is charged on the CUMULATIVE position at every date.
             # There is no harvest-timing decision — the position is what the plant has grown.
-            scenario_revenue = inputs.contracts[0].price_per_kg * potential_yield[n_days - 1]
+            # With a cost-and-penalty objective the crop is not a source of income to the
+            # planner: the obligation is the only reason to grow anything. Dropping the term
+            # (rather than pricing it) is what stops a profitable lever being saturated
+            # regardless of the contract, which would make every planning mode identical.
+            scenario_revenue = (
+                0.0
+                if inputs.objective == "cost_and_penalty"
+                else inputs.contracts[0].price_per_kg * potential_yield[n_days - 1]
+            )
             scenario_penalty = 0.0
             for contract in inputs.contracts:
                 realized = potential_yield[contract.due_period - 1]

@@ -309,5 +309,52 @@ class ReliabilitySummaryTest(unittest.TestCase):
         self.assertEqual(legacy.per_delivery, ())
 
 
+class ModeDivergenceDiagnosticTest(unittest.TestCase):
+    """A study whose modes commit the same plan has measured its configuration, not its question."""
+
+    def _result(self, lights):
+        return run_closed_loop(
+            mode="open_loop", n_weeks=len(lights), initial_state=None,
+            plan_open_loop=lambda: tuple(WeekSetpoints(18.0, x, 0.0) for x in lights),
+            plan_remaining=lambda w, b, d: WeekSetpoints(18.0, lights[w], 0.0),
+            step_week=lambda s, sp, w: StepOutcome(None, 0.05, 1.0, 6.0),
+            **_economics())
+
+    def test_identical_plans_are_flagged(self):
+        from greenflux.studies.runners import _mode_divergence
+
+        same = self._result([40.0, 40.0])
+        out = _mode_divergence({m: same for m in
+                                ("open_loop", "stochastic_mpc", "deterministic_mpc")})
+        self.assertTrue(out["all_modes_identical"])
+        self.assertFalse(any(out["plans_differ"].values()))
+
+    def test_differing_plans_are_not_flagged(self):
+        from greenflux.studies.runners import _mode_divergence
+
+        out = _mode_divergence({
+            "open_loop": self._result([40.0, 40.0]),
+            "stochastic_mpc": self._result([10.0, 90.0]),
+            "deterministic_mpc": self._result([20.0, 80.0]),
+        })
+        self.assertFalse(out["all_modes_identical"])
+        self.assertTrue(all(out["plans_differ"].values()))
+
+    def test_it_separates_the_pair_that_matters(self):
+        """stochastic vs deterministic can agree while both differ from open loop."""
+
+        from greenflux.studies.runners import _mode_divergence
+
+        shared = self._result([30.0, 30.0])
+        out = _mode_divergence({
+            "open_loop": self._result([40.0, 40.0]),
+            "stochastic_mpc": shared,
+            "deterministic_mpc": shared,
+        })
+        self.assertFalse(out["all_modes_identical"])
+        self.assertFalse(out["plans_differ"]["stochastic_mpc__vs__deterministic_mpc"])
+        self.assertTrue(out["plans_differ"]["stochastic_mpc__vs__open_loop"])
+
+
 if __name__ == "__main__":
     unittest.main()

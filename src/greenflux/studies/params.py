@@ -80,6 +80,7 @@ class PlanningStudyParams:
     n_physics_paths: int = 0
     calibration_windows: int = 1
     start_day_offset: int = 0
+    forcing_source: str | None = None
     evaluation_forcing_source: str | None = None
     evaluation_start_day_offset: int = 0
     optimize_contract_quantity: bool = False
@@ -89,6 +90,7 @@ class PlanningStudyParams:
     forecast_skill_days: float = 0.0
     forecast_day1_sigma_c: float | None = None
     settlement: str = "incremental"
+    objective: str = "profit"
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -111,6 +113,7 @@ class PlanningStudyParams:
             settlement = "incremental"
         params = cls(
             settlement=settlement,
+            objective=str(m.get("objective", "profit")),
             horizon_days=int(m["horizon_days"]),
             regime_length_days=int(m["regime_length_days"]),
             calibration_window_days=float(m["calibration_window_days"]),
@@ -143,6 +146,7 @@ class PlanningStudyParams:
             n_physics_paths=int(m.get("n_physics_paths", 0)),
             calibration_windows=int(m.get("calibration_windows", 1)),
             start_day_offset=int(m.get("start_day_offset", 0)),
+            forcing_source=m.get("forcing_source"),
             evaluation_forcing_source=m.get("evaluation_forcing_source"),
             evaluation_start_day_offset=int(m.get("evaluation_start_day_offset", 0)),
             optimize_contract_quantity=bool(m.get("optimize_contract_quantity", False)),

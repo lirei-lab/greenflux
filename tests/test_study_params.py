@@ -161,6 +161,25 @@ class OfftakeParamsTest(unittest.TestCase):
                 PlanningStudyParams.from_mapping(_offtake_params(offtake=bad))
 
 
+class ForcingSourceOverrideTest(unittest.TestCase):
+    """Which season a study asks about belongs to the question, not to the project."""
+
+    def test_defaults_to_none_so_the_project_decides(self):
+        self.assertIsNone(PlanningStudyParams.from_mapping(_planning_params()).forcing_source)
+
+    def test_override_is_carried(self):
+        p = PlanningStudyParams.from_mapping(_planning_params(forcing_source="agc:Reference"))
+        self.assertEqual(p.forcing_source, "agc:Reference")
+
+    def test_it_is_independent_of_the_evaluation_override(self):
+        p = PlanningStudyParams.from_mapping(
+            _planning_params(forcing_source="agc:Reference",
+                             evaluation_forcing_source="greenlight:LED")
+        )
+        self.assertEqual(p.forcing_source, "agc:Reference")
+        self.assertEqual(p.evaluation_forcing_source, "greenlight:LED")
+
+
 class AnomalyParamsTest(unittest.TestCase):
     def test_parses_valid(self):
         p = AnomalyStudyParams.from_mapping(_anomaly_params())

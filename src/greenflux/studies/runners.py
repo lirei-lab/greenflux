@@ -125,7 +125,7 @@ def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) 
 
 def run_planning_study(project, params, *, data_root) -> dict:
     p = PlanningStudyParams.from_mapping(params)
-    weather = _resolve_weather(project, data_root=data_root)
+    weather = _resolve_weather(project, data_root=data_root, forcing_source=p.forcing_source)
     # Daily-resolution dynamics: aggregate weather to one bucket per day.
     days = aggregate_weather_to_periods(weather, period_days=1.0)
     if len(days) < p.horizon_days:
@@ -225,11 +225,45 @@ def _mode_summary(result) -> dict:
     return summary
 
 
+def _mode_divergence(results: dict) -> dict:
+    """Did the three modes actually commit different plans?
+
+    A planning objective that pays for produce drives any lever whose marginal output outsells
+    its cost to saturation *regardless of the contract*, and then every mode emits the same plan
+    and `value_of_stochastic_in_loop` is zero by construction rather than by physics. Nothing
+    else in the result would say so, so it is reported explicitly: a study whose modes agree has
+    measured its own configuration, not its control question.
+    """
+
+    plans = {
+        mode: [(round(s.temperature_c, 6), round(s.light_w_m2, 6), round(s.co2_ppm, 6))
+               for s in result.weekly_setpoints]
+        for mode, result in results.items()
+    }
+    pairs = {
+        f"{a}__vs__{b}": plans[a] != plans[b]
+        for a, b in (
+            ("stochastic_mpc", "deterministic_mpc"),
+            ("stochastic_mpc", "open_loop"),
+            ("deterministic_mpc", "open_loop"),
+        )
+        if a in plans and b in plans
+    }
+    stochastic = plans.get("stochastic_mpc", [])
+    saturated = sum(1 for _, light, _ in stochastic if light > 0.0)
+    return {
+        "plans_differ": pairs,
+        "all_modes_identical": bool(pairs) and not any(pairs.values()),
+        "committed_light_regimes_nonzero": saturated,
+        "n_regimes": len(stochastic),
+    }
+
+
 def run_stochastic_mpc_study(
     project, params, *, data_root, project_id=None, projects_root=None
 ) -> dict:
     p = PlanningStudyParams.from_mapping(params)
-    weather = _resolve_weather(project, data_root=data_root)
+    weather = _resolve_weather(project, data_root=data_root, forcing_source=p.forcing_source)
     all_days = aggregate_weather_to_periods(weather, period_days=1.0)
     needed = p.start_day_offset + p.horizon_days
     if len(all_days) < needed:
@@ -341,6 +375,7 @@ def run_stochastic_mpc_study(
     )
 
     modes = {}
+    raw = {}
     for mode, stochastic in (
         ("open_loop", True),
         ("stochastic_mpc", True),
@@ -355,6 +390,7 @@ def run_stochastic_mpc_study(
             step_week=step_week,
             **economics,
         )
+        raw[mode] = r
         modes[mode] = _mode_summary(r)
 
     vof = modes["stochastic_mpc"]["realized_margin"] - modes["open_loop"]["realized_margin"]
@@ -367,6 +403,7 @@ def run_stochastic_mpc_study(
             "modes": modes,
             "value_of_feedback": vof,
             "value_of_stochastic_in_loop": vos,
+            "mode_divergence": _mode_divergence(raw),
         },
         "coefficients": {"biomass_kg_per_light_mol": coeffs.biomass_kg_per_light_mol},
     }
@@ -628,7 +665,7 @@ def _daytime_vent_schedule(base_schedule, day_opening):
 
 def run_anomaly_study(project, params, *, data_root) -> dict:
     p = AnomalyStudyParams.from_mapping(params)
-    weather = _resolve_weather(project, data_root=data_root)
+    
     unit = _build_study_unit(project)
     t0 = weather.records[0].time_s
     start_s = t0 + p.window_start_day * 86400.0

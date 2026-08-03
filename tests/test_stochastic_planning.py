@@ -731,5 +731,66 @@ class CumulativeOfftakeSettlementTest(unittest.TestCase):
         self.assertEqual(len(plan.per_scenario_shortfall_kg_m2), len(base.scenarios))
 
 
+@unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
+class CostAndPenaltyObjectiveTest(unittest.TestCase):
+    """Minimising cost + penalty, with no revenue term — the off-take-agreement formulation.
+
+    With revenue in the objective a lever whose marginal produce outsells its cost is saturated
+    regardless of the contract, and every planning mode collapses onto the same plan. Without it
+    the obligation is the only reason to grow, which is what makes hedging matter.
+    """
+
+    def test_unknown_objective_rejected(self):
+        with self.assertRaises(ValueError):
+            replace(_offtake_inputs(), objective="vibes")
+
+    def test_default_is_profit(self):
+        self.assertEqual(_offtake_inputs().objective, "profit")
+
+    def test_it_requires_a_delivery_obligation(self):
+        with self.assertRaises(ValueError):
+            replace(_inputs(), objective="cost_and_penalty")
+
+    def test_profitable_light_is_saturated_under_profit_but_not_under_cost(self):
+        # price the crop so a marginal watt of light more than pays for itself
+        rich = _offtake_inputs(electricity_price_per_kwh=0.001)
+        profit = solve_stochastic_plan(rich)
+        frugal = solve_stochastic_plan(replace(rich, objective="cost_and_penalty"))
+        self.assertAlmostEqual(max(profit.light_w_m2), rich.max_light_w_m2, delta=1e-3)
+        # the cost objective must NOT saturate: it only buys what the contract needs
+        self.assertLess(sum(frugal.light_w_m2), sum(profit.light_w_m2))
+
+    def test_the_cost_objective_still_meets_the_obligation(self):
+        rich = _offtake_inputs(electricity_price_per_kwh=0.001)
+        frugal = solve_stochastic_plan(replace(rich, objective="cost_and_penalty"))
+        self.assertEqual(frugal.status, "optimal")
+        c = rich.coefficients
+        days = rich.regime_length_days
+        first = rich.contracts[0]
+        for scenario in rich.scenarios:
+            solar = sum(scenario.period_solar_light_sum_mol_m2_day[:days])
+            dli = solar + rich.light_w_to_mol_m2_day * frugal.light_w_m2[0] * days
+            self.assertGreaterEqual(
+                c.biomass_kg_per_light_mol * dli + 1e-9, first.lower_band_kg_m2()
+            )
+
+    def test_a_bigger_obligation_buys_more_light_under_the_cost_objective(self):
+        """Production must be driven by the contract, since nothing else pays for it."""
+
+        small = _offtake_inputs(per_delivery=0.010, electricity_price_per_kwh=0.001)
+        large = _offtake_inputs(per_delivery=0.020, electricity_price_per_kwh=0.001)
+        a = solve_stochastic_plan(replace(small, objective="cost_and_penalty"))
+        b = solve_stochastic_plan(replace(large, objective="cost_and_penalty"))
+        self.assertGreater(sum(b.light_w_m2), sum(a.light_w_m2))
+
+    def test_revenue_is_excluded_from_the_reported_optimum(self):
+        """The objective value must be a (negative) cost, not a margin."""
+
+        frugal = solve_stochastic_plan(
+            replace(_offtake_inputs(), objective="cost_and_penalty")
+        )
+        self.assertLessEqual(frugal.expected_margin, 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

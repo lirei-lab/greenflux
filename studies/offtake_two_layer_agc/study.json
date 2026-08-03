@@ -1,0 +1,84 @@
+{
+  "study_id": "offtake_two_layer_agc",
+  "name": "External re-test on the paper's own season: AGC Bleiswijk, 16 Dec 2019 + 120 days",
+  "project_id": "greenlight_led_bleiswijk",
+  "type": "stochastic_mpc",
+  "params": {
+    "horizon_days": 120,
+    "regime_length_days": 1,
+    "forcing_source": "agc:Reference",
+    "start_day_offset": 0,
+    "calibration_window_days": 30.0,
+    "base_temperature_c": 10.0,
+    "boiler_efficiency": 0.9,
+    "rated_heat_w_m2": 300.0,
+    "calibration_dt_s": 900.0,
+    "calibration_setpoints_c": [
+      16.0,
+      18.0,
+      20.0,
+      22.0,
+      18.0,
+      18.0
+    ],
+    "calibration_light_w_m2": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      60.0,
+      120.0
+    ],
+    "min_temperature_c": 16.0,
+    "max_temperature_c": 24.0,
+    "max_light_w_m2": 120.0,
+    "light_w_to_mol_m2_day": 0.2,
+    "max_co2_ppm": 400.0,
+    "electricity_price_per_kwh": 0.05,
+    "co2_price_per_kg": 0.08,
+    "spot_price_per_kg": 95.0,
+    "light_kwh_per_w": 0.024,
+    "co2_kg_per_ppm": 0.0001,
+    "cdd_required": 300.0,
+    "n_scenarios": 20,
+    "temperature_season_sigma_c": 2.0,
+    "temperature_ar1_rho": 0.7,
+    "solar_season_sigma": 0.35,
+    "gas_price_mean": 0.06,
+    "gas_price_sigma_log": 0.3,
+    "seed": 7,
+    "offtake": {
+      "first_delivery_day": 60,
+      "interval_days": 7,
+      "n_deliveries": 9,
+      "quantity_kg_m2": 0.0412,
+      "price_per_kg": 95.0,
+      "shortfall_penalty_per_kg": 95.0,
+      "surplus_penalty_per_kg": 19.0,
+      "tolerance_fraction": 0.05
+    },
+    "n_realized_paths": 150,
+    "n_physics_paths": 16,
+    "calibration_windows": 2,
+    "forecast_skill_days": 10.0,
+    "forecast_day1_sigma_c": 1.0,
+    "objective": "cost_and_penalty"
+  },
+  "metadata": {
+    "purpose": "Closes the two largest deviations of studies/offtake_two_layer: it runs the paper's OWN facility and season, and replans daily as the paper does.",
+    "season": {
+      "dataset": "Autonomous Greenhouse Challenge 2nd edition, Bleiswijk NL, Reference compartment",
+      "starts": "2019-12-16, the paper's exact transplant date",
+      "covers": "120 days to 2020-04-14, the paper's exact cycle",
+      "solar_dli_trend_mol_m2_day": "3.36 (first 2 weeks) -> 36.33 (last 2 weeks), RISING as the paper's cycle does",
+      "why_it_matters": "studies/offtake_two_layer ran an autumn-to-winter season with FALLING light, which anti-matches the paper's equal-increment contract. This one matches it."
+    },
+    "delivery_schedule": "the paper's literal dates: days 60, 67, ... 116. None is a multiple of 7, which is why regime_length_days must be 1.",
+    "parameter_derivation": {
+      "quantity_kg_m2": "0.0412/delivery -> 0.371 kg/m2 total = 87% of what the planner BELIEVES it can reach (0.4262 kg/m2 at 120 W with the 30-day calibration). Sized against the planner's belief, not the plant, because the planner is what decides: a contract the planner thinks is infeasible makes it saturate light and every mode collapses. The plant can actually reach 0.7279, so the obligation is comfortably deliverable in reality and the risk is entirely in the planner's own uncertainty -- which is what the stochastic-vs-deterministic comparison is about.",
+      "price_per_kg": "unchanged from studies/offtake_two_layer so the two seasons stay comparable; ratios are the paper's (shortfall/nominal 1.0, surplus/nominal 0.2)."
+    },
+    "known_surrogate_weakness": "The macro surrogate under-predicts the plant on this season: with a 7-day calibration window it fits 5.59e-05 kg/mol against the plant's implied 1.63e-04 (2.9x). The cause is structural -- _calibrate_macro runs its windows from a FRESH SEEDLING, so it measures a juvenile canopy that cannot exploit April light and then extrapolates that slope over 120 days of a maturing crop. Lengthening the window to 30 days moves the fit to 9.52e-05 (1.71x), which is why this study uses 30. The residual gap is reported as surrogate_bias.",
+    "objective": "cost_and_penalty: minimise resource cost + expected penalty with NO revenue term, as the paper's eq. (planning cost function) does. With revenue in the objective a profitable lever is saturated regardless of the contract and all three modes produce identical plans."
+  }
+}

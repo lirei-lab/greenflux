@@ -151,7 +151,7 @@ def _run_one_path(payload):
 
     p = PlanningStudyParams.from_mapping(params_mapping)
     project = _resolve_project(project_id, projects_root=projects_root)
-    weather = _resolve_weather(project, data_root=data_root)
+    weather = _resolve_weather(project, data_root=data_root, forcing_source=p.forcing_source)
     days = aggregate_weather_to_periods(weather, period_days=1.0)[: p.horizon_days]
     unit = _build_study_unit(project)
 
