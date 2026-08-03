@@ -55,7 +55,10 @@ def run_chilling_protection_study(project, params: dict, *, data_root) -> dict:
     setpoint_c = float(params.get("setpoint_c", 18.0))
     dt_s = float(params.get("dt_s", 900.0))
     capacities = tuple(params.get("rated_heat_w_m2_sweep", (20.0, 30.0, 45.0, 65.0, 100.0)))
-    screens = tuple(params.get("screen_candidates", (0.0, 0.25, 0.5, 0.75, 1.0)))
+    # ACTUATION IS THE HEATING SETPOINT, not the screen. The screen route is closed: measured
+    # 2026-08-03, the screen has no thermal authority here and giving it any makes validation
+    # worse, because its effect is already inside the fitted envelope_u. See the study README.
+    setpoints = tuple(params.get("setpoint_candidates_c", (12.0, 13.0, 14.0, 15.0, 16.0, 18.0)))
     temp_sigma = float(params.get("forecast_temperature_sigma_c", 1.5))
 
     unit = _build_study_unit(project)
@@ -63,10 +66,10 @@ def run_chilling_protection_study(project, params: dict, *, data_root) -> dict:
     weather = _resolve_weather(project, data_root=data_root)
     t0 = weather.records[0].time_s + start_day * 86400.0
 
-    def step(state, hour, screen, rated_w_m2, temperature_offset_k=0.0):
+    def step(state, hour, setpoint, rated_w_m2, temperature_offset_k=0.0):
         base = greenhouse_unit_weather_input_schedule(
             weather,
-            controls=GreenhouseUnitWeatherControls(screen_closure=screen),
+            controls=GreenhouseUnitWeatherControls(),
             project=project,
             calibration_profile=profile,
         )
@@ -83,7 +86,7 @@ def run_chilling_protection_study(project, params: dict, *, data_root) -> dict:
         return simulate_forward(
             unit,
             input_schedule=schedule,
-            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(setpoint_c)),
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(setpoint)),
             heating_actuator=HeatingActuator(
                 rated_capacity_w_m2=rated_w_m2,
                 efficiency=0.9,
@@ -105,23 +108,24 @@ def run_chilling_protection_study(project, params: dict, *, data_root) -> dict:
     ]
 
     def _predict(state, hour, rated, offsets):
-        # A tighter screen is the CHEAP actuation, so the candidate order runs from open to shut
-        # and the chooser's "smallest feasible" is the least screen-hours that hold the limit.
-        def predict(screen):
+        # A lower setpoint is the CHEAP actuation, so "smallest feasible" is the least pre-heating
+        # that holds the limit. With setpoint == limit the controller tracks the limit itself and
+        # violates about half the time; the margin it buys above that is the whole question.
+        def predict(setpoint):
             return [
-                kelvin_to_celsius(step(state, hour, screen, rated, off).states()[-1].air_temperature_k)
+                kelvin_to_celsius(step(state, hour, setpoint, rated, off).states()[-1].air_temperature_k)
                 for off in offsets
             ]
 
         return predict
 
     def _run(pick, rated):
-        state, below, gas, closures = _initial_crop_state(setpoint_c), 0.0, 0.0, []
+        state, below, gas, chosen = _initial_crop_state(setpoint_c), 0.0, 0.0, []
         for hour in range(hours):
-            screen = pick(state, hour, rated)
-            outcome = step(state, hour, screen, rated)   # plant on the REAL weather
+            setpoint = pick(state, hour, rated)
+            outcome = step(state, hour, setpoint, rated)   # plant on the REAL weather
             state = outcome.states()[-1]
-            closures.append(screen)
+            chosen.append(setpoint)
             gas += outcome.ledger.fuel_gas_kwh_m2
             if kelvin_to_celsius(state.air_temperature_k) < limit_c:
                 below += 1.0
@@ -129,17 +133,17 @@ def run_chilling_protection_study(project, params: dict, *, data_root) -> dict:
             "hours_below_limit": below,
             "violation_fraction": below / hours,
             "gas_kwh_m2": gas,
-            "mean_screen_closure": st.mean(closures),
+            "mean_setpoint_c": st.mean(chosen),
         }
 
     policies = {
-        "screen_always_open": lambda _s, _h, _r: 0.0,
-        "screen_always_shut": lambda _s, _h, _r: max(screens),
+        "setpoint_at_limit": lambda _s, _h, _r: min(setpoints),
+        "setpoint_max": lambda _s, _h, _r: max(setpoints),
         "deterministic_mpc": lambda s, h, r: choose_actuation_for_lower_bound(
-            screens, _predict(s, h, r, [forecast[h]]), limit=limit_c, epsilon=0.0
+            setpoints, _predict(s, h, r, [forecast[h]]), limit=limit_c, epsilon=0.0
         ),
         "chance_constrained_mpc": lambda s, h, r: choose_actuation_for_lower_bound(
-            screens, _predict(s, h, r, ensemble[h]), limit=limit_c, epsilon=epsilon
+            setpoints, _predict(s, h, r, ensemble[h]), limit=limit_c, epsilon=epsilon
         ),
     }
 
