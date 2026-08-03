@@ -166,6 +166,11 @@ def run_closed_loop(
     ``stochastic_planning.SETTLEMENTS``). ``incremental`` scores the season total against a
     single contract; ``cumulative_offtake`` scores the cumulative position at every scheduled
     delivery date against the asymmetric tolerance band.
+
+    ``spot_price_per_kg`` applies to ``incremental`` only. Under ``cumulative_offtake`` the whole
+    crop is sold at the contract's nominal price and surplus is discounted through
+    ``surplus_penalty_per_kg``, so there is no separate spot channel and this argument is
+    deliberately unused — see :func:`offtake_settlement`.
     """
 
     if mode not in MODES:

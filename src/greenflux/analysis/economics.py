@@ -182,6 +182,44 @@ def offtake_schedule(
     return tuple(out)
 
 
+def offtake_penalty_amplification(contracts: tuple[CropContract, ...]) -> dict:
+    """How many times a deviation appearing at one date is charged before the season ends.
+
+    A cumulative target is compared with the cumulative position at **every** remaining delivery
+    date, so a kilogram missing from the first date is charged again at each subsequent one. The
+    effective rate is therefore ``λ_inf × n_d``, not ``λ_inf`` — nine times the headline figure
+    for a nine-date schedule. The same applies to surplus at ``λ_sup``.
+
+    This is a property of the cumulative formulation, not a bug, but it makes the *stated* penalty
+    rate a poor guide to the incentive actually faced, and it makes the contract far harsher at
+    the start of the delivery season than at the end. Reported so the asymmetry is visible.
+    """
+
+    if not contracts:
+        raise ValueError("an off-take schedule needs at least one delivery")
+    ordered = sorted(contracts, key=lambda c: c.due_period)
+    n = len(ordered)
+    first, last = ordered[0], ordered[-1]
+    return {
+        "n_deliveries": n,
+        "charges_per_date": {c.due_period: n - i for i, c in enumerate(ordered)},
+        "effective_shortfall_penalty_first_date": first.shortfall_penalty_per_kg * n,
+        "effective_shortfall_penalty_last_date": last.shortfall_penalty_per_kg,
+        "effective_surplus_penalty_first_date": first.surplus_penalty_per_kg * n,
+        "effective_surplus_penalty_last_date": last.surplus_penalty_per_kg,
+        # above the band an extra kg earns λ0 once but is charged λ_sup at every remaining date,
+        # so it stops paying once n_d exceeds this
+        "surplus_breakeven_remaining_dates": (
+            first.price_per_kg / first.surplus_penalty_per_kg
+            if first.surplus_penalty_per_kg > 0
+            else float("inf")
+        ),
+        "tolerance_band_kg_m2": {
+            c.due_period: round(c.tolerance_fraction * c.quantity_kg_m2, 6) for c in ordered
+        },
+    }
+
+
 def offtake_settlement(
     contracts: tuple[CropContract, ...],
     *,

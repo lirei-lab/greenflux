@@ -126,6 +126,67 @@ sensibilité à la qualité de cette prévision situerait la portée du résulta
 
 ---
 
+## 5bis. Équilibre économique du contrat
+
+Deux propriétés du modèle contractuel, obtenues en dérivant la valeur marginale d'un kilogramme
+supplémentaire à partir des seuls paramètres annoncés (`λ_0 = λ_inf = 10 $/kg`, `λ_sup = 2 $/kg`,
+`α = 5 %`, 9 dates).
+
+**5bis.1 — Le taux de pénalité effectif est 9 fois le taux annoncé.** La cible étant cumulée, un
+écart apparu à une date est comparé de nouveau à *chaque* date suivante. Un kilogramme manquant
+dès la première livraison est donc facturé neuf fois :
+
+| écart apparu à | nombre de facturations | taux effectif déficit | taux effectif excédent |
+|---|---|---|---|
+| 1ʳᵉ date (j 60) | 9 | **90 $/kg** | 18 $/kg |
+| 5ᵉ date (j 88) | 5 | 50 $/kg | 10 $/kg |
+| 9ᵉ date (j 116) | 1 | 10 $/kg | 2 $/kg |
+
+`λ_inf = 10 $/kg` est présenté comme « le coût de couverture du grossiste ». Un lecteur en déduit
+le coût d'un kilogramme manquant ; le coût réellement imposé par la formulation est de 90 $/kg si
+le manque apparaît en début de saison. C'est une conséquence mathématique du choix d'une cible
+cumulée, pas une erreur, mais l'écart entre le chiffre annoncé et l'incitation effective n'est pas
+discuté.
+
+**5bis.2 — Le contrat est bien plus sévère en début qu'en fin de saison, par deux mécanismes qui
+se composent.** Outre les 9 facturations ci-dessus, la bande de tolérance étant *relative* à une
+cible cumulée croissante, sa largeur absolue passe de ±0,025 kg/m² à la première date à
+±0,225 kg/m² à la dernière. Un écart absolu donné est donc simultanément plus souvent facturé et
+moins souvent absorbé par la bande en début de saison. Si cette sévérité croissante vers l'amont
+est voulue, elle mérite d'être énoncée ; sinon, une bande à largeur absolue constante la
+supprimerait.
+
+**5bis.3 — Objectif et métrique de comparaison divergent sur l'excédent.** Au-dessus de la bande,
+un kilogramme supplémentaire :
+
+- pour le planificateur (`min` coût + pénalité) vaut **−λ_sup × n_d**, toujours négatif ;
+- pour le profit rapporté vaut **λ_0 − λ_sup × n_d**, positif tant que `n_d < λ_0/λ_sup = 5`.
+
+Sur les **quatre dernières dates**, produire davantage est donc pénalisé par l'optimiseur et
+récompensé par la métrique qui départage les stratégies.
+
+Ce n'est pas théorique. En décomposant les pénalités rapportées (`10·S + 2·P = pénalité`, avec
+`S + P` déduit de l'écart absolu moyen × 9) :
+
+| stratégie | écart total | dont déficit | dont **excédent** | pénalité |
+|---|---|---|---|---|
+| déterministe | 0,485 kg/m² | 0,085 (18 %) | **0,400 (82 %)** | 1,65 |
+| stochastique | 0,338 kg/m² | 0,064 (19 %) | **0,274 (81 %)** | 1,19 |
+
+Les deux stratégies opèrent à plus de 80 % en excédent, c'est-à-dire précisément dans la zone où
+objectif et métrique divergent. L'écart de revenu rapporté (44,70 contre 44,01, soit 0,69 $/m²)
+correspond, en ordre de grandeur et en signe, à l'excédent supplémentaire de la déterministe
+(0,126 kg/m² × 10 $/kg = 1,26 $/m²). Autrement dit, **la déterministe obtient un revenu supérieur
+parce qu'elle s'écarte davantage de l'objectif qu'elle est censée minimiser** — l'avantage de
+revenu n'est pas un résultat de contrôle, mais un sous-produit de la divergence entre les deux
+critères.
+
+Deux façons de fermer ce point : soit intégrer le revenu dans l'objectif du planificateur, soit
+comparer les stratégies sur le critère qu'elles optimisent réellement (coût + pénalité) et traiter
+le profit comme une grandeur descriptive.
+
+---
+
 ## 6. Points de modélisation à préciser
 
 **6.1 — Bornes climatiques (Tableau 2).**
@@ -189,6 +250,10 @@ Actions proposées, par ordre d'effet :
    déjà mobilisé), vérifier que la saison 2019/20 s'y situe, rejouer les tests.
 2. Utiliser un test apparié sur les différences, les réalisations étant communes aux deux
    stratégies.
+2bis. Aligner le critère de comparaison sur le critère optimisé (§5bis.3) : l'avantage de revenu
+   de la déterministe provient de sa plus grande déviation par rapport à l'objectif lui-même.
+2ter. Énoncer le taux de pénalité **effectif** (§5bis.1) : la cible cumulée facture jusqu'à neuf
+   fois un même écart, soit 90 $/kg là où le texte annonce 10 $/kg.
 3. Expliciter le statut du chiffre de 81,61 % (réalisation unique) par rapport au +20,98 %
    (ensemble), ou ne conserver que le second.
 4. Décomposer le poste électricité en éclairage et chauffage.

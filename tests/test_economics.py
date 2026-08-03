@@ -7,6 +7,7 @@ from greenflux.analysis.economics import (
     contract_settlement,
     contract_surplus_kg_m2,
     margin_from_ledger,
+    offtake_penalty_amplification,
     offtake_schedule,
     offtake_settlement,
 )
@@ -221,6 +222,76 @@ class OfftakeScheduleTest(unittest.TestCase):
     def test_empty_schedule_rejected(self):
         with self.assertRaises(ValueError):
             offtake_settlement((), cumulative_yield_at=lambda d: 1.0, final_yield_kg_m2=1.0)
+
+
+class PenaltyAmplificationTest(unittest.TestCase):
+    """A cumulative target charges the same deviation once per remaining delivery date."""
+
+    def _schedule(self, n=9):
+        return offtake_schedule(
+            due_periods=[60 + 7 * i for i in range(n)],
+            quantity_kg_m2=0.5,
+            price_per_kg=10.0,
+            shortfall_penalty_per_kg=10.0,
+            surplus_penalty_per_kg=2.0,
+            tolerance_fraction=0.05,
+        )
+
+    def test_the_first_date_is_charged_once_per_delivery(self):
+        a = offtake_penalty_amplification(self._schedule())
+        self.assertEqual(a["charges_per_date"][60], 9)
+        self.assertEqual(a["charges_per_date"][116], 1)
+
+    def test_the_effective_rate_is_n_times_the_stated_one(self):
+        a = offtake_penalty_amplification(self._schedule())
+        self.assertAlmostEqual(a["effective_shortfall_penalty_first_date"], 90.0)
+        self.assertAlmostEqual(a["effective_shortfall_penalty_last_date"], 10.0)
+        self.assertAlmostEqual(a["effective_surplus_penalty_first_date"], 18.0)
+
+    def test_surplus_stops_paying_beyond_the_breakeven_horizon(self):
+        """Above the band a kg earns lambda_0 once and is charged lambda_sup every date."""
+
+        a = offtake_penalty_amplification(self._schedule())
+        self.assertAlmostEqual(a["surplus_breakeven_remaining_dates"], 5.0)
+
+    def test_the_tolerance_band_widens_with_the_cumulative_target(self):
+        a = offtake_penalty_amplification(self._schedule())
+        band = a["tolerance_band_kg_m2"]
+        self.assertAlmostEqual(band[60], 0.025)
+        self.assertAlmostEqual(band[116], 0.225)
+        # early deviations face a narrower band AND more charges: harsher at both ends
+        self.assertLess(band[60], band[116])
+
+    def test_a_measured_amplification_matches_a_hand_settlement(self):
+        """Cross-check: a deficit present at every date costs n x lambda_inf per kg."""
+
+        schedule = self._schedule(n=3)
+        deficit = 0.1
+        behind = {c.due_period: c.lower_band_kg_m2() - deficit for c in schedule}
+        s = offtake_settlement(
+            schedule, cumulative_yield_at=behind.__getitem__, final_yield_kg_m2=1.4
+        )
+        self.assertAlmostEqual(s.penalty, 10.0 * deficit * 3)
+
+    def test_empty_schedule_rejected(self):
+        with self.assertRaises(ValueError):
+            offtake_penalty_amplification(())
+
+
+class SpotPriceIsInertUnderOfftakeTest(unittest.TestCase):
+    """Pinned so the dead parameter is a documented property, not an accident."""
+
+    def test_offtake_revenue_ignores_any_spot_channel(self):
+        schedule = offtake_schedule(
+            due_periods=[7], quantity_kg_m2=1.0, price_per_kg=10.0,
+            shortfall_penalty_per_kg=10.0, surplus_penalty_per_kg=2.0,
+        )
+        s = offtake_settlement(
+            schedule, cumulative_yield_at=lambda d: 3.0, final_yield_kg_m2=3.0
+        )
+        # the whole crop is sold at the nominal price; the excess is discounted, not re-priced
+        self.assertAlmostEqual(s.revenue, 30.0)
+        self.assertAlmostEqual(s.penalty, 2.0 * (3.0 - 1.0))
 
 
 if __name__ == "__main__":
