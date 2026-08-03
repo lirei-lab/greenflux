@@ -284,11 +284,21 @@ well motivated, and the authors are candid where distributions overlap. Two find
    how the plant is specified. Measuring dispersion across weather with the plant held fixed
    cannot detect that.
 
+> **Superseded on this point (see [`../offtake_two_layer_agc/`](../offtake_two_layer_agc/)).**
+> This page concluded from *one* study that the constraint-satisfaction hypothesis was not
+> supported. A second study, on the paper's own season, makes the pattern directional: across all
+> four plant × season cells the stochastic planner's shortfall probability is **never worse** than
+> the deterministic one (−10.9 %, tie, −24.4 %, −100 %), while profit flips sign in both
+> directions. The margin is the fragile metric; the miss rate is the durable one. The support
+> rests on the two surrogate sweeps (1350 delivery events each) — the two physics cells carry too
+> few shortfall events to weigh.
+
 The constructive suggestion the plan hoped to make — *report shortfall probability alongside
-expected penalty, because it is more robust* — **is not supported by this evidence** and should
-not be offered as though it were. What the evidence does support is narrower: rebuild the ensemble
-from real interannual variability (the authors already hold it — Open-Meteo 2022–2025), check that
-the observed season falls inside it, and report the comparison on more than one plant.
+expected penalty, because it is more robust* — is **supported once both studies are in**, though
+not by this study alone. What the evidence supports overall: rebuild the ensemble from real
+interannual variability (already held — Open-Meteo 2022–2025), check that the observed season
+falls inside it, report the comparison on more than one plant, and report the miss rate next to
+the expected penalty.
 
 ## Reproduce
 

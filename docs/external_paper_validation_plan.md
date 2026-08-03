@@ -11,8 +11,11 @@
 >    p < 0.001.
 > 2. **The same comparison flips sign on nothing but a change of plant** — −0.43 % (−3.1 σ) on the
 >    surrogate, +3.29 % (+5.6 σ) on the full physics. Controlled, inside one framework.
-> 3. Point 3's hopeful hypothesis (shortfall probability is the robust metric) is **not
->    confirmed**: −10.9 % on one plant, exactly 0.0 % on the other.
+> 3. Point 3's hopeful hypothesis (shortfall probability is the robust metric) **is supported**,
+>    once a second study on the paper's own season is in: across four plant x season cells the
+>    stochastic planner's shortfall probability is never worse (−10.9 %, tie, −24.4 %, −100 %)
+>    while profit flips sign in both directions. It was recorded as *not confirmed* on the first
+>    study alone — see `studies/offtake_two_layer_agc/`.
 >
 > Two things in the plan below turned out not to be executable as written; see *Corrections* at
 > the end. Parameters read out of the manuscript are recorded in
