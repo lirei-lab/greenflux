@@ -41,17 +41,39 @@ cover-condensation exposure fraction. The field that *would* insulate,
 `envelope_screen_insulation_factor`, is 0.0 everywhere and is additionally not applied on two of
 the four build paths.
 
+## The screen genuinely has no thermal authority — and should not be given any
+
+Measured 2026-08-03 with the corrected harness, sweeping `envelope_screen_insulation_factor` over
+14 strided out-of-sample periods:
+
+| factor | LED T / RH / VP | HPS T / RH / VP |
+| --- | --- | --- |
+| **0.0 (shipped)** | **2.17** / **8.17 %** / **252.3** | **2.34** / **9.93 %** / 273.7 |
+| 0.346 (recalibration) | 3.11 / 8.99 % / 345.0 | 2.87 / 11.68 % / 241.1 |
+| 0.35 (declared) | 3.13 / 9.01 % / 346.7 | 2.89 / 11.71 % / 241.0 |
+
+Giving the screen its declared insulation makes validation **worse**, badly on LED (T +44 %,
+VP +37 %). The shipped 0.0 is defensible, not an oversight.
+
+An earlier version of this README argued the opposite from circumstantial evidence: the project
+declares `screen_heat_loss_reduction = 0.35` and the 1200-evaluation recalibration fitted 0.346,
+which looked like independent corroboration. It was not — **that recalibration lost out of
+sample**, so one parameter was being lifted out of a losing package and read as confirmation.
+
+The physical reading is the one this model shows everywhere else: the screen's effect is already
+inside `envelope_u`. That 4.43 W/m²/K was fitted with the screen inert, so it absorbs the average
+screen contribution, and adding an explicit factor double-counts. Same pattern as the missing
+ground conduction and the missing sky longwave, both already recorded in
+`docs/physics_audit_2026_07.md` as simplifications the calibration absorbs.
+
 ## What has to happen before this study means anything
 
-1. Decide whether the screen should insulate, and wire it — either by giving
-   `envelope_screen_insulation_factor` a physical value or by making
-   `screen_heat_loss_reduction` reach the envelope balance. That is a physics decision, not a
-   study parameter.
-2. Re-run and check the gas actually responds to closure before reading any violation number.
-3. Only then is the falsification criterion live again.
+**Use the heating setpoint as the actuation.** The screen route is closed: it has no authority,
+and the measurement above shows it should not be given any. The setpoint unambiguously has
+authority and makes the study a "how much do you pre-heat against an uncertain forecast" problem.
 
-An alternative that avoids the question: use **heating setpoint** as the actuation instead of the
-screen. It unambiguously has authority. It makes the study a pure "how much do you pre-heat
+That is a weaker analogue of the humidity case, because the actuation acts on the same channel as
+the constrained state rather than on a coupled one, and the README of any result must say so. It unambiguously has authority. It makes the study a pure "how much do you pre-heat
 against an uncertain forecast" problem, which is a weaker analogue of the humidity case because the
 actuation is the same channel as the constrained state, but it would at least run.
 
