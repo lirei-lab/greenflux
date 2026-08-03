@@ -49,3 +49,9 @@ studies/*/results/
 
 # AI process artifacts (superpowers specs/plans) — kept local, not published
 docs/superpowers/
+
+# Source manuscripts and archives for external work being validated here. The paper itself is the
+# author's, it is large binary, and the repository only needs the study that reproduces it -- not
+# the submission it came from.
+studies/**/*.zip
+studies/*.zip
