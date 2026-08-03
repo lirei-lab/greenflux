@@ -32,7 +32,6 @@ sensor observability research.
 
 - [Data Access Guide](data_access.md): how to obtain external datasets and
   place them under `data/raw/` for reproducible analyses.
-- [Downloaded Datasets](data/downloaded_datasets.md): local development
   inventory with row counts and file roles.
 
 ## Roadmaps

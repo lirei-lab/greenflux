@@ -60,3 +60,6 @@ docs/internal/
 # the submission it came from.
 studies/**/*.zip
 studies/*.zip
+
+# mkdocs build output
+site/
