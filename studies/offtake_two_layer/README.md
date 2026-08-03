@@ -9,10 +9,10 @@ The source is an unpublished manuscript — *Two-layer stochastic model predicti
 greenhouse under off-take agreements and weather uncertainty* — reviewed privately. It is the
 authors' work, is **not part of this repository**, and nothing here reproduces its text, figures
 or bibliography. Everything this study needs was read out of it once and recorded as numbers in
-[`../../docs/external_paper_case_study_parameters.md`](../../docs/external_paper_case_study_parameters.md),
+[`../../docs/internal/external_paper_case_study_parameters.md`](../../docs/internal/external_paper_case_study_parameters.md),
 so the study stands and reproduces on its own. The implementation is written from the paper's
 stated equations; nothing was ported from the authors' code, because the submission contained
-none. See [`../../docs/external_paper_validation_plan.md`](../../docs/external_paper_validation_plan.md)
+none. See [`../../docs/internal/external_paper_validation_plan.md`](../../docs/internal/external_paper_validation_plan.md)
 for the plan this executes, and [`../../docs/studies.md`](../../docs/studies.md) for the schema.
 
 ## What the paper claims

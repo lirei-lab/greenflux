@@ -177,7 +177,7 @@ streams separate:
 - fault or perturbation metadata
 - validation metrics and physical residuals
 
-See `docs/data_generation_and_ml.md` for the target dataset philosophy.
+See `docs/internal/data_generation_and_ml.md` for the target dataset philosophy.
 
 ## Why Not Spaces Yet?
 

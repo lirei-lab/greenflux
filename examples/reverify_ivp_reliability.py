@@ -36,7 +36,7 @@ from greenflux.simulators.scipy import ScipyIVPOptions
 # (raw CO2 RMSE ~420 ppm -> ~96 ppm at 0.03), but LED's CO2 is already resolved by
 # the co2_distribution calibration (~230-258 ppm at gain 0), and any positive gain
 # over-doses it (monotonically worse). The single "0.03 for both" documented in
-# docs/uncertainty_and_residual_diagnostics.md is stale for the recalibrated params.
+# docs/internal/uncertainty_and_residual_diagnostics.md is stale for the recalibrated params.
 DEFAULT_CO2_SETPOINT_GAIN_MG_M2_S_PER_PPM = {"HPS": 0.03, "LED": 0.0}
 
 _INSTALLATIONS = ("HPS", "LED")

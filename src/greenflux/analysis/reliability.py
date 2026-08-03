@@ -109,7 +109,7 @@ GREENLIGHT_SHORT_REPLAY_RELIABILITY_THRESHOLDS = GreenLightReliabilityThresholds
     # These two limits are lifted just past that floor; every non-CO2 limit
     # (temperature, humidity, vapour, increments, heat/vapour residual, crop) keeps
     # its conservative dataclass default. Justification and the dosed-regime
-    # re-verification live in docs/uncertainty_and_residual_diagnostics.md and
+    # re-verification live in docs/internal/uncertainty_and_residual_diagnostics.md and
     # examples/reverify_ivp_reliability.py.
     max_mean_co2_rmse_ppm=280.0,
     max_mean_co2_residual_rms_mg_m2_s=1.5,

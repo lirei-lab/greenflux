@@ -122,7 +122,7 @@ default, so nothing else in the repo changes behaviour.
   explicitly — it still has the tightest curve-fit there.
 - **CO2 is a diagnostic, not a prediction** in either profile — the dataset's
   injection signal is uninformative (off 97% of the time while CO2 is dosed to
-  ~780 ppm); see the CO2 notes in `docs/uncertainty_and_residual_diagnostics.md`.
+  ~780 ppm); see the CO2 notes in `docs/internal/uncertainty_and_residual_diagnostics.md`.
 - `measured_replay` is retained byte-stable (dataset generation unaffected).
 
 Figures: `outputs/calibration/validation_figures/{hps,led}_physical/`.

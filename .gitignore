@@ -50,6 +50,11 @@ studies/*/results/
 # AI process artifacts (superpowers specs/plans) — kept local, not published
 docs/superpowers/
 
+# Internal working notes: audits, reviews, roadmaps, design proposals and per-case operational
+# records. Kept local for the same reason as the line above -- docs/ is the framework's published
+# documentation, not a log of the ideas and tasks that produced it.
+docs/internal/
+
 # Source manuscripts and archives for external work being validated here. The paper itself is the
 # author's, it is large binary, and the repository only needs the study that reproduces it -- not
 # the submission it came from.

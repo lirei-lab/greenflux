@@ -2,7 +2,7 @@
 
 `greenflux study run studies/chilling_protection/study.json`
 
-Designed in `docs/second_constraint_case_design.md` as the second test of the rule that
+Designed in `docs/internal/second_constraint_case_design.md` as the second test of the rule that
 **constraint satisfaction survives a change of plant where expected margin does not**.
 
 ## STATUS: the first run is INVALID. It did not test the rule.
@@ -64,7 +64,7 @@ The physical reading is the one this model shows everywhere else: the screen's e
 inside `envelope_u`. That 4.43 W/m²/K was fitted with the screen inert, so it absorbs the average
 screen contribution, and adding an explicit factor double-counts. Same pattern as the missing
 ground conduction and the missing sky longwave, both already recorded in
-`docs/physics_audit_2026_07.md` as simplifications the calibration absorbs.
+`docs/internal/physics_audit_2026_07.md` as simplifications the calibration absorbs.
 
 ## What has to happen before this study means anything
 
@@ -115,7 +115,7 @@ than aggregates, which is what should have preceded hypothesis-forming.
 
 **Why the comparison survives anyway.** Every point of the sweep runs all four policies on the same
 capacity, the same weather trajectory and the same forecast draw. An artifact shared by all four
-cancels in the paired difference. This is exactly what `docs/second_constraint_case_design.md`
+cancels in the paired difference. This is exactly what `docs/internal/second_constraint_case_design.md`
 pre-registered as the only quotable figure, written before the run rather than after the anomaly
 appeared.
 
