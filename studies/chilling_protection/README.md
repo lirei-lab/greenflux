@@ -77,6 +77,48 @@ the constrained state rather than on a coupled one, and the README of any result
 against an uncertain forecast" problem, which is a weaker analogue of the humidity case because the
 actuation is the same channel as the constrained state, but it would at least run.
 
+## Result of the setpoint-actuated run, and an unexplained anomaly
+
+The pre-registered criterion is met. Sweeping boiler capacity, the chance-constrained policy
+separates from the deterministic one at **all five capacities**:
+
+| capacity W/m² | deterministic | chance-constrained | hours avoided | extra gas |
+| ---: | ---: | ---: | ---: | ---: |
+| 20 | 71.4 % | **63.1 %** | 14.0 | +6.4 % |
+| 30 | 41.1 % | **22.6 %** | 31.0 | +11.9 % |
+| 45 | 3.6 % | **1.2 %** | 4.0 | +14.0 % |
+| 65 | 2.4 % | **1.8 %** | 1.0 | +6.7 % |
+| 100 | 17.3 % | **0.0 %** | 29.0 | +11.9 % |
+
+Five out of five, same direction, on a different state (temperature), a different actuator
+(heating setpoint) and a different physical channel (sensible) from the humidity study. On this
+evidence the rule generalises beyond the vapour channel.
+
+**But the absolute levels are not trustworthy, and now we know why we do not know.** The
+fixed-setpoint baseline is **non-monotonic in capacity** — 60.1 % violations at 45 W/m², 14.9 % at
+65, 39.3 % at 100 — which cannot happen for a fixed-setpoint policy: more capacity must never
+increase violations. Investigated 2026-08-03:
+
+- It is **real** and reproduces in isolation, outside the study harness.
+- It is **not PI tuning**. Sweeping proportional gain 150→600 and integral 0.05→1.0 at a fixed
+  100 W/m² moves violations between 30.4 % and 51.8 %, but even the best tuning is worse than
+  65 W/m² at default tuning, and peak overshoot stays at ~16.9 °C regardless of gain.
+- The **overshoot is a discretisation artifact**, cleanly confirmed: one 900 s step at 100 W/m²
+  delivers 90 kJ/m² against an air heat capacity of 7477 J/m²/K, i.e. 12 K per step. Refining the
+  control interval collapses peak temperature from 16.81 to 13.07 °C.
+- **But refining the interval does not clean up the violations** — they stay between 36 % and 69 %
+  across capacities and intervals, and are non-monotonic in the interval too.
+
+So the mechanism is **not identified**. Three hypotheses tested, one confirmed for overshoot and
+none explaining the violations. The next step is to inspect an hourly temperature trajectory rather
+than aggregates, which is what should have preceded hypothesis-forming.
+
+**Why the comparison survives anyway.** Every point of the sweep runs all four policies on the same
+capacity, the same weather trajectory and the same forecast draw. An artifact shared by all four
+cancels in the paired difference. This is exactly what `docs/second_constraint_case_design.md`
+pre-registered as the only quotable figure, written before the run rather than after the anomaly
+appeared.
+
 ## The honest threat that still applies
 
 Whenever this does run, **only the difference between policies is quotable**. The model's cold
