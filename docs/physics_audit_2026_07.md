@@ -122,6 +122,23 @@ dataset, both installations, both directions, with `co2_setpoint_gain = 0.03`.
 | HPS canopy OFF | 2.76 | +1.21 | 8.47 % | 410.5 | 60.6 |
 | HPS canopy ON *(shipped)* | **2.38** | +0.54 | 9.00 % | **307.2** | 60.6 |
 
+**Re-verified 2026-08-03 with the corrected harness.** The numbers below were measured while
+`plot_validation._simulate` still dropped 15 of the 25 calibration fields (fixed in fa03bf6 /
+de74c8c), and this conclusion rested on RH and vapour -- exactly the channels the dropped
+`dynamic_condensation_enabled` and cover-condensation fields drive. Re-run with every field
+passed:
+
+| configuration | T RMSE | RH RMSE | VP RMSE |
+| --- | ---: | ---: | ---: |
+| LED canopy OFF *(shipped)* | 2.17 | **8.17 %** | **252.3** |
+| LED canopy ON | 2.01 | 10.67 % | 310.5 |
+| HPS canopy OFF | 2.79 | **7.81 %** | 299.5 |
+| HPS canopy ON *(shipped)* | **2.34** | 9.93 % | **273.7** |
+
+The split survives, but HPS changes character. On the incomplete harness it looked like a near
+clean sweep (RH 8.47 vs 9.00); it is actually a **trade-off** -- the node buys temperature (-16 %)
+and vapour (-9 %) at the cost of 2.12 points of RH. Describe it that way rather than as a win.
+
 The shipped per-installation split is correct: the node helps HPS (T -14 %, VP -25 %) and
 regresses LED humidity and vapour, reproducing the documented "RH 8.6 -> 11.1" to within
 measurement noise. The contiguous-window result was one unlucky window, which is the
