@@ -193,6 +193,35 @@ The cause is the script's own default: `--limit 289` is one day of 5-minute reco
 default silently produces an overfit calibration, so both `calibrate.py` docstrings now
 carry the measured evidence and point here.
 
+## 9. Capacitance fix re-verified with the corrected harness (2026-08-03)
+
+The `a3cf6a6` measurement was taken while `plot_validation._simulate` still dropped 15 of the 25
+calibration fields. Re-run with every field passed, and with both capacitances confirmed different
+between the two arms (21 821 vs 100 000 Pa·m²/kg; 6.2 vs 4.0 m):
+
+| | T | RH | VP | CO2 |
+| --- | ---: | ---: | ---: | ---: |
+| LED physical | 2.17 | 8.17 % | **252.3** | 100.5 |
+| LED legacy | 2.17 | 8.10 % | 262.6 | **87.0** |
+| HPS physical | 2.34 | 9.93 % | **273.7** | 64.8 |
+| HPS legacy | 2.35 | 9.79 % | 280.1 | **56.6** |
+
+The original finding holds: vapour — the state the coefficient governs — improves on both
+installations, CO2 degrades because its calibration was fitted around the 4.0 m depth, and
+temperature is unmoved.
+
+**The justification was never the metric.** A model whose vapour lives in a 1.35 m greenhouse while
+its heat lives in a 6.2 m one is wrong even when it calibrates well; that vapour also improves is
+confirmation, not the reason. Had vapour worsened, the fix would still be correct and CO2 would
+still want recalibrating.
+
+**A third instrument failure, caught by the same rule.** The first attempt at this re-measurement
+built its "legacy" arm with `replace(project, geometry=replace(project.geometry))`, which changes
+nothing, so both arms were identical and would have read as "no effect". The tell was again two
+numbers that must differ coming out equal. That rule — *identical numbers mean a broken
+instrument* — caught the inert thermal screen, the dropped harness field, and this. In all three
+the instrument was mine.
+
 ## What this changes about how to trust a result
 
 Roughly 700 tests were green throughout, because they all verify that the code *runs*,
