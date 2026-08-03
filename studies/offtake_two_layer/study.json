@@ -62,7 +62,7 @@
     "forecast_day1_sigma_c": 1.0
   },
   "metadata": {
-    "source": "studies/Two_layer_stochastic_model_predictive_control_for_greenhouse_under_off_take_agreements_and_weather_uncertainty.zip",
+    "source": "Unpublished manuscript, reviewed privately: 'Two-layer stochastic model predictive control for greenhouse under off-take agreements and weather uncertainty'. Not part of this repository; parameters recorded in docs/external_paper_case_study_parameters.md",
     "replication_of": "manuscript only (no code shipped); reimplemented from the equations",
     "paper_case_study": {
       "cultivation_area_m2": 62.5,

@@ -1,15 +1,18 @@
 # Case-study parameters read out of the external manuscript
 
-Source: `studies/Two_layer_stochastic_model_predictive_control_for_greenhouse_under_off_take_agreements_and_weather_uncertainty.zip`,
-file `cas-dc-template.tex` (the manuscript; the archive ships no code). Line references are to
-that file.
+Source: an unpublished manuscript reviewed privately — *Two-layer stochastic model predictive
+control for greenhouse under off-take agreements and weather uncertainty* (Elsevier `cas-dc`
+format; the submission contained no code). The manuscript is the authors' work and is **not part
+of this repository**. Nothing below reproduces its text, figures or bibliography: this is the set
+of numeric parameters its case study states, cited by section, transcribed once so that
+[`../studies/offtake_two_layer/`](../studies/offtake_two_layer/) reproduces without it.
 
 Recorded explicitly because the replication in [`../studies/offtake_two_layer/`](../studies/offtake_two_layer/)
 is a **margin** comparison, and a margin is sensitive to the price ratio — this repository already
 had one headline collapse from 105 % to 2–4 % when an unrealistic contract-to-spot price ratio was
 corrected (`studies/plan_contract_sizing/README.md`).
 
-## Greenhouse and cycle (§5.1, lines 409–417)
+## Greenhouse and cycle (§5.1)
 
 | quantity | value |
 |---|---|
@@ -27,7 +30,7 @@ corrected (`studies/plan_contract_sizing/README.md`).
 | forecast-error distribution | Open-Meteo historical, 2022–2025 |
 | ambient CO2 prior | N(410, 8.2²) ppm |
 
-## Off-take agreement (§3, §5.1 lines 426–429)
+## Off-take agreement (§3, §5.1)
 
 | symbol | quantity | value |
 |---|---|---|
@@ -43,7 +46,7 @@ corrected (`studies/plan_contract_sizing/README.md`).
 | `λ_inf` | shortfall penalty | 10 $/kg |
 | `λ_sup` | surplus penalty (discount off λ_0) | 2 $/kg |
 
-Penalty (eq. after line 302), charged on the **cumulative** position at each delivery date:
+Penalty (§3), charged on the **cumulative** position at each delivery date:
 
 ```
 f_penalty,α(Y_target, Y) = λ_inf · max(0, (1−α)·Y_target − Y)
@@ -52,7 +55,7 @@ f_penalty,α(Y_target, Y) = λ_inf · max(0, (1−α)·Y_target − Y)
 
 Ordering constraint stated by the paper: `0 ≤ λ_sup < λ_0 ≤ λ_inf`.
 
-## Prices and control settings (§5.1 lines 437–438)
+## Prices and control settings (§5.1)
 
 | quantity | value |
 |---|---|
@@ -66,7 +69,7 @@ Ordering constraint stated by the paper: `0 ≤ λ_sup < λ_0 ≤ λ_inf`.
 | out-of-sample realisations | 150 |
 | solver | CVXPY + MOSEK |
 
-## Climate bounds (Table 2, lines 358–373)
+## Climate bounds (Table 2)
 
 | period | | `T_in` (°C) | `RH_in` (%) | `C_in` (ppm) |
 |---|---|---|---|---|
@@ -77,7 +80,7 @@ Ordering constraint stated by the paper: `0 ≤ λ_sup < λ_0 ≤ λ_inf`.
 
 ## Reported results
 
-Single winter case study (Table 4, lines 531–546), in $/m²:
+Single winter case study (Table 4), in $/m²:
 
 | metric | deterministic | stochastic | perfect foresight |
 |---|---|---|---|
@@ -87,7 +90,7 @@ Single winter case study (Table 4, lines 531–546), in $/m²:
 | penalty | 4.17 | 3.99 | 0.72 |
 | **profit** | **7.45** | **13.53** | **19.22** |
 
-Statistical validation over 150 out-of-sample realisations (Table 5, lines 616–634), in $/m²:
+Statistical validation over 150 out-of-sample realisations (Table 5), in $/m²:
 
 | metric | deterministic mean [95 % CI] | stochastic mean [95 % CI] | stochastic gain |
 |---|---|---|---|
@@ -97,14 +100,14 @@ Statistical validation over 150 out-of-sample realisations (Table 5, lines 616�
 | penalty | 1.65 [1.614, 1.685] | 1.19 [1.155, 1.225] | −27.88 % |
 | **profit** | **16.92 [16.85, 16.99]** | **20.47 [20.41, 20.52]** | **+20.98 %** |
 
-Also reported (line 564): mean absolute deviation from the delivery target, **0.0539 kg/m²**
+Also reported (§5.3): mean absolute deviation from the delivery target, **0.0539 kg/m²**
 (deterministic) versus **0.0376 kg/m²** (stochastic). This is the paper's own
 constraint-satisfaction metric, and the one this repository's evidence suggests is the durable
 one — see [`../studies/offtake_two_layer/README.md`](../studies/offtake_two_layer/README.md).
 
 ## Note on the greenhouse
 
-A commented-out highlight (line 175) mentions validation "using a simulated tomato greenhouse
+A commented-out highlight in the source mentions validation "using a simulated tomato greenhouse
 calibrated with experimental data from the Bleiswijk" facility — the same reference greenhouse
 this repository is calibrated against. It is commented out, so the paper does not claim it, but it
 is why a direct rather than approximate comparison is possible at all.

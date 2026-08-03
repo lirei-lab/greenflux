@@ -3,15 +3,16 @@
 `type: stochastic_mpc` · project `greenlight_led_bleiswijk` · config [`study.json`](study.json)
 
 This study **replicates an external manuscript's central comparison on this repository's
-validated plant** and reports whether its headline number survives. The source is
-`studies/Two_layer_stochastic_model_predictive_control_for_greenhouse_under_off_take_agreements_and_weather_uncertainty.zip`
-— a LaTeX manuscript with figures and BibTeX, **no code**. That archive is the author's work and
-is deliberately **not tracked** here (see `.gitignore`); every parameter this study needs was read
-out of it and recorded in
+validated plant** and reports whether its headline number survives.
+
+The source is an unpublished manuscript — *Two-layer stochastic model predictive control for
+greenhouse under off-take agreements and weather uncertainty* — reviewed privately. It is the
+authors' work, is **not part of this repository**, and nothing here reproduces its text, figures
+or bibliography. Everything this study needs was read out of it once and recorded as numbers in
 [`../../docs/external_paper_case_study_parameters.md`](../../docs/external_paper_case_study_parameters.md),
-with line references, so the study is reproducible without it. Everything here is a reimplementation
-from the paper's equations; nothing was ported from the authors' implementation, because none
-was shipped. See [`../../docs/external_paper_validation_plan.md`](../../docs/external_paper_validation_plan.md)
+so the study stands and reproduces on its own. The implementation is written from the paper's
+stated equations; nothing was ported from the authors' code, because the submission contained
+none. See [`../../docs/external_paper_validation_plan.md`](../../docs/external_paper_validation_plan.md)
 for the plan this executes, and [`../../docs/studies.md`](../../docs/studies.md) for the schema.
 
 ## What the paper claims

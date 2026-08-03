@@ -11,7 +11,9 @@
 > the end. Parameters read out of the manuscript are recorded in
 > [`external_paper_case_study_parameters.md`](external_paper_case_study_parameters.md).
 
-Source: `studies/Two_layer_stochastic_model_predictive_control_for_greenhouse_under_off_take_agreements_and_weather_uncertainty.zip` — a LaTeX manuscript (Elsevier `cas-dc`), not code.
+Source: an unpublished manuscript reviewed privately — *Two-layer stochastic model predictive
+control for greenhouse under off-take agreements and weather uncertainty* — a LaTeX submission
+(Elsevier `cas-dc`), not code. It is the authors' work and is not part of this repository.
 
 ## What it proposes
 
