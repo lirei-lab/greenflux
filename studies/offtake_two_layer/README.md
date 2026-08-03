@@ -111,41 +111,55 @@ Run `results/20260803T173503Z/`, 150 surrogate-plant paths and 16 full-physics p
 the same seed (the physics paths are the first 16 of the same draw, so the two plants are compared
 on **identical weather**). Margins in currency/m².
 
-### The headline: +20.98 % does not survive, and the two plants disagree on its sign
+### This is not a reproduction, and must not be read as one
 
-| | deterministic | stochastic | profit gain | paired `vos` | paper |
-|---|---|---|---|---|---|
-| **surrogate plant** (n=150) | 13.517 | 13.459 | **−0.43 %** | −0.058 ± 0.019 (**−3.1 σ**) | +20.98 % |
-| **full-physics plant** (n=16) | 11.869 | 12.260 | **+3.29 %** | +0.390 ± 0.069 (**+5.6 σ**) | +20.98 % |
+Before any number below: too much differs from the paper for these results to *reproduce* it.
+Plant, crop model, season, contract scale, replanning cadence and lower-layer controller are all
+different (see *Deviations*), and **two of those deviations delete the very mechanisms the paper
+credits for its gain**:
 
-Neither of these is noise. Same planner, same weather paths, same seeds, same contract — the only
-thing that changes is the plant, and the effect **flips sign with high confidence on both sides**:
-significantly *negative* on the surrogate, significantly *positive* on the physics. The
+- there is **no Time-of-Use tariff** here, and the paper's electricity saving comes largely from
+  shifting load across an 11× peak/off-peak ratio;
+- the **CO2 lever is inert**.
+
+So the paper's −13.93 % electricity and −22.41 % CO2 claims are **not tested here at all**, and
+the penalty claim is only partly comparable. What *is* tested is narrower: does "a stochastic
+upper layer beats a deterministic one in expected margin" transfer to this plant?
+
+### The gain does not transfer, and the two plants disagree on its sign
+
+| | deterministic | stochastic | profit gain | paired `vos` |
+|---|---|---|---|---|
+| **surrogate plant** (n=150) | 13.517 | 13.459 | **−0.43 %** | −0.058 ± 0.019 (**−3.1 σ**) |
+| **full-physics plant** (n=16) | 11.869 | 12.260 | **+3.29 %** | +0.390 ± 0.069 (**+5.6 σ**) |
+
+**The controlled result is the second row against the first — not either row against the paper.**
+Between the two rows nothing changes but the plant: same planner, same weather paths, same seeds,
+same contract. The effect **flips sign with high confidence on both sides**, and the
 `surrogate_bias` between them is 1.2–4.3 margin units, i.e. **the disagreement between plants is
-3–10× the effect being measured.**
+3–10× the effect being measured**. That is a statement about this *class* of metric, established
+inside one framework; it does not lean on the cross-framework comparison at all.
 
-That is the answer to the question this study was built to ask. The paper's Welch t-tests and
-confidence intervals are computed correctly; they are simply measuring the wrong axis. Its
-reported interval on profit (±0.06 on 20.47) is narrower than the gap a change of plant opens up
-here.
+The cross-framework row (ours vs +20.98 %) is the weaker claim, and it is confounded by every
+deviation listed above. It says the result does not transfer here. It does not say the paper is
+wrong about its own greenhouse.
 
-### The mechanism the paper proposes does not reproduce
+### The mechanism, for what the comparison is worth
 
-Every subsidiary claim comes out with the **opposite sign** on both plants:
-
-| metric, stochastic vs deterministic | paper | surrogate | physics |
-|---|---|---|---|
-| total profit | **+20.98 %** | −0.43 % | +3.29 % |
-| electricity cost | **−13.93 %** | +1.34 % | +1.72 % |
-| contractual penalty | **−27.88 %** | +4.56 % | +1.16 % |
-| total income | −1.54 % | +1.02 % | +1.46 % |
-| CO2 cost | −22.41 % | *(inert — see limitations)* | *(inert)* |
+| metric, stochastic vs deterministic | paper | surrogate | physics | comparable? |
+|---|---|---|---|---|
+| total profit | **+20.98 %** | −0.43 % | +3.29 % | partly |
+| electricity cost | **−13.93 %** | +1.34 % | +1.72 % | **no — no ToU tariff here** |
+| contractual penalty | **−27.88 %** | +4.56 % | +1.16 % | partly |
+| total income | −1.54 % | +1.02 % | +1.46 % | partly |
+| CO2 cost | −22.41 % | *(inert)* | *(inert)* | **no — lever unidentifiable** |
 
 The paper attributes its gain to the stochastic planner issuing "more cautious setpoints", so it
 spends less on electricity and CO2 and incurs smaller penalties. Here the stochastic plan spends
 **more** electricity and pays **more** penalty; where it wins at all (physics plant) it wins by
-producing and selling **more**, not by economising. The sign of the claimed gain is reproduced on
-one plant; the causal story behind it is reproduced on neither.
+producing and selling **more**, not by economising. On the two rows marked *no* this says nothing
+about the paper — the mechanism was removed by our own deviations. On the others it says the
+causal story does not carry over to this setting.
 
 ### The constraint-satisfaction version: the hopeful hypothesis is not confirmed
 
@@ -220,20 +234,61 @@ which one a grower should buy is a decision the expected-margin framing cannot e
 - Inherits the planning study's surrogate limitations (fixed coefficients, no in-loop
   re-calibration).
 
+## An internal inconsistency in the paper, which needs none of this
+
+The strongest objection to the manuscript does not come from this framework at all. It is
+arithmetic on its own two tables.
+
+Table 4 reports the detailed case study (the real winter, Dec 2019 – Apr 2020); Table 5 reports
+the 150-realisation ensemble. Both are the **deterministic** strategy. Recovering the ensemble's
+standard deviation from the published 95 % confidence intervals (`sd = (CI half-width / 1.96) ×
+√150`) and asking where the case study falls inside it:
+
+| metric ($/m²) | case study (Table 4) | ensemble mean (Table 5) | implied sd | **z** |
+|---|---|---|---|---|
+| electricity cost | 31.52 | 24.40 | 0.125 | **+57 σ** |
+| CO2 cost | 2.04 | 1.74 | 0.025 | +12 σ |
+| penalty | 4.17 | 1.65 | 0.222 | +11 σ |
+| profit | 7.45 | 16.92 | 0.437 | **−22 σ** |
+
+**The one season the paper simulates in detail lies 57 standard deviations outside the ensemble
+its statistical validation is built on.** A centring bias (the ensemble sits on TMY, 2019/20 was a
+hard winter) would explain an offset; it cannot explain 57 σ. What fails is the **variance**.
+
+Stated as a spread: across 150 supposedly distinct weather realisations, the paper's electricity
+cost varies by **0.51 %** and its profit by **2.6 %**. The same quantity over 150 paths here
+varies by **18 %**. A heated, lit greenhouse over a 120-day winter whose electricity bill moves
+half a percent between weather realisations is not credible.
+
+Everything downstream inherits it. With `sd = 0.125` on a mean of 24.40, *any* difference is
+p < 0.001. The Welch tests are not miscalculated — they are applied to a nearly deterministic
+ensemble, so the narrow, non-overlapping confidence intervals the paper offers as evidence of
+robustness are better read as evidence that the ensemble carries very little weather uncertainty.
+
+A second, smaller point: §5.3 states the stochastic strategy "increased farmer profits by more
+than **81.61 %**". That figure comes from the single case study — the −22 σ outlier. The
+defensible number is the ensemble's +20.98 %.
+
 ## What this says about the paper
 
 Nothing here impugns the manuscript's mathematics, and the effort should not be read as an attack.
-The formulation is coherent, the statistics are correctly computed, and the contract model is
-cleanly stated. The finding is narrower and more uncomfortable: **the reported effect sizes are
-smaller than this system's sensitivity to how the plant is specified.** A +20.98 % profit gain with
-a ±0.06 confidence interval, measured with the plant held fixed, is not evidence that the gain
-would survive a different plant — and here the same comparison lands at −0.43 % or +3.29 %
-depending only on which of two plants executes it.
+The formulation is coherent, the contract model is cleanly stated, the two-layer decomposition is
+well motivated, and the authors are candid where distributions overlap. Two findings stand:
+
+1. **Internal** (above, and independent of this repository): the statistical validation rests on
+   an ensemble whose spread is far too small to represent weather uncertainty, and which excludes
+   the paper's own case study by a wide margin.
+2. **External** (this study, and weaker because it is confounded): the claim does not transfer to
+   this plant and this season — and, more usefully, **the same comparison flips sign on nothing
+   but a change of plant**, so effect sizes of this magnitude are smaller than the sensitivity to
+   how the plant is specified. Measuring dispersion across weather with the plant held fixed
+   cannot detect that.
 
 The constructive suggestion the plan hoped to make — *report shortfall probability alongside
 expected penalty, because it is more robust* — **is not supported by this evidence** and should
-not be offered as though it were. What the evidence does support is narrower: report the
-comparison on more than one plant, because on this system that is the axis that decides the answer.
+not be offered as though it were. What the evidence does support is narrower: rebuild the ensemble
+from real interannual variability (the authors already hold it — Open-Meteo 2022–2025), check that
+the observed season falls inside it, and report the comparison on more than one plant.
 
 ## Reproduce
 

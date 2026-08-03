@@ -1,11 +1,18 @@
 # Validating an external two-layer stochastic MPC paper on this platform
 
 > **EXECUTED 2026-08-03 → [`../studies/offtake_two_layer/`](../studies/offtake_two_layer/).**
-> Headline: the +20.98 % profit gain **does not survive**. The same comparison lands at
-> **−0.43 % (−3.1 σ)** on the surrogate plant and **+3.29 % (+5.6 σ)** on the full-physics plant —
-> it flips sign, confidently, on nothing but a change of plant. Point 3's hopeful hypothesis
-> (shortfall probability is the robust metric) is **not confirmed**: the reliability gain is
-> −10.9 % on one plant and exactly 0.0 % on the other.
+> It is **not a reproduction** — too much differs, and two deviations (no ToU tariff, inert CO2
+> lever) delete the mechanisms the paper credits, so its electricity and CO2 claims are untested
+> here. What the study establishes, in order of strength:
+>
+> 1. **The paper is internally inconsistent** (needs none of this framework): its own case study
+>    falls **57 σ** outside its own 150-realisation ensemble on electricity cost. The ensemble's
+>    spread is far too small to represent weather uncertainty, which is why every t-test lands at
+>    p < 0.001.
+> 2. **The same comparison flips sign on nothing but a change of plant** — −0.43 % (−3.1 σ) on the
+>    surrogate, +3.29 % (+5.6 σ) on the full physics. Controlled, inside one framework.
+> 3. Point 3's hopeful hypothesis (shortfall probability is the robust metric) is **not
+>    confirmed**: −10.9 % on one plant, exactly 0.0 % on the other.
 >
 > Two things in the plan below turned out not to be executable as written; see *Corrections* at
 > the end. Parameters read out of the manuscript are recorded in
