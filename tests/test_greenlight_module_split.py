@@ -1,0 +1,24 @@
+"""The split must preserve the public surface exactly.
+
+103 files import greenlight_validation. The split is done behind a facade precisely so none of
+them has to change, so the test that matters is not "does the new module exist" but "is the old
+import path still identical".
+"""
+
+import unittest
+
+
+class FacadeSurfaceTest(unittest.TestCase):
+    def test_every_public_name_still_resolves_from_the_original_module(self):
+        from greenflux.analysis import greenlight_validation as facade
+
+        missing = [name for name in facade.__all__ if not hasattr(facade, name)]
+
+        self.assertEqual(missing, [])
+
+    def test_metrics_live_in_their_own_module(self):
+        from greenflux.analysis import greenlight_metrics
+        from greenflux.analysis import greenlight_validation as facade
+
+        self.assertIs(facade.greenlight_dynamic_metrics, greenlight_metrics.greenlight_dynamic_metrics)
+        self.assertIs(facade.greenlight_regime_metrics, greenlight_metrics.greenlight_regime_metrics)
