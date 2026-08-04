@@ -4,12 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from greenflux.constants import clamp
+
 
 SECONDS_PER_DAY = 24.0 * 3600.0
-
-
-def clamp(value: float, lower: float = 0.0, upper: float = 1.0) -> float:
-    return max(lower, min(upper, value))
 
 
 def ramp(
@@ -77,8 +75,8 @@ def sc_opening_closing(elapsed_s: float, *, warm_day: bool = True, opening: bool
     profile = _WARM_OPEN_PROFILE if warm_day else _COLD_OPEN_PROFILE
     opening_value = 1.0 + _profile_value(max(0.0, elapsed_s), profile)
     if opening:
-        return clamp(opening_value)
-    return clamp(1.0 - opening_value)
+        return clamp(opening_value, 0.0, 1.0)
+    return clamp(1.0 - opening_value, 0.0, 1.0)
 
 
 @dataclass
@@ -106,7 +104,7 @@ class SCCrack:
     sc_value: float
 
     def step(self, *, active: bool) -> float:
-        return clamp(self.sc_value) if active else 0.0
+        return clamp(self.sc_value, 0.0, 1.0) if active else 0.0
 
 
 def is_hour_in_window(hour: float, start_hour: float, end_hour: float) -> bool:

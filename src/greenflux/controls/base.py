@@ -5,9 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import exp
 
-
-def clamp(value: float, lower: float, upper: float) -> float:
-    return max(lower, min(upper, value))
+from greenflux.constants import clamp
 
 
 @dataclass

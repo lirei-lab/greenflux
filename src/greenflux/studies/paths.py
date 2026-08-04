@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 
-
-def timestamp_run_id() -> str:
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+from greenflux.projects.paths import timestamp_run_id
 
 
 def study_results_dir(study_path: str | Path, *, run_id: str | None = None) -> Path:

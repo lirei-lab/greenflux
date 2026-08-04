@@ -46,6 +46,18 @@ def co2_mg_m3_to_ppm(co2_mg_m3: float) -> float:
     return co2_mg_m3 / CO2_PPM_TO_MG_M3
 
 
+def clamp(value: float, lower: float, upper: float) -> float:
+    """Bound ``value`` to ``[lower, upper]``.
+
+    Lives here rather than in controls or crop because it was defined identically in
+    both, and constants is the leaf every layer may import. This is not a
+    ``*_clipping_*`` conservation guard on a state -- it bounds control fractions and
+    dimensionless crop factors, where the bound is the definition of the quantity.
+    """
+
+    return max(lower, min(upper, value))
+
+
 __all__ = [
     "AIR_SPECIFIC_HEAT_J_KG_K",
     "ATMOSPHERIC_PRESSURE_PA",
@@ -70,6 +82,7 @@ __all__ = [
     "WATER_MOLAR_MASS_KG_MOL",
     "WATER_VAPOUR_GAS_CONSTANT_J_KG_K",
     "celsius_to_kelvin",
+    "clamp",
     "co2_mg_m3_to_ppm",
     "co2_ppm_to_mg_m3",
     "kelvin_to_celsius",

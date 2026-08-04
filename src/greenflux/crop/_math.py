@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from math import exp
 
+from greenflux.constants import clamp
+
 
 def sigmoid(value: float) -> float:
     if value >= 0:
@@ -12,6 +14,3 @@ def sigmoid(value: float) -> float:
     z = exp(value)
     return z / (1.0 + z)
 
-
-def clamp(value: float, lower: float, upper: float) -> float:
-    return max(lower, min(upper, value))
