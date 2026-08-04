@@ -60,6 +60,7 @@ docs/internal/
 # that has not been verified should not read as one.
 studies/offtake_two_layer/
 studies/offtake_two_layer_agc/
+studies/chilling_protection/
 
 # Source manuscripts and archives for external work being validated here. The paper itself is the
 # author's, it is large binary, and the repository only needs the study that reproduces it -- not
