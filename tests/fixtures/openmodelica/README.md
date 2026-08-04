@@ -16,7 +16,8 @@ records) while being documented as a traceable port with `air.T` as a state.
 ## Reproducing it
 
 Requires Docker and the `openmodelica/openmodelica:v1.26.1-minimal` image. Copy
-`vendor/Greenhouses-Library` somewhere under `/tmp`, apply the patch to the copy, then:
+`vendor/Greenhouses-Library` somewhere under `/tmp`, apply the patch to the copy with
+`patch -p1 < openmodelica-compat.patch` from the copy's root, then:
 
     docker run --rm -v "<libcopy>":/ghlib -v "<outdir>":/out -w /out \
       openmodelica/openmodelica:v1.26.1-minimal omc /out/simulate_greenhouse_1.mos
