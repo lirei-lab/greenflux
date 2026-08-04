@@ -22,3 +22,12 @@ class FacadeSurfaceTest(unittest.TestCase):
 
         self.assertIs(facade.greenlight_dynamic_metrics, greenlight_metrics.greenlight_dynamic_metrics)
         self.assertIs(facade.greenlight_regime_metrics, greenlight_metrics.greenlight_regime_metrics)
+
+    def test_the_types_live_in_their_own_module_now(self):
+        from greenflux.analysis import greenlight_types
+        from greenflux.analysis import greenlight_validation as facade
+
+        # Same object, not a copy: the facade re-exports rather than redefining.
+        self.assertIs(facade.GreenLightCalibrationParameters, greenlight_types.GreenLightCalibrationParameters)
+        self.assertIs(facade.GreenLightSimulationSample, greenlight_types.GreenLightSimulationSample)
+        self.assertIs(facade.GreenLightValidationResult, greenlight_types.GreenLightValidationResult)
