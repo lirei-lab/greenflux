@@ -45,13 +45,18 @@ theme:
 markdown_extensions:
   - admonition
   - attr_list
+  - md_in_html
   - def_list
   - footnotes
   - tables
   - toc:
       permalink: true
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
@@ -76,23 +81,26 @@ exclude_docs: |
   internal/
   superpowers/
 
+# Organised by what a reader is trying to DO, not by which file happens to exist. Someone arrives
+# either to run a greenhouse, to understand the physics, or to ask a research question of it.
 nav:
   - Home: README.md
-  - Architecture:
-      - Project structure: project_structure.md
-      - Project management: project_management.md
-      - Experiment framework: experiment_framework.md
-  - Modelling:
-      - Usable physical models: usable_physical_models.md
+  - Define a greenhouse:
+      - What a project is: project_management.md
+      - Weather forcing: weather_management.md
       - Equipment and controls: models_equipment_controls.md
-      - Actuation: actuation_management.md
-      - Numerical solvers: numerical_solvers.md
-  - Running a project:
+  - Run a simulation:
       - Forward mode: project_run_forward.md
-      - Heating: forward_heating_mode.md
-      - Ventilation: forward_ventilation_mode.md
-      - CO2: forward_co2_mode.md
-  - Data:
+      - Heating control: forward_heating_mode.md
+      - Ventilation control: forward_ventilation_mode.md
+      - CO2 dosing: forward_co2_mode.md
+      - Choosing a solver: numerical_solvers.md
+  - Ask a research question:
+      - Studies: studies.md
+      - Experiment framework: experiment_framework.md
+  - Understand the model:
+      - Physical models available: usable_physical_models.md
+      - Actuation and management: actuation_management.md
+      - Package architecture: project_structure.md
+  - Reference:
       - Data access: data_access.md
-      - Weather: weather_management.md
-  - Studies: studies.md

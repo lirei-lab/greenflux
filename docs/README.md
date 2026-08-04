@@ -1,54 +1,146 @@
-# GreenFlux Documentation
+# GreenFlux
 
-GreenFlux documentation is organized around the public purpose of the project:
-building physically traceable greenhouse simulations that can also generate
-high-quality datasets for ML, anomaly detection, fault studies, control and
-sensor observability research.
+A greenhouse simulator whose physics you can trace, calibrated against measured data.
 
-## Start Here
+GreenFlux models greenhouse climate — air temperature, humidity, CO₂ — together with tomato crop
+growth, the equipment that drives them, and the economics of running the whole thing. It exists to
+answer questions that need a plant you can trust: control strategies, dataset generation for ML,
+anomaly and fault studies, sensor observability.
 
-- [Project Structure](project_structure.md): package boundaries, dependency
-  policy and developer-facing architecture.
-- [Project Management](project_management.md): how greenhouse projects define
-  site, geometry, equipment, crop, weather, calibration profiles and simulation
-  cases.
-- [Experiment Framework](experiment_framework.md): the
-  `Project -> Problem -> Experiment -> Benchmark` workflow for reproducible
-  studies.
-- [Studies](studies.md): declarative `studies/<id>/study.json` analyses run over
-  a project with `greenflux study run` (stochastic planning, anomaly detection),
-  and how they relate to the experiment framework.
+!!! info "Where the numbers stand"
+    Validated against the GreenLight Bleiswijk measured-replay dataset, out of sample over 14
+    strided one-day periods across a 112-day season:
 
-## Physical Model Documentation
+    | installation | air temperature | relative humidity | vapour pressure | CO₂ |
+    | --- | ---: | ---: | ---: | ---: |
+    | LED | **2.17 °C** | 8.17 % | 252 Pa | 101 ppm |
+    | HPS | **2.34 °C** | 9.93 % | 274 Pa | 65 ppm |
 
-- [Actuation And Management](actuation_management.md): equipment, actuation,
-  controls, management policies and problem-environment boundaries.
-- [Weather Management](weather_management.md): EPW/TMY loading, weather-file
-  references and project-level weather forcing.
-- [Numerical Solvers](numerical_solvers.md): fixed-step vs SciPy adaptive
-  solver policy, project-run IVP path and GreenLight solver comparison.
+    Both temperatures sit under the project's 2.5 °C acceptance target.
 
-## Validation And Calibration
+## What you probably want
 
-- [Data Access Guide](data_access.md): how to obtain external datasets and
-  place them under `data/raw/` for reproducible analyses.
-  inventory with row counts and file roles.
+<div class="grid cards" markdown>
 
-## Roadmaps
+- :material-greenhouse: **Define a greenhouse**
 
+    Geometry, envelope, equipment, crop and weather in one declarative `project.json`.
 
-## Documentation Philosophy
+    [Start with projects](project_management.md)
 
-Keep docs tied to one of four questions:
+- :material-play-circle: **Run a simulation**
 
-1. **What physical object is modeled?** Use project, equipment, crop, weather
-   and flow-coupling docs.
-2. **How is a study reproduced?** Use project, problem, experiment, benchmark
-   and validation docs.
-3. **How do we trust generated data?** Use measured replay, dynamic metrics,
-   regime diagnostics and balance checks.
-4. **How can generated data feed algorithms?** Use ML dataset, control,
-   observability, causal-inference and fault-study docs.
+    Closed-loop climate control with heating, ventilation and CO₂ dosing.
 
-When adding a new model, dataset or control workflow, update the smallest doc
-that answers one of those questions and link it from this index.
+    [Forward mode](project_run_forward.md)
+
+- :material-flask: **Ask a research question**
+
+    Declarative studies over a project — planning under uncertainty, anomaly detection, control.
+
+    [Studies](studies.md)
+
+- :material-function-variant: **Understand the model**
+
+    Which physical models exist, what they assume, and what they deliberately do not model.
+
+    [Physical models](usable_physical_models.md)
+
+</div>
+
+## How it fits together
+
+Layers depend downward only. The boundary is enforced by an architecture test, so a physics module
+cannot start importing project or analysis code.
+
+```mermaid
+flowchart TB
+    EQ["<b>equations</b><br/>scalar physics primitives<br/><small>psychrometrics · fluid flow · heat transfer</small>"]
+    FL["<b>flows</b><br/>coupled transfer<br/><small>ventilation · transpiration · condensation</small>"]
+    EQP["<b>equipment</b> · <b>components</b><br/>actuators and passive elements<br/><small>heating · vents · CO₂ · screens · lamps</small>"]
+    CR["<b>crop</b><br/>staged tomato growth<br/><small>photosynthesis · partitioning · fruit</small>"]
+    SY["<b>systems</b><br/>the assembly<br/><small>GreenhouseUnit · state derivatives</small>"]
+    SI["<b>simulators</b><br/>fixed-step · adaptive IVP"]
+    PR["<b>projects</b><br/>declarative definition · calibration profiles"]
+    AN["<b>analysis</b> · <b>studies</b><br/>validation · calibration · research questions"]
+
+    EQ --> FL
+    EQ --> EQP
+    FL --> SY
+    EQP --> SY
+    CR --> SY
+    SY --> SI
+    SI --> PR
+    PR --> AN
+
+    style SY fill:#00695c,stroke:#004d40,color:#fff
+    style EQ fill:#26a69a,stroke:#00796b,color:#fff
+```
+
+`systems` is the load-bearing layer: every physical term that contributes to a state tendency is a
+named field on a flux record, which is what makes balance decomposition and per-term calibration
+possible without changing the model's shape.
+
+## What a run actually does
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as project.json
+    participant B as builder
+    participant W as weather + controls
+    participant U as GreenhouseUnit
+    participant S as solver
+    participant R as results
+
+    P->>B: geometry, equipment, crop, calibration profile
+    B->>U: build a unit with the profile applied
+    loop every step
+        W->>U: outside climate, setpoints, actuator commands
+        U->>U: solar · heating · ventilation · transpiration · condensation
+        U->>S: state derivatives + a full flux record
+        S->>U: integrated next state
+    end
+    S->>R: trajectories, consumption ledger, clipping diagnostics
+```
+
+Two solver paths share the same physics: a deterministic fixed-step Euler driver, and SciPy's
+adaptive `solve_ivp`. Which to use, and why it matters, is in
+[choosing a solver](numerical_solvers.md).
+
+## The two timescales
+
+Greenhouse decisions split across timescales that differ by three orders of magnitude, and the
+software follows that split rather than fighting it.
+
+```mermaid
+flowchart LR
+    subgraph slow["Slow layer — days to a season"]
+        PL["planning<br/><small>setpoint trajectories, contracts</small>"]
+    end
+    subgraph fast["Fast layer — minutes to hours"]
+        CT["climate control<br/><small>heating, vents, CO₂</small>"]
+    end
+    subgraph plant["Plant"]
+        GH["GreenhouseUnit<br/><small>climate + crop states</small>"]
+    end
+
+    PL -->|setpoints| CT
+    CT -->|actuation| GH
+    GH -->|realised climate and yield| PL
+    GH -->|measured state| CT
+
+    style PL fill:#00695c,stroke:#004d40,color:#fff
+    style CT fill:#26a69a,stroke:#00796b,color:#fff
+```
+
+## A note on how results are reported here
+
+This project has repeatedly found that **control conclusions drawn from a simulator are fragile to
+how the simulator is specified**. One metric was measured six times while modelling defects were
+fixed, moved by more than twice its own effect size, and ended at statistically zero.
+
+What survived that was not a better optimiser but a better *question*: results measured as
+**constraint satisfaction** held, where results measured as **expected margin** did not. The study
+pages say which kind each result is, and quote the caveats next to the headline rather than in a
+footnote.
