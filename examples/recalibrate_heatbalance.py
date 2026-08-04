@@ -2,7 +2,7 @@
 
 Drives ``calibrate_greenlight_multi_period(backend="optuna-staged")`` with
 ``envelope_screen_insulation_factor`` now in the thermal_ventilation stage
-(``docs/internal/heat_balance_milestone.md`` mechanism #3). Runs per installation, writes
+(the heat-balance milestone notes (internal) mechanism #3). Runs per installation, writes
 the recalibrated parameter set + reliability assessment as JSON artifacts, and
 reports the achievable ``period_pass_fraction`` and mean/worst air-temperature
 level bias against the baseline ``measured_replay`` profile.
@@ -45,7 +45,7 @@ _PERIOD_PASS_LIMITS = {
     "co2_ppm": 280.0,
 }
 # CO2 setpoint dosing gain is per-installation: HPS benefits, LED over-doses at any
-# positive gain (see docs/internal/uncertainty_and_residual_diagnostics.md).
+# positive gain (see the uncertainty and residual-diagnostics notes (internal)).
 _CO2_SETPOINT_GAIN = {"HPS": 0.03, "LED": 0.0}
 
 

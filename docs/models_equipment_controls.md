@@ -176,7 +176,7 @@ Solver flags apply to both (`--solver ivp|fixed`, IVP tolerances). See
 - `analysis/resource_statistics.py` aggregates macro consumptions (heat/electricity/CO2/water)
   and assesses them against plausibility bounds.
 
-See `docs/usable_physical_models.md`, `docs/internal/calibration_forcing_reconciliation.md`.
+See `docs/usable_physical_models.md`, the calibration-forcing reconciliation notes (internal).
 
 ---
 
@@ -213,4 +213,4 @@ See `docs/usable_physical_models.md`, `docs/internal/calibration_forcing_reconci
   `docs/forward_co2_mode.md`.
 - Running forward: `docs/project_run_forward.md`.
 - Calibration: `docs/usable_physical_models.md`,
-  `docs/internal/calibration_forcing_reconciliation.md`.
+  the calibration-forcing reconciliation notes (internal).

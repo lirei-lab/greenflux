@@ -219,7 +219,7 @@ def simulate_project_greenhouse_unit(
     # unit is built from, so project-run honours the same envelope/ventilation/CO2
     # calibration as the validated replay (the profile previously reached only the
     # input schedule). Both the unit build and the input schedule use the calibrated
-    # project so their venting/geometry agree. See docs/internal/model_structural_review.md.
+    # project so their venting/geometry agree. See the structural model review (internal).
     unit_project = project if calibration_profile is None else _apply_profile_to_project(project, calibration_profile)
     unit = build_greenhouse_unit(unit_project)
     if calibration_profile is not None:

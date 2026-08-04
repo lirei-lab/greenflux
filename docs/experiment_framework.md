@@ -177,8 +177,6 @@ streams separate:
 - fault or perturbation metadata
 - validation metrics and physical residuals
 
-See `docs/internal/data_generation_and_ml.md` for the target dataset philosophy.
-
 ## Why Not Spaces Yet?
 
 GreenFlux does not currently need a first-class `greenflux.spaces` package.

@@ -2,7 +2,7 @@
 
 RESULT over 6 runs (4 weeks x day 20/40/60/80, plus 2 extra forecast seeds on day 40; limit
 85 % RH, epsilon 0.10, 11 openings, 8 scenarios), measured on the plant AFTER the nine physics
-fixes of docs/internal/physics_audit_2026_07.md. Mean [min-max] across runs:
+fixes of the project's July 2026 physical-model audit (internal). Mean [min-max] across runs:
 
     controller                   violations %        gas kWh/m2
     always closed (no control)  41.4 [21.4-60.7]  16.31 [ 9.3-23.5]

@@ -2,7 +2,7 @@
 
 
 > **Re-measured 2026-07-29 on the corrected plant** (nine physics fixes; see
-> `docs/internal/physics_audit_2026_07.md`). The OUT-OF-SAMPLE block below is the re-run. The
+> the project's July 2026 physical-model audit (internal)). The OUT-OF-SAMPLE block below is the re-run. The
 > Both blocks are the re-run. The in-sample block was initially missed because
 > `examples/run_study.py` truncated its printout at 2000 characters; that truncation is now
 > removed and the section recaptured. Note the sign flip: in-sample

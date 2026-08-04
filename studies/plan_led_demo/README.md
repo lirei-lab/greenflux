@@ -2,7 +2,7 @@
 
 
 > **Re-measured 2026-07-29 on the corrected plant.** The figures below come from a re-run after
-> nine physics defects were fixed (see `docs/internal/physics_audit_2026_07.md` and the commits it
+> nine physics defects were fixed
 > cites): a silently dropped condensation sink, a calibration profile that never reached the
 > unit, air-node capacitances describing three different greenhouse heights, a balance
 > decomposition that did not close, 8.6 %% of fixed carbon deleted at the leaf bound, a

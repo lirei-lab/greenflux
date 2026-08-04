@@ -115,13 +115,9 @@ Completing the library means three layers are present:
    equipment behavior and project workflows.
 4. Dataset-generation workflows that preserve physical truth, measurements,
    controls, equipment response, fault metadata and validation diagnostics.
-
-See `docs/internal/simulator_capability_review.md` for the current comparison against
 GreenLight, PCSE/WOFOST, AquaCrop, DSSAT and TRNSYS-style greenhouse models,
 including the prioritized equipment, crop and scenario gaps.
-See `docs/internal/calibration_data_and_hardcoding_audit.md` for measured data sources
 and the current coefficient-hardcoding audit.
-See `docs/internal/simulation_validation.md` for the latest simulation-comparison
 results used to validate the public package.
 See `docs/project_management.md` for project definitions and simulation-case
 workflows.
@@ -129,7 +125,6 @@ See `docs/actuation_management.md` for the equipment, actuation, controls and
 management-policy boundaries.
 See `docs/experiment_framework.md` for the problem, experiment and benchmark
 workflow inspired by enflow/emflow's problem-centric modelling philosophy.
-See `docs/internal/data_generation_and_ml.md` for the data-generation, anomaly/fault,
 control and observability workflow philosophy.
 See `docs/weather_management.md` for EPW/TMY weather loading and project-level
 weather-file references.

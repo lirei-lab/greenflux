@@ -317,7 +317,7 @@ class GreenLightCalibrationParameters:
     vent_flow_resistance_coefficient: float = 0.0
     # Boulard-Baille wind-pressure coefficient (driving = buoyancy + coef*wind^2).
     # 0.09 reproduces the fixed default; calibratable so the wind-driven venting is
-    # tuned rather than left at the stale guess. See docs/internal/model_structural_review.md.
+    # tuned rather than left at the stale guess. See the structural model review (internal).
     wind_pressure_coefficient: float = 0.09
     co2_capacity_multiplier: float = 1.0
     co2_ventilation_loss_multiplier: float = 1.0
@@ -336,7 +336,7 @@ class GreenLightCalibrationParameters:
     cover_condensation_wind_heat_exchange_gain_w_m2_k_per_m_s: float = 1.2
     # Credits the thermal screen's insulation in the lumped envelope loss
     # (U_eff = U*(1 - factor*screen_closure)); 0.0 = today's screen-independent
-    # loss. See docs/internal/heat_balance_milestone.md (mechanism #3).
+    # loss. See the heat-balance milestone notes (internal) (mechanism #3).
     envelope_screen_insulation_factor: float = 0.0
 
 

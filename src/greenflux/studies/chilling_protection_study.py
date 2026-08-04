@@ -1,6 +1,6 @@
 """Chilling protection under a capacity-limited boiler: the second constraint case.
 
-Designed in `docs/internal/second_constraint_case_design.md`, which pre-registers what would falsify the
+Designed in the second-constraint case design note (internal), which pre-registers what would falsify the
 rule this tests. That rule -- **constraint satisfaction survives a change of plant, expected
 margin does not** -- currently rests on the humidity study alone. This puts it on a different
 state (temperature), different actuators (heating and screen) and a different physical channel

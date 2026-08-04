@@ -176,7 +176,7 @@ uv run --extra plots python examples/plot_validation.py --installation HPS
 `plot_validation.py` renders the validation figure set (simulated-vs-measured
 overlays, parity scatter, error trajectories, per-period RMSE across the dataset
 and regime-split error) under `outputs/diagnostics/validation_figures/`; see
-[docs/internal/simulation_validation.md](docs/internal/simulation_validation.md#validation-figures).
+[the simulation-validation record (internal)](the simulation-validation record (internal)#validation-figures).
 
 Validation reports include conventional level errors and dynamic diagnostics:
 increment error, increment-rate error, drift, horizon-window metrics and
@@ -215,7 +215,7 @@ three study types today — `stochastic_planning` (a two-stage convex program),
 `anomaly_detection` (residual-diagnostic fault detection). See
 [docs/studies.md](docs/studies.md).
 
-See [docs/internal/data_generation_and_ml.md](docs/internal/data_generation_and_ml.md) for the
+See the dataset-generation and ML workflow notes (internal) for the
 recommended dataset-generation philosophy.
 
 ## Quick Run
@@ -314,18 +314,18 @@ See [docs/project_structure.md](docs/project_structure.md) for the current
 module boundaries and optional dependency policy.
 See [docs/actuation_management.md](docs/actuation_management.md) for the
 equipment, actuation, controls and management boundaries.
-See [docs/internal/flow_coupling_validation.md](docs/internal/flow_coupling_validation.md) for the
+See the flow-coupling validation record (internal) for the
 crop, vapour, CO2 and ventilation exchange checks.
 See [docs/experiment_framework.md](docs/experiment_framework.md) for the
 Project -> Problem -> Experiment -> Benchmark workflow.
 See [docs/studies.md](docs/studies.md) for declarative `studies/<id>/study.json`
 analyses (`greenflux study run`) and how they relate to that framework.
-See [docs/internal/data_generation_and_ml.md](docs/internal/data_generation_and_ml.md) for
+See the dataset-generation and ML workflow notes (internal) for
 dataset generation, anomaly/fault, control and observability workflows.
 See [docs/data_access.md](docs/data_access.md) for instructions to obtain the
 external GreenLight and AGC datasets used by measured-data analyses.
-See [docs/internal/causal_and_parameter_inference.md](docs/internal/causal_and_parameter_inference.md)
+See the causal and parameter-inference notes (internal)
 for causal analysis, hidden-residual attribution and optional Optuna-style
 optimization backends.
-See [docs/internal/simulation_validation.md](docs/internal/simulation_validation.md) for the
+See the simulation-validation record (internal) for the
 latest simulation-comparison results.
