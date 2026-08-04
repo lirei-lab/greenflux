@@ -55,6 +55,12 @@ docs/superpowers/
 # documentation, not a log of the ideas and tasks that produced it.
 docs/internal/
 
+# Studies not yet fully verified. Kept local until their conclusions have been checked, for the
+# same reason the working notes are: a study in this repository reads as a result, and a result
+# that has not been verified should not read as one.
+studies/offtake_two_layer/
+studies/offtake_two_layer_agc/
+
 # Source manuscripts and archives for external work being validated here. The paper itself is the
 # author's, it is large binary, and the repository only needs the study that reproduces it -- not
 # the submission it came from.
