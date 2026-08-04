@@ -1,6 +1,6 @@
 site_name: GreenFlux
 site_description: Physically traceable greenhouse simulation, calibrated against measured data.
-site_url: https://lirei-lab.github.io/greenflux/
+site_url: https://lirei.ca/greenflux/
 repo_url: https://github.com/lirei-lab/greenflux
 repo_name: lirei-lab/greenflux
 edit_uri: edit/main/docs/
