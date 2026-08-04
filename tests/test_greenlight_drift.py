@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import greenflux.analysis.greenlight_validation as greenlight_validation
+import greenflux.analysis.greenlight_replay as greenlight_replay
 from greenflux.analysis.greenlight_validation import (
     GreenLightCalibrationParameters,
     GreenLightIVPDriftCheck,
@@ -94,14 +94,14 @@ class GreenLightIVPDriftCheckTest(unittest.TestCase):
         )
 
         call_count = 0
-        original = greenlight_validation.simulate_greenlight_open_loop
+        original = greenlight_replay.simulate_greenlight_open_loop
 
         def _spy(*args, ivp_options=None, **kwargs):
             nonlocal call_count
             call_count += 1
             return original(*args, ivp_options=None, **kwargs)
 
-        greenlight_validation.simulate_greenlight_open_loop = _spy
+        greenlight_replay.simulate_greenlight_open_loop = _spy
         try:
             greenlight_ivp_drift_check(
                 records,
@@ -113,7 +113,7 @@ class GreenLightIVPDriftCheckTest(unittest.TestCase):
                 max_periods=4,
             )
         finally:
-            greenlight_validation.simulate_greenlight_open_loop = original
+            greenlight_replay.simulate_greenlight_open_loop = original
 
         # Exactly two passes (explicit arm + IVP arm) over the same OOS period split.
         self.assertEqual(call_count, 2 * oos_period_count)

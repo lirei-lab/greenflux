@@ -31,3 +31,10 @@ class FacadeSurfaceTest(unittest.TestCase):
         self.assertIs(facade.GreenLightCalibrationParameters, greenlight_types.GreenLightCalibrationParameters)
         self.assertIs(facade.GreenLightSimulationSample, greenlight_types.GreenLightSimulationSample)
         self.assertIs(facade.GreenLightValidationResult, greenlight_types.GreenLightValidationResult)
+
+    def test_replay_simulation_lives_in_its_own_module(self):
+        from greenflux.analysis import greenlight_replay
+        from greenflux.analysis import greenlight_validation as facade
+
+        self.assertIs(facade.simulate_greenlight_open_loop, greenlight_replay.simulate_greenlight_open_loop)
+        self.assertIs(facade.build_greenlight_project, greenlight_replay.build_greenlight_project)

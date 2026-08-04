@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from greenflux.constants import co2_mg_m3_to_ppm, co2_ppm_to_mg_m3
-from greenflux.analysis import greenlight_validation
+from greenflux.analysis import greenlight_replay
 from greenflux.analysis.greenlight_validation import (
     _co2_setpoint_dose_mg_m2_s,
     GreenLightCalibrationParameters,
@@ -177,7 +177,7 @@ class GreenLightValidationTest(unittest.TestCase):
     def test_co2_setpoint_dose_is_single_source_of_truth(self):
         # The explicit substep loop must route through the shared helper and not
         # carry a second inline dose computation in the dosing branch.
-        source = inspect.getsource(greenlight_validation)
+        source = inspect.getsource(greenlight_replay)
         self.assertIn("_co2_setpoint_dose_mg_m2_s(", source)
         # The dosing branch calls the helper, so the inline three-line law
         # (proportional term then `max(0.0, dose)`) must no longer be present.
@@ -729,7 +729,7 @@ class GreenLightOpenLoopIVPTest(unittest.TestCase):
     def test_ivp_closure_uses_shared_dose_helper_in_input_schedule(self):
         # The IVP closure must call the single-source dose helper and the dose
         # must be set in the input schedule, never inside the derivative context.
-        source = inspect.getsource(greenlight_validation)
+        source = inspect.getsource(greenlight_replay)
         self.assertIn("_co2_setpoint_dose_mg_m2_s(", source)
         # The IVP path feeds the SAME per-interval input-schedule closure to the
         # adaptive solver, and that closure is where the dose helper is called —
@@ -748,7 +748,7 @@ class GreenLightOpenLoopIVPTest(unittest.TestCase):
 
     def test_ivp_uses_full_state_entry_not_climate_only(self):
         # Pitfall 4: must call the FULL-state IVP entry.
-        source = inspect.getsource(greenlight_validation)
+        source = inspect.getsource(greenlight_replay)
         self.assertIn("simulate_greenhouse_unit_ivp(", source)
         self.assertNotIn("simulate_greenhouse_unit_climate_ivp(", source)
 
