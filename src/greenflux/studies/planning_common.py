@@ -221,7 +221,59 @@ def _calibrate_macro(unit, weather, days, p, t0, *, project=None):
     return coeffs, calib_start, calib_stop, calib_outdoor
 
 
-def _measure_yield_response(unit, weather, days, p, t0, *, project=None, max_workers=None):
+def _yield_trajectory_worker(payload):
+    """Worker: one constant-lamp trajectory, rebuilding its own project in the child process.
+
+    Module-level and picklable, mirroring ``mpc_physics_sweep._run_one_path``. Each level is an
+    independent forward run, so measuring the response is embarrassingly parallel — and at six
+    levels over a 120-day cycle the sequential cost is ~40 min, which is worth avoiding.
+    """
+
+    project_id, projects_root, data_root, params_mapping, lamp_w, horizon = payload
+
+    from greenflux.analysis.scenarios import aggregate_weather_to_periods
+    from greenflux.studies.params import PlanningStudyParams
+
+    p = PlanningStudyParams.from_mapping(params_mapping)
+    project = _resolve_project(project_id, projects_root=projects_root)
+    weather = _resolve_weather(project, data_root=data_root, forcing_source=p.forcing_source)
+    unit = _build_study_unit(project)
+    # the same slice the caller took, so the trajectories line up day for day
+    aggregate_weather_to_periods(weather, period_days=1.0)
+    t0 = weather.records[0].time_s + p.start_day_offset * 86400.0
+    return _daily_yield_trajectory(unit, weather, p, t0, lamp_w, horizon, project=project)
+
+
+def _daily_yield_trajectory(unit, weather, p, t0, lamp_w, horizon, *, project=None):
+    """Cumulative biomass at each day of the cycle under a constant supplemental-light level."""
+
+    res = _planning_forward(
+        unit, weather, 18.0, lamp_w, t0, t0 + horizon * 86400.0, p, project=project
+    )
+    states, times = res.states(), res.times_s
+    base = _biomass_kg_m2(states[0])
+    out = []
+    for day in range(horizon + 1):
+        target = t0 + day * 86400.0
+        index = min(range(len(times)), key=lambda i: abs(times[i] - target))
+        out.append(_biomass_kg_m2(states[index]) - base)
+    return tuple(out)
+
+
+def _measure_yield_response(
+    unit,
+    weather,
+    days,
+    p,
+    t0,
+    *,
+    project=None,
+    project_id=None,
+    projects_root=None,
+    data_root=None,
+    params_mapping=None,
+    max_workers=None,
+):
     """Measure the plant's yield response by running it at several constant lamp levels.
 
     The sibling of :func:`_calibrate_macro`: same idea — drive the simulator and fit what the
@@ -244,20 +296,24 @@ def _measure_yield_response(unit, weather, days, p, t0, *, project=None, max_wor
     for day in days:
         cumulative_solar.append(cumulative_solar[-1] + day.solar_light_sum_mol_m2_day)
 
-    def _trajectory(lamp_w):
-        res = _planning_forward(
-            unit, weather, 18.0, lamp_w, t0, t0 + horizon * 86400.0, p, project=project
-        )
-        states, times = res.states(), res.times_s
-        base = _biomass_kg_m2(states[0])
-        out = []
-        for day in range(horizon + 1):
-            target = t0 + day * 86400.0
-            index = min(range(len(times)), key=lambda i: abs(times[i] - target))
-            out.append(_biomass_kg_m2(states[index]) - base)
-        return tuple(out)
+    parallel = all(x is not None for x in (project_id, projects_root, data_root, params_mapping))
+    if parallel:
+        import os
+        from concurrent.futures import ProcessPoolExecutor
 
-    runs = tuple(_trajectory(lamp) for lamp in levels)
+        workers = max_workers or min(os.cpu_count() or 1, len(levels))
+        payloads = [
+            (project_id, str(projects_root), str(data_root), params_mapping, lamp, horizon)
+            for lamp in levels
+        ]
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            runs = tuple(pool.map(_yield_trajectory_worker, payloads))
+    else:
+        # no project identity to rebuild in a child; measure in-process
+        runs = tuple(
+            _daily_yield_trajectory(unit, weather, p, t0, lamp, horizon, project=project)
+            for lamp in levels
+        )
     response = response_from_constant_level_runs(
         cumulative_solar_mol=tuple(cumulative_solar),
         lamp_levels_w_m2=levels,

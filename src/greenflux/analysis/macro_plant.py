@@ -43,3 +43,26 @@ def macro_week_outcome(
     # the fitted coefficient is already FUEL kWh per degree-day, so no second efficiency divide
     gas_kwh = coefficients.gas_kwh_per_degreeday_m2 * gas_deficit_degree_days
     return biomass, gas_kwh, degree_days
+
+
+def macro_yield_gain_from_response(
+    *,
+    response,
+    day: int,
+    cumulative_light_mol: float,
+    banked_yield_kg_m2: float,
+) -> float:
+    """Biomass gain over one step, read off the MEASURED concave response.
+
+    The linear ``biomass_kg_per_light_mol · DLI`` production above is what the planner used to
+    believe. When the planner is given a measured response instead, this plant must follow it too:
+    the whole point of the macro sweep is that planner and plant share a model, so the sweep
+    measures the value of information rather than a model mismatch. Leaving this on the linear
+    form while the planner saturates makes the two disagree and the sweep meaningless.
+
+    Cumulative yield is non-decreasing in both day and light, so the gain is non-negative; a
+    negative value means the response was queried off its measured support and is returned as-is
+    rather than clipped, because silently flooring it would hide the error.
+    """
+
+    return response.curve_for_day(day).evaluate(cumulative_light_mol) - banked_yield_kg_m2

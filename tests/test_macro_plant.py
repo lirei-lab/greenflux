@@ -59,3 +59,67 @@ class MacroPlantTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MacroPlantFollowsTheMeasuredResponseTest(unittest.TestCase):
+    """When the planner gets a measured response, the macro plant must follow the SAME model.
+
+    The macro sweep's whole claim is that planner and plant share a model, so it measures the
+    value of information rather than a model mismatch. If the planner saturates and this plant
+    stays linear, the sweep measures neither.
+    """
+
+    def _response(self):
+        from greenflux.analysis.yield_response import response_from_constant_level_runs
+
+        return response_from_constant_level_runs(
+            cumulative_solar_mol=(0.0, 100.0, 200.0, 300.0),
+            lamp_levels_w_m2=(0.0, 100.0),
+            # concave: the second level buys less than proportionally more
+            daily_yield_kg_m2=((0.0, 0.10, 0.20, 0.30), (0.0, 0.15, 0.30, 0.45)),
+            light_w_to_mol_m2_day=0.2,
+        )
+
+    def test_gain_is_the_curve_increment_from_the_banked_position(self):
+        from greenflux.analysis.macro_plant import macro_yield_gain_from_response
+
+        response = self._response()
+        at_100 = response.curve_for_day(2).evaluate(100.0)
+        gain = macro_yield_gain_from_response(
+            response=response, day=2, cumulative_light_mol=100.0, banked_yield_kg_m2=0.04
+        )
+        self.assertAlmostEqual(gain, at_100 - 0.04)
+
+    def test_a_plant_already_at_the_curve_gains_nothing_more(self):
+        from greenflux.analysis.macro_plant import macro_yield_gain_from_response
+
+        response = self._response()
+        here = response.curve_for_day(3).evaluate(250.0)
+        self.assertAlmostEqual(
+            macro_yield_gain_from_response(
+                response=response, day=3, cumulative_light_mol=250.0,
+                banked_yield_kg_m2=here),
+            0.0,
+        )
+
+    def test_saturation_is_visible_as_a_smaller_gain_per_extra_mol(self):
+        from greenflux.analysis.macro_plant import macro_yield_gain_from_response
+
+        response = self._response()
+        low = macro_yield_gain_from_response(
+            response=response, day=3, cumulative_light_mol=200.0, banked_yield_kg_m2=0.0)
+        high = macro_yield_gain_from_response(
+            response=response, day=3, cumulative_light_mol=300.0, banked_yield_kg_m2=0.0)
+        per_mol_low = low / 200.0
+        per_mol_high = (high - low) / 100.0
+        self.assertLess(per_mol_high, per_mol_low)   # concave: marginal return falls
+
+    def test_it_is_not_silently_floored(self):
+        """Querying off the measured support must surface, not be clipped to zero."""
+
+        from greenflux.analysis.macro_plant import macro_yield_gain_from_response
+
+        gain = macro_yield_gain_from_response(
+            response=self._response(), day=1, cumulative_light_mol=0.0,
+            banked_yield_kg_m2=99.0)
+        self.assertLess(gain, 0.0)

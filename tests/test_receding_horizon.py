@@ -358,3 +358,32 @@ class ModeDivergenceDiagnosticTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SharedStepWeekStateTest(unittest.TestCase):
+    """monte_carlo_modes reuses ONE step_week across the three modes.
+
+    Any cumulative state a plant keeps must therefore reset at week 0, or every mode after the
+    first inherits the previous mode's season.
+    """
+
+    def test_a_stateful_plant_sees_week_zero_at_each_mode(self):
+        starts = []
+
+        def make_step_week(path):
+            def step_week(state, setpoints, week):
+                starts.append(week)
+                return StepOutcome(new_state=None, biomass_gain_kg_m2=0.5,
+                                   gas_kwh_m2=0.0, degree_days=6.0)
+            return step_week
+
+        monte_carlo_modes(
+            realized_paths=[object()],
+            make_step_week=make_step_week,
+            make_plan_remaining=lambda s, p=None: (lambda w, b, d: WeekSetpoints(16.0, 0.0, 0.0)),
+            plan_open_loop=lambda: (WeekSetpoints(16.0, 0.0, 0.0),) * 2,
+            economics_for_path=lambda path: _economics(),
+            n_weeks=2, initial_state=None)
+
+        # three modes x two weeks, and each mode must begin at week 0
+        self.assertEqual(starts, [0, 1, 0, 1, 0, 1])

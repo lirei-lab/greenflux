@@ -20,7 +20,10 @@ from greenflux.analysis.scenarios import (
     estimate_weather_variability,
     sample_scenarios,
 )
-from greenflux.analysis.macro_plant import macro_week_outcome
+from greenflux.analysis.macro_plant import (
+    macro_week_outcome,
+    macro_yield_gain_from_response,
+)
 from greenflux.analysis.receding_horizon import (
     MonteCarloResult,
     StepOutcome,
@@ -278,7 +281,11 @@ def run_stochastic_mpc_study(
     t0 = weather.records[0].time_s + p.start_day_offset * 86400.0
     coeffs, _cs, _ce, _co = _calibrate_macro(unit, weather, days, p, t0, project=project)
     # measured concave response, or None to stay on the legacy linear production model
-    yield_response = _measure_yield_response(unit, weather, days, p, t0, project=project)
+    yield_response = _measure_yield_response(
+        unit, weather, days, p, t0, project=project,
+        project_id=project_id, projects_root=projects_root, data_root=data_root,
+        params_mapping=params,
+    )
     n_weeks = p.horizon_days // p.regime_length_days
 
     def step_week(sim_state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
@@ -424,7 +431,7 @@ def run_stochastic_mpc_study(
     }
     if p.n_realized_paths > 1:
         result["monte_carlo"] = _mpc_monte_carlo(
-            p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining
+            p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining, yield_response
         )
     if p.evaluation_forcing_source:
         result["cross_season"] = _run_cross_season(
@@ -458,7 +465,9 @@ def run_stochastic_mpc_study(
     return result
 
 
-def _mpc_monte_carlo(p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining) -> dict:
+def _mpc_monte_carlo(
+    p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining, yield_response=None
+) -> dict:
     """Macro-plant Monte Carlo over realized paths sampled from the planner's own model."""
 
     tsig, ssig = estimate_weather_variability(days)
@@ -478,10 +487,19 @@ def _mpc_monte_carlo(p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaini
     def make_step_week(path):
         outdoor = path.period_outdoor_temperature_c
         solar = path.period_solar_light_sum_mol_m2_day
+        # the macro plant must follow the SAME production model as the planner, or this sweep
+        # measures a model mismatch instead of the value of information it is meant to measure
+        banked = {"light_mol": 0.0, "yield_kg_m2": 0.0}
 
         def step_week(state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
             lo = week * p.regime_length_days
             hi = lo + p.regime_length_days
+            if week == 0:
+                # monte_carlo_modes builds ONE step_week per path and reuses it for all three
+                # modes, so this cumulative state must reset when a season restarts; carrying it
+                # across modes starves every mode after the first
+                banked["light_mol"] = 0.0
+                banked["yield_kg_m2"] = 0.0
             biomass, gas, dd = macro_week_outcome(
                 temperature_c=setpoints.temperature_c,
                 light_w_m2=setpoints.light_w_m2,
@@ -492,6 +510,17 @@ def _mpc_monte_carlo(p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaini
                 base_temperature_c=p.base_temperature_c,
                 light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
             )
+            if yield_response is not None:
+                banked["light_mol"] += sum(solar[lo:hi]) + (
+                    p.light_w_to_mol_m2_day * setpoints.light_w_m2 * p.regime_length_days
+                )
+                biomass = macro_yield_gain_from_response(
+                    response=yield_response,
+                    day=hi,
+                    cumulative_light_mol=banked["light_mol"],
+                    banked_yield_kg_m2=banked["yield_kg_m2"],
+                )
+                banked["yield_kg_m2"] += biomass
             return StepOutcome(
                 new_state=None, biomass_gain_kg_m2=biomass, gas_kwh_m2=gas, degree_days=dd
             )
