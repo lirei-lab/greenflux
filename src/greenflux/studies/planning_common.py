@@ -21,6 +21,7 @@ from greenflux.analysis.scenarios import (
     sample_scenarios,
 )
 from greenflux.analysis.stochastic_planning import PlanningInputs
+from greenflux.analysis.yield_response import response_from_constant_level_runs
 from greenflux.constants import celsius_to_kelvin, kelvin_to_celsius
 from greenflux.control.heating_actuator import HeatingActuator
 from greenflux.control.heating_setpoint import ConstantSetpoint
@@ -220,6 +221,76 @@ def _calibrate_macro(unit, weather, days, p, t0, *, project=None):
     return coeffs, calib_start, calib_stop, calib_outdoor
 
 
+def _measure_yield_response(unit, weather, days, p, t0, *, project=None, max_workers=None):
+    """Measure the plant's yield response by running it at several constant lamp levels.
+
+    The sibling of :func:`_calibrate_macro`: same idea — drive the simulator and fit what the
+    planner will believe — but it fits a **shape** rather than a coefficient. The linear
+    ``biomass = a · DLI`` form is refuted by the plant (the marginal return falls ~8x across the
+    lamp range), so the response is sampled and stored as one concave curve per day.
+
+    Returns ``None`` when no lamp levels are configured, which leaves the caller on the legacy
+    linear path.
+    """
+
+    levels = tuple(sorted(p.yield_response_lamp_levels))
+    if not levels:
+        return None
+    if len(levels) < 2:
+        raise ValueError("a yield response needs at least two lamp levels")
+
+    horizon = len(days)
+    cumulative_solar = [0.0]
+    for day in days:
+        cumulative_solar.append(cumulative_solar[-1] + day.solar_light_sum_mol_m2_day)
+
+    def _trajectory(lamp_w):
+        res = _planning_forward(
+            unit, weather, 18.0, lamp_w, t0, t0 + horizon * 86400.0, p, project=project
+        )
+        states, times = res.states(), res.times_s
+        base = _biomass_kg_m2(states[0])
+        out = []
+        for day in range(horizon + 1):
+            target = t0 + day * 86400.0
+            index = min(range(len(times)), key=lambda i: abs(times[i] - target))
+            out.append(_biomass_kg_m2(states[index]) - base)
+        return tuple(out)
+
+    runs = tuple(_trajectory(lamp) for lamp in levels)
+    response = response_from_constant_level_runs(
+        cumulative_solar_mol=tuple(cumulative_solar),
+        lamp_levels_w_m2=levels,
+        daily_yield_kg_m2=runs,
+        light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
+    )
+    non_concave = response.non_concave_days()
+    if non_concave:
+        # concavity is what keeps the planner an LP; a plant that accelerates cannot be carried
+        # by this formulation and must be refused rather than silently mis-modelled
+        raise ValueError(
+            f"measured yield response is not concave on {len(non_concave)} day(s) "
+            f"(first: {non_concave[:5]}); the LP formulation requires concavity"
+        )
+    return response
+
+
+def _banked_light_mol(days, committed, *, regime_length_days, light_w_to_mol_m2_day):
+    """Light already delivered: the season's solar so far plus the lamps the planner committed.
+
+    The planner knows its own commitments, so this needs nothing from the closed-loop driver —
+    which is why wiring a measured response requires no change to ``run_closed_loop``.
+    """
+
+    executed_days = len(committed) * regime_length_days
+    solar = sum(d.solar_light_sum_mol_m2_day for d in days[:executed_days])
+    lamps = sum(
+        light_w_to_mol_m2_day * setpoints.light_w_m2 * regime_length_days
+        for setpoints in committed
+    )
+    return solar + lamps
+
+
 def _sample_planning_scenarios(day_list, p, *, seed):
     """Monte Carlo scenarios over ``day_list`` (variability estimated from that window)."""
 
@@ -252,6 +323,9 @@ def _planning_inputs(
     cdd_required_per_contract,
     initial_biomass_kg_m2=0.0,
     initial_degree_days=0.0,
+    yield_response=None,
+    initial_light_mol=0.0,
+    replan_day=0,
 ):
     return PlanningInputs(
         n_days=n_days,
@@ -278,6 +352,9 @@ def _planning_inputs(
         cvar_weight=p.cvar_weight,
         settlement=p.settlement,
         objective=p.objective,
+        yield_response=yield_response,
+        initial_light_mol=initial_light_mol,
+        replan_day=replan_day,
     )
 
 

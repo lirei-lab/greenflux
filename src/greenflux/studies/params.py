@@ -91,6 +91,9 @@ class PlanningStudyParams:
     forecast_day1_sigma_c: float | None = None
     settlement: str = "incremental"
     objective: str = "profit"
+    #: Lamp levels (W/m2) at which to MEASURE the yield response. Empty keeps the legacy linear
+    #: `biomass = a * DLI` model, whose functional form the plant refutes.
+    yield_response_lamp_levels: tuple[float, ...] = ()
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -114,6 +117,9 @@ class PlanningStudyParams:
         params = cls(
             settlement=settlement,
             objective=str(m.get("objective", "profit")),
+            yield_response_lamp_levels=tuple(
+                float(x) for x in m.get("yield_response_lamp_levels", ())
+            ),
             horizon_days=int(m["horizon_days"]),
             regime_length_days=int(m["regime_length_days"]),
             calibration_window_days=float(m["calibration_window_days"]),

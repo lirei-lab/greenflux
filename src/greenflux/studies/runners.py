@@ -57,6 +57,8 @@ from greenflux.studies.planning_common import (
     _initial_crop_state,
     _mean_air_temperature_c,
     _planning_forward,
+    _banked_light_mol,
+    _measure_yield_response,
     _planning_inputs,
     _remaining_offtake,
     _resolve_project,
@@ -275,6 +277,8 @@ def run_stochastic_mpc_study(
     unit = _build_study_unit(project)
     t0 = weather.records[0].time_s + p.start_day_offset * 86400.0
     coeffs, _cs, _ce, _co = _calibrate_macro(unit, weather, days, p, t0, project=project)
+    # measured concave response, or None to stay on the legacy linear production model
+    yield_response = _measure_yield_response(unit, weather, days, p, t0, project=project)
     n_weeks = p.horizon_days // p.regime_length_days
 
     def step_week(sim_state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
@@ -314,6 +318,8 @@ def run_stochastic_mpc_study(
         )
 
     def make_plan_remaining(stochastic: bool, path=None):
+        committed: list[WeekSetpoints] = []
+
         def plan_remaining(week, initial_biomass, initial_degree_days) -> WeekSetpoints:
             remaining_days = days[week * p.regime_length_days :]
             n_remaining = len(remaining_days)
@@ -336,13 +342,22 @@ def run_stochastic_mpc_study(
                 cdd_required_per_contract={remaining[0].due_period: p.cdd_required},
                 initial_biomass_kg_m2=initial_biomass,
                 initial_degree_days=initial_degree_days,
+                yield_response=yield_response,
+                initial_light_mol=_banked_light_mol(
+                    days, committed,
+                    regime_length_days=p.regime_length_days,
+                    light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
+                ),
+                replan_day=week * p.regime_length_days,
             )
             plan = solve_stochastic_plan(inputs)
-            return WeekSetpoints(
+            setpoints = WeekSetpoints(
                 temperature_c=plan.temperature_c[0] if plan.temperature_c else p.min_temperature_c,
                 light_w_m2=plan.light_w_m2[0] if plan.light_w_m2 else 0.0,
                 co2_ppm=plan.co2_ppm[0] if plan.co2_ppm else 0.0,
             )
+            committed.append(setpoints)
+            return setpoints
 
         return plan_remaining
 
@@ -429,6 +444,7 @@ def run_stochastic_mpc_study(
             data_root=data_root,
             params_mapping=params,
             coefficients=coeffs,
+            yield_response=yield_response,
             n_physics_paths=p.n_physics_paths,
             n_realized_paths=p.n_realized_paths,
             seed=p.seed + 10_000,  # same "truth" draw the macro sweep uses -> paths are paired

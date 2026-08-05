@@ -112,9 +112,8 @@ def _run_one_path(payload):
     child process, regenerates its assigned path deterministically, and returns realized margins.
     """
 
-    (project_id, projects_root, data_root, params_mapping, coeffs, path_index, n_paths, seed) = (
-        payload
-    )
+    (project_id, projects_root, data_root, params_mapping, coeffs, yield_response,
+     path_index, n_paths, seed) = payload
 
     # imported here so the parent does not pay for them at module import time
     from greenflux.analysis.receding_horizon import StepOutcome, WeekSetpoints, run_closed_loop
@@ -136,6 +135,7 @@ def _run_one_path(payload):
     from greenflux.simulators.forward import simulate_forward
     from greenflux.studies.params import PlanningStudyParams
     from greenflux.studies.planning_common import (
+        _banked_light_mol,
         _biomass_kg_m2,
         _degree_days,
         _initial_crop_state,
@@ -212,6 +212,8 @@ def _run_one_path(payload):
 
     # the planner never sees the realized path: it re-plans from its own belief + banked state
     def make_plan_remaining(stochastic, forecast_path=None):
+        committed = []
+
         def plan_remaining(week, banked_biomass, banked_dd):
             remaining_days = days[week * p.regime_length_days :]
             centre = _forecast_center(remaining_days, forecast_path, week, p)
@@ -234,9 +236,18 @@ def _run_one_path(payload):
                     cdd_required_per_contract={remaining[0].due_period: p.cdd_required},
                     initial_biomass_kg_m2=banked_biomass,
                     initial_degree_days=banked_dd,
+                    yield_response=yield_response,
+                    initial_light_mol=_banked_light_mol(
+                        days, committed,
+                        regime_length_days=p.regime_length_days,
+                        light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
+                    ),
+                    replan_day=week * p.regime_length_days,
                 )
             )
-            return WeekSetpoints(plan.temperature_c[0], plan.light_w_m2[0], plan.co2_ppm[0])
+            setpoints = WeekSetpoints(plan.temperature_c[0], plan.light_w_m2[0], plan.co2_ppm[0])
+            committed.append(setpoints)
+            return setpoints
 
         return plan_remaining
 
@@ -318,6 +329,7 @@ def run_physics_sweep(
     data_root,
     params_mapping,
     coefficients,
+    yield_response,
     n_physics_paths,
     n_realized_paths,
     seed,
@@ -338,6 +350,7 @@ def run_physics_sweep(
             str(data_root),
             params_mapping,
             coefficients,
+            yield_response,
             index,
             n_realized_paths,
             seed,
