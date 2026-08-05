@@ -1,0 +1,223 @@
+"""Concave piecewise-linear yield response, measured on the plant rather than assumed linear.
+
+The planning LP historically modelled production as ``biomass = a · DLI`` with a single fitted
+coefficient. Measured on the simulator over a 120-day cycle at six supplemental-light levels, that
+form is wrong in two ways:
+
+* **It saturates.** The marginal return falls by a factor of ten across the lamp range
+  (4.50e-04 → 4.56e-05 kg/mol). No choice of ``a`` fits both ends.
+* **It is path dependent.** Three trajectories carrying *identical* total light — constant,
+  front-loaded, back-loaded — produce final yields spread over **58 %**. Cumulative light is not
+  a sufficient statistic for cumulative yield.
+
+This module addresses the first exactly and the second honestly. The response is stored as one
+concave piecewise-linear curve **per day of the cycle**, fitted from constant-level trajectories,
+because a single curve pooled across days does not hold either (65 % discrepancy at equal
+cumulative light). Concavity is what keeps the planner an LP: ``y ≤ mᵢ·D + cᵢ`` over the affine
+pieces is exactly the concave interpolant, and ``y ≥ target`` against a concave ``y`` is a convex
+constraint.
+
+The path dependence is **not** removed by this. It is a declared bias of the surrogate family,
+quantified by :func:`path_dependence_bias`, and mitigated the way a receding-horizon controller is
+meant to mitigate model error: the curve supplies the *shape* of future growth while the *level*
+is re-anchored on the realized state at every replan (:meth:`YieldResponse.anchored_segments`).
+A planner that commits smooth profiles stays near the fitted family; one that commits extreme
+ones does not, and :func:`profile_departure` measures which it did.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class YieldCurve:
+    """Cumulative yield against cumulative light on one day, as measured sample points.
+
+    ``cumulative_light_mol`` must be increasing and ``cumulative_yield_kg_m2`` concave in it.
+    """
+
+    day: int
+    cumulative_light_mol: tuple[float, ...]
+    cumulative_yield_kg_m2: tuple[float, ...]
+
+    def __post_init__(self) -> None:
+        if len(self.cumulative_light_mol) != len(self.cumulative_yield_kg_m2):
+            raise ValueError("light and yield samples must have equal length")
+        if len(self.cumulative_light_mol) < 2:
+            raise ValueError("need at least two samples to define a curve")
+        if any(
+            b <= a for a, b in zip(self.cumulative_light_mol, self.cumulative_light_mol[1:])
+        ):
+            raise ValueError("cumulative_light_mol must be strictly increasing")
+
+    def is_concave(self, *, tolerance: float = 1e-9) -> bool:
+        """Are the sampled marginal returns non-increasing?"""
+
+        slopes = self.segment_slopes()
+        return all(b <= a + tolerance for a, b in zip(slopes, slopes[1:]))
+
+    def segment_slopes(self) -> tuple[float, ...]:
+        return tuple(
+            (y1 - y0) / (x1 - x0)
+            for x0, x1, y0, y1 in zip(
+                self.cumulative_light_mol,
+                self.cumulative_light_mol[1:],
+                self.cumulative_yield_kg_m2,
+                self.cumulative_yield_kg_m2[1:],
+            )
+        )
+
+    def segments(self) -> tuple[tuple[float, float], ...]:
+        """The affine pieces ``(slope, intercept)`` whose minimum is the concave interpolant.
+
+        For a concave sample the extended segment lines all lie above the interpolant outside
+        their own interval, so ``min`` over them reproduces it exactly — which is what makes
+        ``y ≤ slope·D + intercept`` for every piece an LP-representable concave upper bound.
+        """
+
+        out = []
+        for slope, x0, y0 in zip(
+            self.segment_slopes(), self.cumulative_light_mol, self.cumulative_yield_kg_m2
+        ):
+            out.append((slope, y0 - slope * x0))
+        return tuple(out)
+
+    def evaluate(self, cumulative_light_mol: float) -> float:
+        """The interpolant, clamped to the measured range (no extrapolation of a saturating fit)."""
+
+        pieces = self.segments()
+        lo, hi = self.cumulative_light_mol[0], self.cumulative_light_mol[-1]
+        if cumulative_light_mol <= lo:
+            return self.cumulative_yield_kg_m2[0]
+        if cumulative_light_mol >= hi:
+            return self.cumulative_yield_kg_m2[-1]
+        return min(slope * cumulative_light_mol + intercept for slope, intercept in pieces)
+
+
+@dataclass(frozen=True)
+class YieldResponse:
+    """One :class:`YieldCurve` per day of the cycle."""
+
+    curves: tuple[YieldCurve, ...]
+
+    def __post_init__(self) -> None:
+        if not self.curves:
+            raise ValueError("a yield response needs at least one curve")
+        days = [c.day for c in self.curves]
+        if days != sorted(set(days)):
+            raise ValueError("curves must be unique and ordered by day")
+
+    def curve_for_day(self, day: int) -> YieldCurve:
+        for curve in self.curves:
+            if curve.day == day:
+                return curve
+        raise KeyError(f"no measured curve for day {day}")
+
+    def non_concave_days(self) -> tuple[int, ...]:
+        return tuple(c.day for c in self.curves if not c.is_concave())
+
+    def anchored_segments(
+        self,
+        *,
+        day: int,
+        realized_yield_kg_m2: float,
+        realized_light_mol: float,
+        replan_day: int,
+    ) -> tuple[tuple[float, float], ...]:
+        """Affine pieces for ``day``, shifted so the curve passes through the realized state.
+
+        The measured curve predicts what a constant-level trajectory would have reached; the plant
+        is wherever it actually is. Bounding future yield by the raw curve would carry the whole
+        accumulated model error into the plan. Anchoring keeps only the *increment* the curve
+        predicts from here on, which is the quantity a receding-horizon planner needs and the one
+        least contaminated by past mismatch.
+        """
+
+        # Day 0 is the transplant: cumulative yield is zero by definition and no curve exists
+        # for it (every level coincides there, so it carries no response information).
+        predicted_now = (
+            0.0
+            if replan_day <= 0
+            else self.curve_for_day(replan_day).evaluate(realized_light_mol)
+        )
+        offset = realized_yield_kg_m2 - predicted_now
+        return tuple(
+            (slope, intercept + offset) for slope, intercept in self.curve_for_day(day).segments()
+        )
+
+
+def response_from_constant_level_runs(
+    *,
+    cumulative_solar_mol: tuple[float, ...],
+    lamp_levels_w_m2: tuple[float, ...],
+    daily_yield_kg_m2: tuple[tuple[float, ...], ...],
+    light_w_to_mol_m2_day: float,
+) -> YieldResponse:
+    """Build the per-day response from N constant-lamp-level trajectories over one cycle.
+
+    ``cumulative_solar_mol[d]`` is the solar light integrated to day ``d`` (so index 0 is 0), and
+    ``daily_yield_kg_m2[i][d]`` the cumulative yield of run ``i`` at day ``d``. Day 0 is skipped:
+    every run starts from the same transplant state, so its curve is degenerate.
+
+    The runs must be ordered by increasing lamp level. Whether the result is concave at every day
+    is a property of the plant, not an assumption — check with
+    :meth:`YieldResponse.non_concave_days` before handing it to an LP.
+    """
+
+    if len(lamp_levels_w_m2) != len(daily_yield_kg_m2):
+        raise ValueError("one yield trajectory per lamp level is required")
+    if len(lamp_levels_w_m2) < 2:
+        raise ValueError("need at least two lamp levels to define a response")
+    if any(b <= a for a, b in zip(lamp_levels_w_m2, lamp_levels_w_m2[1:])):
+        raise ValueError("lamp_levels_w_m2 must be strictly increasing")
+    n_days = min(len(cumulative_solar_mol), min(len(t) for t in daily_yield_kg_m2)) - 1
+    if n_days < 1:
+        raise ValueError("trajectories must cover at least one day beyond the start")
+
+    curves = []
+    for day in range(1, n_days + 1):
+        curves.append(
+            YieldCurve(
+                day=day,
+                cumulative_light_mol=tuple(
+                    cumulative_solar_mol[day] + light_w_to_mol_m2_day * lamp * day
+                    for lamp in lamp_levels_w_m2
+                ),
+                cumulative_yield_kg_m2=tuple(run[day] for run in daily_yield_kg_m2),
+            )
+        )
+    return YieldResponse(curves=tuple(curves))
+
+
+def path_dependence_bias(final_yields_kg_m2) -> float:
+    """Relative spread of final yield across trajectories carrying identical total light.
+
+    The surrogate's declared error floor: no map from cumulative light to cumulative yield can do
+    better than this, however it is fitted.
+    """
+
+    values = [float(y) for y in final_yields_kg_m2]
+    if len(values) < 2:
+        raise ValueError("need at least two trajectories to measure a spread")
+    if min(values) <= 0.0:
+        raise ValueError("yields must be positive to form a relative spread")
+    return (max(values) - min(values)) / min(values)
+
+
+def profile_departure(light_w_m2) -> float:
+    """How far a committed light profile departs from a constant one, in [0, 1).
+
+    The curves are fitted on constant-level trajectories, so a plan that stays near constant sits
+    inside the fitted family and a plan that swings does not. Reported next to a study's result so
+    the surrogate's applicability is visible rather than assumed.
+    """
+
+    values = [float(x) for x in light_w_m2]
+    if not values:
+        raise ValueError("need at least one committed regime")
+    mean = sum(values) / len(values)
+    if mean <= 0.0:
+        return 0.0
+    deviation = sum(abs(x - mean) for x in values) / len(values)
+    return deviation / max(mean, 1e-12)

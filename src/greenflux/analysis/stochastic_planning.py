@@ -82,6 +82,15 @@ class PlanningInputs:
     cvar_weight: float = 0.0
     settlement: str = "incremental"
     objective: str = "profit"
+    #: Measured concave yield response. When set it replaces the linear
+    #: ``biomass_kg_per_light_mol · DLI`` production model, which the plant refutes: the real
+    #: response saturates by a factor of ten across the lamp range. Requires the
+    #: ``cumulative_offtake`` settlement and the ``cost_and_penalty`` objective.
+    yield_response: object | None = None
+    #: Light already banked before this replan, and the day it happens on — the response curves
+    #: are indexed by absolute day of the cycle, so a mid-season replan must say where it stands.
+    initial_light_mol: float = 0.0
+    replan_day: int = 0
 
     def n_regimes(self) -> int:
         return (self.n_days + self.regime_length_days - 1) // self.regime_length_days
@@ -96,6 +105,17 @@ class PlanningInputs:
                 "cost_and_penalty only makes sense against a delivery obligation; "
                 "use settlement='cumulative_offtake'"
             )
+        if self.yield_response is not None:
+            if self.settlement != "cumulative_offtake":
+                raise ValueError(
+                    "a measured yield response is scored on cumulative position; "
+                    "use settlement='cumulative_offtake'"
+                )
+            if self.objective != "cost_and_penalty":
+                raise ValueError(
+                    "a measured yield response bounds production from above, which prices "
+                    "revenue optimistically; use objective='cost_and_penalty'"
+                )
         if self.settlement == "cumulative_offtake" and self.optimize_contract_quantity:
             raise ValueError(
                 "cumulative_offtake settles a signed contract; the quantity is not a decision"
@@ -230,8 +250,29 @@ def _assemble(cp, scenarios, inputs: PlanningInputs, *, fixed_plan=None) -> "_As
                 else inputs.contracts[0].price_per_kg * potential_yield[n_days - 1]
             )
             scenario_penalty = 0.0
+            cumulative_light = inputs.initial_light_mol + cp.cumsum(dli_daily)
             for contract in inputs.contracts:
-                realized = potential_yield[contract.due_period - 1]
+                if inputs.yield_response is None:
+                    realized = potential_yield[contract.due_period - 1]
+                else:
+                    # Production follows the MEASURED concave response, not a linear coefficient.
+                    # The affine pieces' minimum is the concave interpolant, so bounding the
+                    # variable above by every piece reproduces it exactly while keeping the
+                    # program linear. It is an upper bound rather than an equality because
+                    # equality with a concave function is not convex; under a cost objective the
+                    # shortfall side (which wants the bound tight) is therefore exact, and the
+                    # surplus side is optimistic. See yield_response for the declared limits.
+                    pieces = inputs.yield_response.anchored_segments(
+                        day=inputs.replan_day + contract.due_period,
+                        realized_yield_kg_m2=inputs.initial_biomass_kg_m2,
+                        realized_light_mol=inputs.initial_light_mol,
+                        replan_day=inputs.replan_day,
+                    )
+                    realized = cp.Variable()
+                    for slope, intercept in pieces:
+                        constraints.append(
+                            realized <= slope * cumulative_light[contract.due_period - 1] + intercept
+                        )
                 shortfall = cp.Variable(nonneg=True)
                 surplus = cp.Variable(nonneg=True)
                 constraints.append(shortfall >= contract.lower_band_kg_m2() - realized)

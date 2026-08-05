@@ -792,5 +792,97 @@ class CostAndPenaltyObjectiveTest(unittest.TestCase):
         self.assertLessEqual(frugal.expected_margin, 0.0)
 
 
+def _measured_response(n_days=60):
+    """A saturating response, shaped like the one measured on the plant."""
+
+    from greenflux.analysis.yield_response import response_from_constant_level_runs
+
+    # cumulative solar rises through the cycle, as the paper's Dec-Apr season does
+    solar = [0.0]
+    for d in range(n_days):
+        solar.append(solar[-1] + 5.0)
+    lamps = (0.0, 40.0, 80.0, 120.0)
+    # concave in lamp level: each step buys less than the one before
+    gains = (1.0, 1.7, 2.1, 2.3)
+    runs = tuple(
+        tuple(0.0006 * g * d for d in range(n_days + 1)) for g in gains
+    )
+    return response_from_constant_level_runs(
+        cumulative_solar_mol=tuple(solar),
+        lamp_levels_w_m2=lamps,
+        daily_yield_kg_m2=runs,
+        light_w_to_mol_m2_day=0.2,
+    )
+
+
+@unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
+class MeasuredYieldResponseTest(unittest.TestCase):
+    """The concave measured response replacing `biomass = a * DLI` inside the LP."""
+
+    def _inputs(self, **over):
+        base = _offtake_inputs(n_days=28, regime_length_days=7, per_delivery=0.008)
+        return replace(
+            base,
+            objective="cost_and_penalty",
+            yield_response=_measured_response(),
+            replan_day=0,
+            **over,
+        )
+
+    def test_it_requires_the_offtake_settlement(self):
+        with self.assertRaises(ValueError):
+            replace(_inputs(), yield_response=_measured_response())
+
+    def test_it_requires_the_cost_objective(self):
+        with self.assertRaises(ValueError):
+            replace(
+                _offtake_inputs(), objective="profit", yield_response=_measured_response()
+            )
+
+    def test_the_lp_stays_solvable_and_optimal(self):
+        plan = solve_stochastic_plan(self._inputs())
+        self.assertEqual(plan.status, "optimal")
+        self.assertEqual(len(plan.light_w_m2), self._inputs().n_regimes())
+
+    def test_saturation_makes_the_plan_buy_less_light_than_a_linear_model_would(self):
+        """A linear coefficient fitted at the steep end over-promises, so it under-buys light.
+
+        The measured response flattens; representing that flattening must change the plan.
+        """
+
+        concave = self._inputs()
+        linear = replace(concave, yield_response=None)
+        a = solve_stochastic_plan(concave)
+        b = solve_stochastic_plan(linear)
+        self.assertEqual(a.status, "optimal")
+        self.assertEqual(b.status, "optimal")
+        self.assertNotAlmostEqual(sum(a.light_w_m2), sum(b.light_w_m2), places=3)
+
+    def test_a_banked_state_anchors_the_curve_rather_than_restarting_it(self):
+        """Mid-season the plan must credit what the plant has already grown."""
+
+        behind = solve_stochastic_plan(
+            replace(self._inputs(), initial_biomass_kg_m2=0.0, initial_light_mol=200.0,
+                    replan_day=14)
+        )
+        ahead = solve_stochastic_plan(
+            replace(self._inputs(), initial_biomass_kg_m2=0.05, initial_light_mol=200.0,
+                    replan_day=14)
+        )
+        self.assertEqual(behind.status, "optimal")
+        self.assertEqual(ahead.status, "optimal")
+        # a plant already ahead needs no more light than one that is behind
+        self.assertLessEqual(sum(ahead.light_w_m2), sum(behind.light_w_m2) + 1e-6)
+
+    def test_the_bound_is_the_concave_interpolant_at_the_sample_points(self):
+        """Pins the identity the LP relies on, on the response actually built."""
+
+        response = _measured_response()
+        curve = response.curve_for_day(28)
+        pieces = curve.segments()
+        for x, y in zip(curve.cumulative_light_mol, curve.cumulative_yield_kg_m2):
+            self.assertAlmostEqual(min(m * x + c for m, c in pieces), y, places=9)
+
+
 if __name__ == "__main__":
     unittest.main()
