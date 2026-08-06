@@ -1,0 +1,204 @@
+{
+  "caveats": [
+    "1. The 4.7 % target is an external assumption with no source in this repository, which holds 113 weather days and only one partial season. Calibration reproduces the target; it does not verify it.",
+    "2. Calibration uses the season component because interannual dispersion is between-season variation. Under a total-spread reading the target is infeasible because the stagewise floor already exceeds it; both readings are recorded.",
+    "3. Season share is not a bound on affine-rule value. Temperature, light, and CO2 are first-stage levers today (stochastic_planning.py:175-177), so an affine rule adds adaptivity whose value is not limited by weather predictability.",
+    "4. offset_hat is pinned at its prior because Phase 3 has no realized path. The curve describes shrinking remaining uncertainty with observation count, not movement of the estimate.",
+    "5. estimate_weather_variability returns std(diff)/sqrt(2), which under AR(1) equals sigma*sqrt(1-rho), or 0.548*sigma at rho=0.7. Both samplers consume it as marginal sd, understating stagewise sd by about 1.83x. The floor is reported under both scalings without changing scenarios.py.",
+    "6. Heating degree days clip at max(0, base-T), and 23 of 112 base days exceed the 10 C base. Component variances therefore need not add exactly; a small control residual is partly a clipping artefact, not proof of independence.",
+    "7. The fixed 4,000-scenario ensemble has Monte Carlo error. Common seeds reduce comparison noise, but the displayed values are estimates rather than identities."
+  ],
+  "estimated_from_data": {
+    "ar1_rho": 0.7,
+    "diff_based_to_marginal_scaling": 1.8257418583505536,
+    "solar_relative_sigma": 0.5013286741199251,
+    "temperature_daily_sigma_c_ar1_marginal_corrected": 2.7147058298712086,
+    "temperature_daily_sigma_c_consumed_as_marginal": 1.486905620011243,
+    "temperature_daily_sigma_c_diff_based": 1.486905620011243
+  },
+  "hdd_cv_target": {
+    "achieved_cv_season_only": 0.04696815585421061,
+    "alternative_total_spread_reading": "Infeasible on this instance because the stagewise-only floor already exceeds the target.",
+    "bracket_cv_season_only": [
+      0.0033825685187198855,
+      0.5902628941059183
+    ],
+    "bracket_temperature_season_sigma_c": [
+      0.0,
+      5.0
+    ],
+    "calibrated_against": "season_component",
+    "iterations": 13,
+    "max_iterations": 60,
+    "relative_tolerance": 0.001,
+    "root_bracketed": true,
+    "solved_temperature_season_sigma_c": 0.3509521484375,
+    "target_cv": 0.047,
+    "target_description": "external interannual heating-degree-day dispersion assumption",
+    "verified_from_repository_data": false,
+    "why": "Interannual dispersion is variation between seasons, which the season factor represents. Total spread also contains within-season AR(1) noise."
+  },
+  "phase_5_handoff": {
+    "both_arms_same_sampler": true,
+    "both_arms_same_sampler_reason": "R6 is a paired difference between planning modes. If only the affine arm uses WeatherProcess, the result measures sampler-plus-planner. sample_scenarios remains the reproducibility anchor for published runs, not one arm of R6.",
+    "forecast_center_double_count_reason": "blend_forecast_center already re-centres the base on the realized path while sample_forward shifts by offset_hat. Phase 4 must choose one so an observation does not move the mean twice.",
+    "forecast_center_double_count_risk": true,
+    "path_none_call_sites": [
+      "src/greenflux/studies/runners.py:411",
+      "src/greenflux/studies/runners.py:647"
+    ],
+    "path_none_reason": "make_plan_remaining(stochastic) receives no path at these sites; without explicit handling the process never advances and silently degenerates to the incumbent.",
+    "sensitivity_reason": "Report R6 across this range rather than one point: the calibrated value derives from an unsourced target and asymmetric 95/19 per-kg penalties make hedging cost scale with spread. The 0.0 arm falsifies season-factor-only learning claims.",
+    "sensitivity_sigmas": [
+      0.0,
+      0.3509521484375,
+      1.0,
+      2.0
+    ]
+  },
+  "provenance": {
+    "base_temperature_c": 10.0,
+    "forecast_skill_days": 10.0,
+    "generated_by": "examples/calibrate_weather_process.py",
+    "horizon_days": 112,
+    "n_scenarios": 4000,
+    "phase": "03-stagewise-weather-process",
+    "plan": "03-02",
+    "project_id": "greenlight_led_bleiswijk",
+    "requirements": [
+      "R2",
+      "R3"
+    ],
+    "seed": 7,
+    "start_day_offset": 0,
+    "study": "studies/offtake_two_layer/study.json"
+  },
+  "season_share_over_season": [
+    {
+      "control_passed": true,
+      "control_residual": 0.007681890535998025,
+      "control_tolerance": 0.05,
+      "interpretation": "Remaining uncertainty after this observation count; the estimate itself does not move because Phase 3 has no separate realized path.",
+      "n_observed": 0,
+      "observation_equals_base": true,
+      "offset_hat_temperature_c": 0.0,
+      "remaining_days": 112,
+      "replan_day": 0,
+      "season_share": 0.4538900494762735,
+      "var_season": 847.3597149976317,
+      "var_stagewise": 1019.5235003876095,
+      "var_total": 1852.6513505092603
+    },
+    {
+      "control_passed": true,
+      "control_residual": 0.0030285564614751528,
+      "control_tolerance": 0.05,
+      "interpretation": "Remaining uncertainty after this observation count; the estimate itself does not move because Phase 3 has no separate realized path.",
+      "n_observed": 14,
+      "observation_equals_base": true,
+      "offset_hat_temperature_c": 0.0,
+      "remaining_days": 98,
+      "replan_day": 14,
+      "season_share": 0.4055720733311071,
+      "var_season": 641.4281323905469,
+      "var_stagewise": 940.1110675900395,
+      "var_total": 1576.7638815389312
+    },
+    {
+      "control_passed": true,
+      "control_residual": 0.006957979815123889,
+      "control_tolerance": 0.05,
+      "interpretation": "Remaining uncertainty after this observation count; the estimate itself does not move because Phase 3 has no separate realized path.",
+      "n_observed": 28,
+      "observation_equals_base": true,
+      "offset_hat_temperature_c": 0.0,
+      "remaining_days": 84,
+      "replan_day": 28,
+      "season_share": 0.3353775071664819,
+      "var_season": 451.8533070261366,
+      "var_stagewise": 895.4442826176314,
+      "var_total": 1337.9878968645046
+    },
+    {
+      "control_passed": true,
+      "control_residual": 0.014411301382741177,
+      "control_tolerance": 0.05,
+      "interpretation": "Remaining uncertainty after this observation count; the estimate itself does not move because Phase 3 has no separate realized path.",
+      "n_observed": 56,
+      "observation_equals_base": true,
+      "offset_hat_temperature_c": 0.0,
+      "remaining_days": 56,
+      "replan_day": 56,
+      "season_share": 0.201916041117681,
+      "var_season": 164.6832468061134,
+      "var_stagewise": 650.9193467002266,
+      "var_total": 804.0156812080015
+    }
+  ],
+  "spread_table": [
+    {
+      "cv_season_only": 1.8305766357200738e-16,
+      "cv_stagewise_only": 0.050855236765493333,
+      "cv_total": 0.050855236765493333,
+      "mean_hdd": 627.8601794804945,
+      "temperature_season_sigma_c": 0.0
+    },
+    {
+      "cv_season_only": 0.013404567552310094,
+      "cv_stagewise_only": 0.050855236765493333,
+      "cv_total": 0.05251718623562383,
+      "mean_hdd": 627.8914914034018,
+      "temperature_season_sigma_c": 0.1
+    },
+    {
+      "cv_season_only": 0.03339497691517878,
+      "cv_stagewise_only": 0.050855236765493333,
+      "cv_total": 0.06047574772798264,
+      "mean_hdd": 628.0204546565716,
+      "temperature_season_sigma_c": 0.25
+    },
+    {
+      "cv_season_only": 0.04672398126227245,
+      "cv_stagewise_only": 0.050855236765493333,
+      "cv_total": 0.06843806037388601,
+      "mean_hdd": 628.1592898047033,
+      "temperature_season_sigma_c": 0.35
+    },
+    {
+      "cv_season_only": 0.06670489576818367,
+      "cv_stagewise_only": 0.050855236765493333,
+      "cv_total": 0.08283260398468581,
+      "mean_hdd": 628.4465042379502,
+      "temperature_season_sigma_c": 0.5
+    },
+    {
+      "cv_season_only": 0.13272772871678626,
+      "cv_stagewise_only": 0.050855236765493333,
+      "cv_total": 0.13989953172931915,
+      "mean_hdd": 630.1050663364484,
+      "temperature_season_sigma_c": 1.0
+    },
+    {
+      "cv_season_only": 0.2611394446215637,
+      "cv_stagewise_only": 0.050855236765493333,
+      "cv_total": 0.26193872153278963,
+      "mean_hdd": 636.5789327880294,
+      "temperature_season_sigma_c": 2.0
+    }
+  ],
+  "stagewise_floor": {
+    "ar1_marginal_corrected": {
+      "cv_stagewise_only": 0.0892072275026482,
+      "temperature_daily_sigma_c": 2.7147058298712086
+    },
+    "as_consumed": {
+      "cv_stagewise_only": 0.050855236765493333,
+      "temperature_daily_sigma_c": 1.486905620011243
+    },
+    "cv_stagewise_only": 0.050855236765493333,
+    "exceeds_target": true,
+    "finding": "The model's within-season day-to-day noise alone produces more heating-degree-day dispersion than a decade of winters is claimed to. Either the quantities are not comparable or the daily variability is too large.",
+    "target_cv": 0.047
+  },
+  "status": "CALIBRATED"
+}

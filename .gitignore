@@ -89,3 +89,6 @@ site/
 
 # Phase 2 reformulation gate verdict (Plan 02-03): what dropping the light state costs.
 !outputs/planning/reformulation_gate.json
+
+# Phase 3 weather-process calibration (Plan 03-02): the season sigma and spread split Phase 4 reads.
+!outputs/planning/weather_process.json
