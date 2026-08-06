@@ -88,6 +88,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import time
 from pathlib import Path
@@ -116,6 +117,12 @@ DEFAULT_OUTPUT_PATH = Path("outputs/planning/reformulation_gate.json")
 #: same footing. Dividing this absolute tolerance by the median cumulative segment slope puts both
 #: forms on one RELATIVE scale, which is the scale the verdict rule is stated on.
 CONCAVITY_ABSOLUTE_TOLERANCE = 1e-9
+
+# The trajectory artifact serialises binary floating-point diagnostics to JSON and the gate
+# recomputes them from the same samples.  This permits only round-trip noise, never a meaningful
+# change to the statistic that decides the verdict.
+CONCAVITY_METADATA_RELATIVE_TOLERANCE = 1e-12
+CONCAVITY_METADATA_ABSOLUTE_TOLERANCE = 1e-12
 
 #: The cumulative form evaluates EXACTLY at its own fitted sample points when the samples are
 #: concave (``evaluate`` is a minimum over segment lines that touches every node). Its in-sample
@@ -254,32 +261,57 @@ def _relative_tolerance(cumulative: YieldResponse) -> float:
 
 
 def _concavity(trajectories: dict, cumulative: YieldResponse, daily: DailyYieldResponse) -> dict:
-    """The primary discriminator, read from Plan 02-01's artifact, with its control alongside.
+    """Recompute the primary discriminator and validate its recorded metadata.
 
-    The measurement is the artifact's — this gate does not re-fit it into a different number. The
-    same statistic is recomputed here only as a cross-check (``recomputation_matches_artifact``)
-    and to obtain the cumulative form's value on the identical definition, which the artifact
-    records only as a day count.
+    The recorded Plan 02-01 values are provenance, not authority: a stale or corrupt summary must
+    never decide this gate.  The verdict uses the freshly fitted values below, but only after the
+    record agrees with them to JSON-round-trip precision.
     """
 
     measured = trajectories["daily_form"]
     control_days = list(trajectories["concavity"]["non_concave_days"])
+    daily_days = list(daily.non_concave_days())
     daily_worst, daily_worst_day = _worst_relative_slope_increase(daily.curves)
     control_worst, control_worst_day = _worst_relative_slope_increase(cumulative.curves)
     tolerance = _relative_tolerance(cumulative)
+    metadata_mismatches = []
+    if measured["n_curve_days"] != len(daily.curves):
+        metadata_mismatches.append("n_curve_days")
+    if measured["n_non_concave"] != len(daily_days):
+        metadata_mismatches.append("n_non_concave")
+    if list(measured["non_concave_days"]) != daily_days:
+        metadata_mismatches.append("non_concave_days")
+    if measured.get("worst_day") != daily_worst_day:
+        metadata_mismatches.append("worst_day")
+    try:
+        worst_matches = math.isclose(
+            float(measured["worst_relative_slope_increase"]),
+            daily_worst,
+            rel_tol=CONCAVITY_METADATA_RELATIVE_TOLERANCE,
+            abs_tol=CONCAVITY_METADATA_ABSOLUTE_TOLERANCE,
+        )
+    except (TypeError, ValueError):
+        worst_matches = False
+    if not worst_matches:
+        metadata_mismatches.append("worst_relative_slope_increase")
     return {
         "source": str(TRAJECTORIES_PATH),
-        "n_curve_days": measured["n_curve_days"],
-        "n_non_concave": measured["n_non_concave"],
-        "non_concave_days": list(measured["non_concave_days"]),
-        "worst_relative_slope_increase": measured["worst_relative_slope_increase"],
-        "worst_day": measured.get("worst_day"),
+        "n_curve_days": len(daily.curves),
+        "n_non_concave": len(daily_days),
+        "non_concave_days": daily_days,
+        "worst_relative_slope_increase": daily_worst,
+        "worst_day": daily_worst_day,
         "relative_tolerance": tolerance,
         "absolute_tolerance": CONCAVITY_ABSOLUTE_TOLERANCE,
         "median_cumulative_segment_slope": CONCAVITY_ABSOLUTE_TOLERANCE / tolerance,
-        "exceeds_relative_tolerance": measured["worst_relative_slope_increase"] > tolerance,
-        "recomputation_matches_artifact": daily_worst
-        == measured["worst_relative_slope_increase"],
+        "exceeds_relative_tolerance": daily_worst > tolerance,
+        "recomputation_matches_artifact": not metadata_mismatches,
+        "metadata_validation": {
+            "matches_recomputation": not metadata_mismatches,
+            "mismatched_fields": metadata_mismatches,
+            "relative_tolerance": CONCAVITY_METADATA_RELATIVE_TOLERANCE,
+            "absolute_tolerance": CONCAVITY_METADATA_ABSOLUTE_TOLERANCE,
+        },
         "recomputed_worst_relative_slope_increase": daily_worst,
         "recomputed_worst_day": daily_worst_day,
         "control_cumulative": {
@@ -610,7 +642,8 @@ def _convexity(concavity: dict) -> dict:
 
 
 VERDICT_RULE = (
-    'BLOCKED if the trajectories artifact is missing or malformed; if any diagnostic\'s CONTROL '
+    'BLOCKED if the trajectories artifact is missing, malformed, or its daily-form concavity '
+    "metadata does not match a fresh computation; if any diagnostic's CONTROL "
     "ARM fails the same test it applies to the daily form (a metric that condemns the incumbent "
     "cannot condemn the challenger); or if the LP smoke solve does not return `optimal`. "
     "AFFINE_ONLY if daily_form.n_non_concave > 0 AND "
@@ -628,6 +661,14 @@ def _verdict(concavity: dict, varying: dict, residuals: dict, lp: dict) -> tuple
 
     blocked: list[str] = []
     control = concavity["control_cumulative"]
+    metadata = concavity["metadata_validation"]
+    if not metadata["matches_recomputation"]:
+        blocked.append(
+            "the daily-form concavity metadata does not match a fresh computation from the "
+            "trajectory arrays (mismatched fields: "
+            f"{', '.join(metadata['mismatched_fields'])}). The recorded summary is stale or "
+            "corrupt, so it cannot support an AFFINE_ONLY or REFORMULATION_ADOPTED verdict."
+        )
     if control["n_non_concave"] > 0 or control["exceeds_relative_tolerance"]:
         blocked.append(
             "the concavity CONTROL ARM failed its own test: the incumbent cumulative form is "
@@ -720,11 +761,11 @@ def _caveats(concavity: dict, varying: dict, lp: dict, verdict: str) -> list[str
         f"goes; on this run the verdict is {verdict}, so it is a constraint on any future "
         "reinstatement rather than an immediate action.",
 
-        "6. THE CONCAVITY READING IS PLAN 02-01's MEASUREMENT, NOT A RE-FIT. n_non_concave, the "
-        "offending days and the worst relative slope increase are read verbatim from "
-        f"{concavity['source']}. They were recomputed here from the same runs purely as a "
-        f"cross-check (recomputation_matches_artifact = "
-        f"{concavity['recomputation_matches_artifact']}); no alternative fit, fold scheme, "
+        "6. THE CONCAVITY VERDICT USES A FRESH RECOMPUTATION FROM PLAN 02-01'S RAW RUNS. "
+        "The recorded n_non_concave, offending days, worst day and worst relative slope increase "
+        f"in {concavity['source']} must match it before this gate can decide "
+        f"(recomputation_matches_artifact = {concavity['recomputation_matches_artifact']}); "
+        "a mismatch is BLOCKED rather than evidence for either verdict. No alternative fit, fold scheme, "
         "weighting or tolerance was tried after the verdict was visible.",
 
         "7. THE PROBE GRIDS STAY INSIDE EACH DAY'S MEASURED RANGE. "

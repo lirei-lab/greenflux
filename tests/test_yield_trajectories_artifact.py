@@ -8,6 +8,7 @@ own arrays produce. Nothing here asserts that the plant cooperated: a non-concav
 finding, and a test that required concavity would convert that finding into a failure.
 """
 
+import importlib.util
 import json
 import unittest
 from pathlib import Path
@@ -17,9 +18,18 @@ from greenflux.analysis.yield_response import YieldCurve, response_from_constant
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _ARTIFACT = _REPO_ROOT / "outputs" / "planning" / "yield_trajectories.json"
 _STUDY = _REPO_ROOT / "studies" / "offtake_two_layer" / "study.json"
+_GATE = _REPO_ROOT / "examples" / "run_reformulation_gate.py"
 
 
-def _differenced_non_concave_days(payload: dict) -> list[int]:
+def _load_gate_module():
+    spec = importlib.util.spec_from_file_location("reformulation_gate_for_test", _GATE)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _differenced_concavity(payload: dict) -> tuple[list[int], float, int | None]:
     """Recompute the per-day form's non-concave days from the stored arrays.
 
     Deliberately a second, independent implementation of what
@@ -33,6 +43,7 @@ def _differenced_non_concave_days(payload: dict) -> list[int]:
     k = payload["provenance"]["light_w_to_mol_m2_day"]
 
     out = []
+    worst, worst_day = 0.0, None
     for day in range(1, payload["provenance"]["horizon_days"] + 1):
         today_solar = solar[day] - solar[day - 1]
         curve = YieldCurve(
@@ -42,7 +53,14 @@ def _differenced_non_concave_days(payload: dict) -> list[int]:
         )
         if not curve.is_concave():
             out.append(day)
-    return out
+        slopes = curve.segment_slopes()
+        for before, after in zip(slopes, slopes[1:]):
+            if after <= before:
+                continue
+            relative = (after - before) / abs(before) if before != 0.0 else float("inf")
+            if relative > worst:
+                worst, worst_day = relative, day
+    return out, worst, worst_day
 
 
 @unittest.skipUnless(
@@ -128,15 +146,35 @@ class MeasuredTrajectoryArtifactTest(unittest.TestCase):
         # the differenced per-day form, i.e. the block Phase 2's verdict turns on. Whether either
         # list is empty is a property of the plant and is NOT asserted here.
         daily = payload["daily_form"]
-        self.assertEqual(_differenced_non_concave_days(payload), daily["non_concave_days"])
+        days, worst, worst_day = _differenced_concavity(payload)
+        self.assertEqual(days, daily["non_concave_days"])
         self.assertEqual(len(daily["non_concave_days"]), daily["n_non_concave"])
         self.assertEqual(payload["provenance"]["horizon_days"], daily["n_curve_days"])
         if daily["n_non_concave"]:
-            self.assertIn(daily["worst_day"], daily["non_concave_days"])
-            self.assertGreater(daily["worst_relative_slope_increase"], 0.0)
+            self.assertEqual(worst_day, daily["worst_day"])
+            self.assertAlmostEqual(worst, daily["worst_relative_slope_increase"], places=12)
         else:
             self.assertIsNone(daily["worst_day"])
             self.assertEqual(0.0, daily["worst_relative_slope_increase"])
+
+    def test_stale_daily_concavity_metadata_blocks_the_gate(self):
+        payload = json.loads(json.dumps(self.payload))
+        payload["daily_form"]["worst_day"] = 1
+        gate = _load_gate_module()
+        cumulative, daily = gate._fit_both(payload)
+        concavity = gate._concavity(payload, cumulative, daily)
+
+        verdict, reasons = gate._verdict(
+            concavity,
+            {"path_dependence_bias": 1.0, "daily_minus_cumulative_mean_relative_error": 0.0},
+            {"control_passed": True},
+            {"status": "optimal"},
+        )
+
+        self.assertFalse(concavity["metadata_validation"]["matches_recomputation"])
+        self.assertIn("worst_day", concavity["metadata_validation"]["mismatched_fields"])
+        self.assertEqual("BLOCKED", verdict)
+        self.assertTrue(any("stale or corrupt" in reason for reason in reasons))
 
     def test_the_profiles_carry_matched_total_light(self):
         profiles = self.payload["varying_profiles"]

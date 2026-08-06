@@ -1,0 +1,183 @@
+# Multistage Stochastic Planner — Roadmap
+
+## Phases
+
+- [ ] Phase 1: Convexity gate and stage formulation
+- [x] Phase 2: Stage transition reformulation
+- [ ] Phase 3: Stagewise weather process
+- [ ] Phase 4: Affine decision rules
+- [ ] Phase 5: Value of multistage — the first number
+- ~~Phase 6: SDDP~~ — **CUT** (Phases 1 and 2 closed both routes to a convex stage problem)
+- ~~Phase 7: Exact validation reference~~ — **CUT** (its second arm was SDDP)
+- ~~Phase 8: Re-run the off-take studies~~ — **CUT** (R10 stays deliverable on the affine planner)
+
+## Phase Details
+
+### Phase 1: Convexity gate and stage formulation
+**Goal**: Settle whether the cost-to-go is convex in the biomass state, and express the measured
+yield response as a per-stage transition rather than a cumulative map.
+**Requirements**: R1
+**Recommended Agents**: AI Engineer, QA Verification Specialist, Senior Developer
+**Success Criteria**:
+- A numerical convexity check on a reduced instance, with the verdict recorded either way.
+- `gain_t = f_{t+1}(L_t + l_t) − f_t(L_t)` implemented and shown concave in the stage control.
+- If convexity fails: the project is re-scoped to affine-only before any SDDP work begins.
+**Plans**: 4 (was estimated 3; plan critique added 01-04 for the joint state/control curvature of
+the stage transition — `gain_t` is a difference of concave functions, so concavity in the control
+alone cannot fail and does not settle R1)
+
+### Phase 2: Stage transition reformulation
+**Goal**: Settle whether a stage transition that does not carry cumulative light as a state restores
+joint concavity, and measure what that costs in surrogate fidelity — before Phases 6-8 are either
+re-scoped to affine-only or reinstated.
+**Requirements**: R11
+**Recommended Agents**: Data Analytics Engineer, Senior Developer, QA Verification Specialist
+**Success Criteria**:
+- The plant's constant-lamp trajectories persisted as a tracked artifact — the empirical base
+  Phase 1's gate had to substitute a synthetic family for.
+- A per-day stage response `g_d(l_d)` fitted from those trajectories, with its concavity reported
+  rather than assumed.
+- What the biomass-only form costs, as numbers on the same measured trajectories: saturation across
+  days, prediction error, and path dependence. Convexity alone does not settle it — with the state
+  entering affinely, joint concavity is structural, and reporting it as a discovery would repeat
+  Phase 1's confirmation-probe error.
+- An explicit verdict: SDDP reinstated on the reformulated transition, or affine-only confirmed and
+  Phases 6-8 re-scoped.
+**Plans**: 3
+
+### Phase 3: Stagewise weather process
+**Goal**: A forward-samplable process whose conditional spread widens with lead time, with the
+stagewise-independent component separated from the season-level latent factor.
+**Requirements**: R2, R3
+**Recommended Agents**: AI Engineer, Data Analytics Engineer, QA Verification Specialist
+**Success Criteria**:
+- Reproduces today's calibrated-forecast behaviour as a special case, so the baseline stays
+  comparable.
+- The season factor is represented as either a belief state or Markov regimes, chosen by
+  measurement on a reduced instance rather than by preference.
+- Sampled spread matches the measured interannual dispersion at Bleiswijk (~4.7 % CV on heating
+  degree-days over ten winters), not an arbitrary sigma.
+**Plans**: 4
+
+### Phase 4: Affine decision rules
+**Goal**: `u_t = a_t + Σ_j B_{tj} ŵ_j` in the planning LP, behind an option that defaults off.
+**Requirements**: R4, R5
+**Recommended Agents**: AI Engineer, Senior Developer, QA Verification Specialist
+**Success Criteria**:
+- Stays LP/conic and solves deterministically.
+- A new closed-loop mode is scored by the existing harness on the same paths and seeds.
+- The existing two-stage path is bit-for-bit unchanged when the option is off.
+**Plans**: 4
+
+### Phase 5: Value of multistage — the first number
+**Goal**: Measure what going multistage is worth, before investing in SDDP.
+**Requirements**: R6
+**Recommended Agents**: Data Analytics Engineer, Test Results Analyzer, QA Verification Specialist
+**Success Criteria**:
+- Paired difference against `stochastic_mpc` with a standard error, on both plants.
+- `mode_divergence` confirms the modes commit different plans.
+- An explicit go/no-go on Phase 5: if affine rules already capture most of the gap, SDDP is not
+  justified and the project ends here with a defensible answer.
+**Plans**: 3
+
+### Phase 6: SDDP — **CUT**
+> **CUT 2026-08-06 by user decision, on the evidence of Phases 1 and 2.** Retained rather than
+> deleted, per this repository's convention of recording superseded work.
+>
+> **Phase 1** refuted joint concavity of the incumbent stage transition
+> `gain_t = f_{t+1}(L_t + l_t) − f_t(L_t)`: it is a difference of concave functions, Hessian
+> determinant `−f''(L)·f''(L+l) < 0` for any strictly concave yield response. Measured joint
+> violation 8.94e-03 against gains of 1.9e-02. Evidence: `outputs/planning/convexity_gate.json`.
+>
+> **Phase 2** tested the one reformulation that could have rescued it — dropping cumulative light
+> from the state, so the transition becomes `B_{t+1} = B_t + g_t(l_t)` and joint concavity is
+> structural. On the measured plant the per-day response `g_t` is itself **non-concave on 19 of 112
+> days**, worst relative slope increase 35.27 against a tolerance of 9.20e-06, while the cumulative
+> control on the identical runs is clean at 0 of 112. Structural convexity buys nothing when the
+> control-side response is not concave. Evidence: `outputs/planning/reformulation_gate.json`.
+>
+> SDDP requires the stage problem convex in (state, control); without it the backward pass produces
+> cuts that are not valid lower bounds. **Both routes are closed.** The project ends after Phase 5
+> with a measured value of affine decision rules and this account of why SDDP was not pursued.
+
+**Goal** *(not pursued)*: A genuinely multistage policy, with the season factor in the state.
+**Requirements**: R7, R8
+**Recommended Agents**: AI Engineer, Performance Benchmarker, QA Verification Specialist
+**Success Criteria**:
+- Converges at the study horizon within an acceptable budget, or the stage aggregation that makes
+  it converge is documented.
+- Determinism preserved under seeding, or the weakening stated explicitly in the study README.
+- Upper/lower bound gap reported, not just a policy.
+**Plans**: 6
+
+### Phase 7: Exact validation reference — **CUT**
+> **CUT 2026-08-06 with Phase 6.** Its stated purpose was to score "affine and SDDP policies both"
+> against an exact short-horizon optimum. With SDDP cut, only the affine arm remains, and Phase 5
+> already measures that arm against the two-stage baseline on shared paths and seeds.
+>
+> If the affine policy's absolute optimality gap is ever wanted (Phase 5 measures a *difference*,
+> not a gap to the optimum), a 10–15 stage exact tree scoring the affine policy alone is a
+> self-contained follow-up. Recorded here rather than deleted so the option stays visible.
+
+**Goal** *(not pursued)*: A short-horizon scenario tree where the exact multistage optimum is
+computable, to check both approximations against.
+**Requirements**: R9 — closed as not-pursued
+
+### Phase 8: Re-run the off-take studies — **CUT**
+> **CUT 2026-08-06 with Phase 6, and this is the cut that costs the most.**
+>
+> `.planning/PROJECT.md` names this phase's outcome as the project's **Core Value**: the two
+> off-take studies and the external manuscript share the two-stage approximation, and rebuilding
+> the replication on a formulation that does not was "the one axis on which this repository can say
+> something the manuscript cannot".
+>
+> Ending after Phase 5 delivers the *measurement* of what going multistage is worth (R6) but not
+> the *replication rebuild* (R10). Note that affine decision rules ARE a multistage formulation —
+> a restricted one — so R10 remains deliverable on the affine planner without any SDDP. That is a
+> cheap follow-up relative to what was cut, and it is recorded here so reinstating it stays a
+> one-line decision rather than an archaeology exercise.
+
+**Goal** *(not pursued)*: Rebuild the external replication on a formulation that does not share the
+manuscript's own undeclared approximation.
+**Requirements**: R10 — closed as not-pursued; deliverable on the affine planner if reinstated
+
+## Progress
+
+| Phase | Plans | Completed | Status |
+|-------|-------|-----------|--------|
+| 1 | 4 | 4 | Complete — verdict `NON_CONVEX` |
+| 2 | 3 | 3 | Complete — verdict `AFFINE_ONLY` |
+| 3 | 4 | 0 | Pending |
+| 4 | 4 | 0 | Pending |
+| 5 | 3 | 0 | Pending |
+| ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
+| ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
+| ~~8~~ | ~~3~~ | 0 | **CUT** — R10 deliverable on the affine planner if reinstated |
+
+**Live scope: 14 plans across Phases 1-5.** 7 complete (50 %).
+
+## Milestones
+
+### Milestone 1: Is multistage worth it? — **now the whole project**
+**Phases**: 1-5
+**Goal**: Settle the convexity gate, resolve the stage-transition reformulation it forced, build the
+stagewise weather process and affine decision rules, and produce the first measured value of going
+multistage — with an explicit go/no-go on SDDP.
+**Status**: In progress — Phases 1 and 2 complete. **The go/no-go is answered: no-go.** Phases 3-5
+remain and are unaffected by the re-scope.
+
+### Milestone 2: A genuinely multistage planner — **CUT 2026-08-06**
+**Phases**: ~~6-8~~
+> Phase 1 refuted joint concavity of the incumbent stage transition; Phase 2 refuted the one
+> reformulation that could have restored it. SDDP needs the stage problem convex in
+> (state, control) and on this plant no such formulation was found. The milestone is cut by user
+> decision on that evidence.
+>
+> **What the project delivers instead**: affine decision rules — themselves a restricted multistage
+> formulation — measured against the two-stage baseline on shared paths and seeds, plus a recorded,
+> reproducible account of why the harder method was not justified. Two gate artifacts carry the
+> argument: `outputs/planning/convexity_gate.json` and `outputs/planning/reformulation_gate.json`.
+>
+> **What it does not deliver**: R10, the off-take replication rebuild, which `PROJECT.md` names as
+> the Core Value. See the Phase 8 note — it stays deliverable on the affine planner if reinstated.
+**Status**: Cut
