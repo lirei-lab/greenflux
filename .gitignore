@@ -86,3 +86,6 @@ site/
 
 # Phase 2 measured yield trajectories (Plan 02-01): the empirical base the Phase 1 gate lacked.
 !outputs/planning/yield_trajectories.json
+
+# Phase 2 reformulation gate verdict (Plan 02-03): what dropping the light state costs.
+!outputs/planning/reformulation_gate.json
