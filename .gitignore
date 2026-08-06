@@ -73,5 +73,13 @@ studies/chilling_protection/
 studies/**/*.zip
 studies/*.zip
 
+# Phase 1 convexity gate verdict (Plan 01-03): the number that decides whether SDDP is in scope.
+# Same rule as the CAL-* deliverables above -- a committed artifact, not a transient output.
+# The declared limits live in this file's "caveats", not only in docs/internal/, because
+# docs/internal/ is ignored wholesale at line 56 above.
+!outputs/planning/
+outputs/planning/*
+!outputs/planning/convexity_gate.json
+
 # mkdocs build output
 site/
