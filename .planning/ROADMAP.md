@@ -4,7 +4,7 @@
 
 - [x] Phase 1: Convexity gate and stage formulation
 - [x] Phase 2: Stage transition reformulation
-- [ ] Phase 3: Stagewise weather process
+- [x] Phase 3: Stagewise weather process
 - [ ] Phase 4: Affine decision rules
 - [ ] Phase 5: Value of multistage — the first number
 - ~~Phase 6: SDDP~~ — **CUT** (Phases 1 and 2 closed both routes to a convex stage problem)
@@ -202,7 +202,7 @@ manuscript's own undeclared approximation.
 **Goal**: Settle the convexity gate, resolve the stage-transition reformulation it forced, build the
 stagewise weather process and affine decision rules, and produce the first measured value of going
 multistage — with an explicit go/no-go on SDDP.
-**Status**: In progress — Phases 1 and 2 complete. **The go/no-go is answered: no-go.** Phases 3-5
+**Status**: In progress — Phases 1-3 complete. **The go/no-go is answered: no-go.** Phases 4-5
 remain and are unaffected by the re-scope.
 
 ### Milestone 2: A genuinely multistage planner — **CUT 2026-08-06**
