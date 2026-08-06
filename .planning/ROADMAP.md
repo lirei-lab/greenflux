@@ -2,7 +2,7 @@
 
 ## Phases
 
-- [ ] Phase 1: Convexity gate and stage formulation
+- [x] Phase 1: Convexity gate and stage formulation
 - [x] Phase 2: Stage transition reformulation
 - [ ] Phase 3: Stagewise weather process
 - [ ] Phase 4: Affine decision rules
@@ -46,18 +46,57 @@ re-scoped to affine-only or reinstated.
 **Plans**: 3
 
 ### Phase 3: Stagewise weather process
-**Goal**: A forward-samplable process whose conditional spread widens with lead time, with the
-stagewise-independent component separated from the season-level latent factor.
-**Requirements**: R2, R3
+> **R3 re-scoped 2026-08-06, after Phases 6-8 were cut.** R3 originally asked which representation
+> the season factor should take *in a state vector* — belief state or Markov regimes — a question
+> that existed to serve SDDP. Affine decision rules are `u_t = a_t + Σ_j B_tj ŵ_j`: affine in
+> *observed disturbances*, with no state augmentation and no belief, so nothing in the live scope
+> consumes that answer. The representation choice is **cut with SDDP**.
+>
+> What survives, and is what affine rules actually need: the **separation** of the
+> stagewise-independent component from the season-level factor, and a measurement of how much of
+> the spread each contributes. The season component is the learnable part — it is what an early
+> observation can inform — and Phase 4 needs that number to interpret its own result.
+>
+> **Corrected 2026-08-06 by the plan critique**: an earlier draft of this banner called the season
+> share "the ceiling on what an affine rule can gain from feedback". That is wrong. The planning
+> LP's `temperature`, `light` and `co2` levers are all **first-stage** today
+> (`stochastic_planning.py:175-177`) — only the settlement slacks are scenario-indexed — so an
+> affine rule adds control adaptivity that does not currently exist, and that has value even against
+> a perfectly unpredictable disturbance, because the optimal control depends on the realized state
+> and the penalty is asymmetric (95 vs 19 per kg). The share is reported as *"share of forecast
+> spread attributable to the season factor"* and nothing more.
+
+**Goal**: A forward-samplable weather process whose conditional spread widens with lead time, with
+the stagewise-independent component separated from the season-level latent factor and each one's
+contribution to the spread measured.
+**Requirements**: R2, R3 (re-scoped)
 **Recommended Agents**: AI Engineer, Data Analytics Engineer, QA Verification Specialist
 **Success Criteria**:
-- Reproduces today's calibrated-forecast behaviour as a special case, so the baseline stays
-  comparable.
-- The season factor is represented as either a belief state or Markov regimes, chosen by
-  measurement on a reduced instance rather than by preference.
-- Sampled spread matches the measured interannual dispersion at Bleiswijk (~4.7 % CV on heating
-  degree-days over ten winters), not an arbitrary sigma.
-**Plans**: 4
+- **Forward-samplable**: a stage drawn conditional on the realized history, with the AR(1) state and
+  the season factor *carried across replans* rather than re-drawn. Today `sample_scenarios` restarts
+  the AR(1) deviation from `N(0, day1_sigma)` and re-draws the season offset at every replan, so the
+  planner never accumulates information — that is the gap.
+- Reproduces today's calibrated-forecast behaviour as a special case, verified distributionally
+  against `sample_scenarios`. `scenarios.py` is **not modified**: it is the baseline Phase 5 measures
+  against.
+- The two components are separated and the season factor's share of the heating-degree-day spread is
+  measured **across the season** (day 0, 14, 28, 56), not once at the prior — half the season sd
+  resolves within seven days. Reported as "share of forecast spread attributable to the season
+  factor", **not** as a ceiling on what feedback can buy: the planning LP's temperature, light and
+  CO2 levers are all first-stage today (`stochastic_planning.py:175-177`), so an affine rule adds
+  adaptivity whose value is not bounded by how predictable the weather is.
+- The **season component** reproduces a declared target of ~4.7 % CV on heating degree-days.
+  Calibrating the *total* ensemble spread against it is a category error and is infeasible: the
+  stagewise-only floor is **0.0495**, already above the target. That floor is reported as a finding —
+  this model's within-season noise alone exceeds a decade of claimed interannual dispersion.
+- The target is an **external assumption**: this repository holds 113 days of weather — one partial
+  season — and the figure has no source inside it. The tracked artifact records it as
+  unverified-from-repository-data, alongside both readings of what it could mean.
+- Phase 5 receives a **sensitivity range** over the season sigma rather than one calibrated point,
+  plus the three named integration hazards (`_forecast_center` double-counting, `path=None` call
+  sites, and the sampler fork that would confound R6).
+**Plans**: 2 (was 3; the plan critique showed the separate attribution module produced numbers
+recoverable analytically from the CV table, and that its headline "ceiling" interpretation was wrong)
 
 ### Phase 4: Affine decision rules
 **Goal**: `u_t = a_t + Σ_j B_{tj} ŵ_j` in the planning LP, behind an option that defaults off.
@@ -147,14 +186,14 @@ manuscript's own undeclared approximation.
 |-------|-------|-----------|--------|
 | 1 | 4 | 4 | Complete — verdict `NON_CONVEX` |
 | 2 | 3 | 3 | Complete — verdict `AFFINE_ONLY` |
-| 3 | 4 | 0 | Pending |
+| 3 | 2 | 1 | In Progress |
 | 4 | 4 | 0 | Pending |
 | 5 | 3 | 0 | Pending |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
 | ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
 | ~~8~~ | ~~3~~ | 0 | **CUT** — R10 deliverable on the affine planner if reinstated |
 
-**Live scope: 14 plans across Phases 1-5.** 7 complete (50 %).
+**Live scope: 13 plans across Phases 1-5.** 7 complete (54 %).
 
 ## Milestones
 

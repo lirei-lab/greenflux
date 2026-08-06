@@ -1,14 +1,25 @@
 # Project State
 
 ## Current Position
-- **Phase**: 2 of 5 complete (Phases 6-8 cut)
-- **Status**: Phase 2 complete — review passed (2 cycles). Milestone 2 **cut**: SDDP is out;
-  Phases 3-5 remain and are unaffected.
-- **Last Activity**: Phase 2 review passed (2026-08-06)
+- **Phase**: 3 of 5 executing (Phases 6-8 cut)
+- **Status**: Phase 3 executing — Plan 03-01 complete
+- **Last Activity**: Plan 03-01 execution (2026-08-06)
+
+## Status
+
+Phase 3 executing — Plan 03-01 complete.
+
+## Last Activity
+
+Plan 03-01 execution (2026-08-06).
+
+## Phase 3 Results
+
+- Plan 03-01 (Wave 1): Forward-samplable weather process — complete; 37 coordinator-verified tests and 8 subtests passed, incumbent sampler unchanged.
 
 ## Progress
 ```
-[#####.....] 50% — 7/14 plans complete (live scope: Phases 1-5)
+[############........] 61% — 8/13 plans complete (live scope: Phases 1-5)
 ```
 
 ## What was settled, and how
@@ -83,5 +94,46 @@ the measuring stick `PROJECT.md` requires.
 - Standing rule adopted from that: **every verdict-deciding diagnostic carries a control arm**, and
   a metric that fails its own control makes the verdict `BLOCKED`, not a finding.
 
+## Phase 3 — planned (2026-08-06)
+
+**Phase 3: Stagewise weather process**, 2 plans across 2 waves. R2, and R3 re-scoped.
+
+**Two scope decisions taken before decomposition:**
+- **R3 lost half its question with SDDP.** The belief-state-vs-Markov-regimes choice served an SDDP
+  state vector; affine rules are affine in observed disturbances and carry no belief. Cut. What
+  survives is the component separation and the spread measurement.
+- **The 4.7 % target is an external assumption.** The dataset holds **113 days** — one partial
+  season — and the figure appears nowhere in the repo outside one ROADMAP line. Calibrate to it,
+  record it as unverifiable here.
+
+**The plan critique returned REWORK again, and the calibration I specified was infeasible.** I
+verified both decisive findings myself:
+- The **total** ensemble HDD CV at `season_sigma = 0` is **0.0495**, already above the 0.047 target.
+  The objective is monotone, so no root exists and the bisection would have blocked on iteration 1 —
+  the phase would have shipped nothing.
+- The cause was my category error: **interannual dispersion is between-season variation — the season
+  factor itself.** Calibrating the total (which also contains within-season AR(1) noise) against it
+  conflates two quantities. Under the correct reading, `sigma ≈ 0.35` gives a season-only CV of
+  `0.0472`. The stagewise floor exceeding the target becomes a **finding**: this model's day-to-day
+  noise alone exceeds a decade of claimed interannual dispersion.
+- **"The season share is the ceiling on what feedback can buy" is wrong.** The LP's temperature,
+  light and CO2 levers are all first-stage, so an affine rule adds adaptivity that does not exist
+  today, with value even against an unpredictable disturbance. Renamed; a verification command now
+  fails if "ceiling" appears.
+- Three verified defects in the process spec: a `ZeroDivisionError` on the `season_only` ablation;
+  `_initial_deviation_sigma` mis-stating the incumbent by a factor of 2.02; and AR(1)
+  over-confidence of **2.29× at n=40**, which I had called "mild" — fixed with a one-line `n_eff`.
+- The special-case metric divided by temperatures crossing zero (the base runs `+6.97` to
+  `−3.50 °C`); `sample_scenarios` compared against **itself** failed my own tolerance in 8 of 8 seed
+  pairs. Now absolute °C for the mean, relative for sd.
+- `spread_attribution.py` **dropped** — the split is recoverable analytically from the CV table, and
+  the module's headline interpretation was the wrong "ceiling" claim. 3 plans → 2.
+
+**Three integration hazards named for Phase 4**, recorded in the tracked artifact so they cannot be
+inherited silently: `_forecast_center` already re-centres on the realized path and would
+double-count against `advance`; `runners.py` has `path=None` call sites where the process would
+silently degenerate to the incumbent; and both R6 arms must use the same sampler, or the paired
+difference measures sampler-plus-planner rather than the planner alone.
+
 ## Next Action
-Run `/legion:plan 3` to plan Phase 3: Stagewise weather process.
+Continue Phase 3 execution with Wave 2, Plan 03-02: weather-process calibration and spread attribution.
