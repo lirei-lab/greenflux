@@ -83,3 +83,6 @@ outputs/planning/*
 
 # mkdocs build output
 site/
+
+# Phase 2 measured yield trajectories (Plan 02-01): the empirical base the Phase 1 gate lacked.
+!outputs/planning/yield_trajectories.json
