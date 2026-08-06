@@ -2,24 +2,25 @@
 
 ## Current Position
 - **Phase**: 3 of 5 executing (Phases 6-8 cut)
-- **Status**: Phase 3 executing — Plan 03-01 complete
-- **Last Activity**: Plan 03-01 execution (2026-08-06)
+- **Status**: Phase 3 executing — Plan 03-02 complete
+- **Last Activity**: Plan 03-02 execution (2026-08-06)
 
 ## Status
 
-Phase 3 executing — Plan 03-01 complete.
+Phase 3 executing — Plan 03-02 complete.
 
 ## Last Activity
 
-Plan 03-01 execution (2026-08-06).
+Plan 03-02 execution (2026-08-06).
 
 ## Phase 3 Results
 
 - Plan 03-01 (Wave 1): Forward-samplable weather process — complete; 37 coordinator-verified tests and 8 subtests passed, incumbent sampler unchanged.
+- Plan 03-02 (Wave 2): Weather-process calibration and spread attribution — complete; artifact `CALIBRATED`, deterministic SHA-256 `4a9996b6e8f6f72c681d510b0dd6e3aa680d07fb700a3b55e6f107d60510fe04`.
 
 ## Progress
 ```
-[############........] 61% — 8/13 plans complete (live scope: Phases 1-5)
+[#############.......] 69% — 9/13 plans complete (live scope: Phases 1-5)
 ```
 
 ## What was settled, and how
@@ -136,4 +137,4 @@ silently degenerate to the incumbent; and both R6 arms must use the same sampler
 difference measures sampler-plus-planner rather than the planner alone.
 
 ## Next Action
-Continue Phase 3 execution with Wave 2, Plan 03-02: weather-process calibration and spread attribution.
+Finalize Phase 3 execution state, then run `/legion:review 3`.

@@ -186,7 +186,7 @@ manuscript's own undeclared approximation.
 |-------|-------|-----------|--------|
 | 1 | 4 | 4 | Complete — verdict `NON_CONVEX` |
 | 2 | 3 | 3 | Complete — verdict `AFFINE_ONLY` |
-| 3 | 2 | 1 | In Progress |
+| 3 | 2 | 2 | Complete |
 | 4 | 4 | 0 | Pending |
 | 5 | 3 | 0 | Pending |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
