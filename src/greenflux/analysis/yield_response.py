@@ -54,6 +54,71 @@ def _validate_uniform_grid(
         )
 
 
+# Extracted, not copied: :class:`DailyYieldCurve` below needs these same four methods, and a second
+# hand-written set of them is exactly the duplication commit 8949a24 removed and guards against
+# ("refactor: remove three duplicated helpers, and guard against new ones").
+@dataclass(frozen=True)
+class _ConcaveSamples:
+    """Sample points of a function that should be concave in its abscissa, and the affine pieces
+    whose minimum reproduces its interpolant.
+
+    The abscissa must be strictly increasing; concavity of ``y`` in ``x`` is **reported** by
+    :meth:`is_concave`, never assumed, because it is a property of whatever was measured.
+    ``abscissa_name`` only names the abscissa in the strictly-increasing error message, so each
+    owning curve reports the field its caller actually passed.
+    """
+
+    x: tuple[float, ...]
+    y: tuple[float, ...]
+    abscissa_name: str = "cumulative_light_mol"
+
+    def __post_init__(self) -> None:
+        if len(self.x) != len(self.y):
+            raise ValueError("light and yield samples must have equal length")
+        if len(self.x) < 2:
+            raise ValueError("need at least two samples to define a curve")
+        if any(b <= a for a, b in zip(self.x, self.x[1:])):
+            raise ValueError(f"{self.abscissa_name} must be strictly increasing")
+
+    def is_concave(self, *, tolerance: float = 1e-9) -> bool:
+        """Are the sampled marginal returns non-increasing?"""
+
+        slopes = self.segment_slopes()
+        return all(b <= a + tolerance for a, b in zip(slopes, slopes[1:]))
+
+    def segment_slopes(self) -> tuple[float, ...]:
+        return tuple(
+            (y1 - y0) / (x1 - x0)
+            for x0, x1, y0, y1 in zip(self.x, self.x[1:], self.y, self.y[1:])
+        )
+
+    def segments(self) -> tuple[tuple[float, float], ...]:
+        """The affine pieces ``(slope, intercept)`` whose minimum is the concave interpolant.
+
+        For a concave sample the extended segment lines all lie above the interpolant outside
+        their own interval, so ``min`` over them reproduces it exactly — which is what makes
+        ``y ≤ slope·D + intercept`` for every piece an LP-representable concave upper bound.
+        Where the samples are **not** concave the minimum dips below the interior nodes, and the
+        identity fails: that gap is the LP-representability loss of the sample set, not a bug.
+        """
+
+        out = []
+        for slope, x0, y0 in zip(self.segment_slopes(), self.x, self.y):
+            out.append((slope, y0 - slope * x0))
+        return tuple(out)
+
+    def evaluate(self, value: float) -> float:
+        """The interpolant, clamped to the measured range (no extrapolation of a saturating fit)."""
+
+        pieces = self.segments()
+        lo, hi = self.x[0], self.x[-1]
+        if value <= lo:
+            return self.y[0]
+        if value >= hi:
+            return self.y[-1]
+        return min(slope * value + intercept for slope, intercept in pieces)
+
+
 @dataclass(frozen=True)
 class YieldCurve:
     """Cumulative yield against cumulative light on one day, as measured sample points.
@@ -66,31 +131,24 @@ class YieldCurve:
     cumulative_yield_kg_m2: tuple[float, ...]
 
     def __post_init__(self) -> None:
-        if len(self.cumulative_light_mol) != len(self.cumulative_yield_kg_m2):
-            raise ValueError("light and yield samples must have equal length")
-        if len(self.cumulative_light_mol) < 2:
-            raise ValueError("need at least two samples to define a curve")
-        if any(
-            b <= a for a, b in zip(self.cumulative_light_mol, self.cumulative_light_mol[1:])
-        ):
-            raise ValueError("cumulative_light_mol must be strictly increasing")
+        self._samples()
+
+    def _samples(self) -> _ConcaveSamples:
+        """This curve as bare concave samples — the shared core all four methods run on."""
+
+        return _ConcaveSamples(
+            x=self.cumulative_light_mol,
+            y=self.cumulative_yield_kg_m2,
+            abscissa_name="cumulative_light_mol",
+        )
 
     def is_concave(self, *, tolerance: float = 1e-9) -> bool:
         """Are the sampled marginal returns non-increasing?"""
 
-        slopes = self.segment_slopes()
-        return all(b <= a + tolerance for a, b in zip(slopes, slopes[1:]))
+        return self._samples().is_concave(tolerance=tolerance)
 
     def segment_slopes(self) -> tuple[float, ...]:
-        return tuple(
-            (y1 - y0) / (x1 - x0)
-            for x0, x1, y0, y1 in zip(
-                self.cumulative_light_mol,
-                self.cumulative_light_mol[1:],
-                self.cumulative_yield_kg_m2,
-                self.cumulative_yield_kg_m2[1:],
-            )
-        )
+        return self._samples().segment_slopes()
 
     def segments(self) -> tuple[tuple[float, float], ...]:
         """The affine pieces ``(slope, intercept)`` whose minimum is the concave interpolant.
@@ -100,23 +158,12 @@ class YieldCurve:
         ``y ≤ slope·D + intercept`` for every piece an LP-representable concave upper bound.
         """
 
-        out = []
-        for slope, x0, y0 in zip(
-            self.segment_slopes(), self.cumulative_light_mol, self.cumulative_yield_kg_m2
-        ):
-            out.append((slope, y0 - slope * x0))
-        return tuple(out)
+        return self._samples().segments()
 
     def evaluate(self, cumulative_light_mol: float) -> float:
         """The interpolant, clamped to the measured range (no extrapolation of a saturating fit)."""
 
-        pieces = self.segments()
-        lo, hi = self.cumulative_light_mol[0], self.cumulative_light_mol[-1]
-        if cumulative_light_mol <= lo:
-            return self.cumulative_yield_kg_m2[0]
-        if cumulative_light_mol >= hi:
-            return self.cumulative_yield_kg_m2[-1]
-        return min(slope * cumulative_light_mol + intercept for slope, intercept in pieces)
+        return self._samples().evaluate(cumulative_light_mol)
 
 
 @dataclass(frozen=True)
@@ -476,6 +523,250 @@ class YieldResponse:
         return max(0.0, worst)
 
 
+@dataclass(frozen=True)
+class DailyYieldCurve:
+    """Biomass gained on one day against the light delivered on that same day.
+
+    Where :class:`YieldCurve` maps a *stock* (light banked since transplant) to a *stock*
+    (cumulative yield), this maps a *flow* to a *flow*: the extra kg/m² a plant lays down on day
+    ``day`` when that day carries ``daily_light_mol`` of light. It is obtained by differencing the
+    same constant-level trajectories the cumulative curves are fitted from, so the two forms see
+    identical data and differ only in functional form.
+
+    ``daily_light_mol`` must be strictly increasing. Concavity of ``daily_gain_kg_m2`` in it is a
+    property **of the plant to be checked, not an assumption** — and it is a genuinely open
+    question here, not a formality. Differencing a concave cumulative curve does *not* generally
+    give a concave daily one. With ``L_d(x) = C_d + d·(x − s_d)`` the chain rule gives
+
+    ``g_d''(x) = d²·f''(L_d) − (d−1)²·f''(L_{d−1})``
+
+    so concavity of the daily form requires the plant's curvature to decay **slower than
+    ``(1 − 1/d)²`` per day**, and strong saturation decays faster — with the constraint tightening
+    as ``d`` grows. Measured at planning time on a family calibrated to the plant's documented ~10×
+    saturation: 61 of 112 daily curves non-concave, against 0 of 112 cumulative. Read
+    :meth:`DailyYieldResponse.non_concave_days` before handing this to an LP; where it reports a
+    day, the segment minimum of :meth:`segments` dips below the interior sample points and the
+    affine pieces are a strict under-estimate rather than the interpolant.
+    """
+
+    day: int
+    daily_light_mol: tuple[float, ...]
+    daily_gain_kg_m2: tuple[float, ...]
+
+    def __post_init__(self) -> None:
+        self._samples()
+
+    def _samples(self) -> _ConcaveSamples:
+        """This curve as bare concave samples — the shared core all four methods run on."""
+
+        return _ConcaveSamples(
+            x=self.daily_light_mol,
+            y=self.daily_gain_kg_m2,
+            abscissa_name="daily_light_mol",
+        )
+
+    def is_concave(self, *, tolerance: float = 1e-9) -> bool:
+        """Are the sampled marginal returns *within this day* non-increasing?"""
+
+        return self._samples().is_concave(tolerance=tolerance)
+
+    def segment_slopes(self) -> tuple[float, ...]:
+        return self._samples().segment_slopes()
+
+    def segments(self) -> tuple[tuple[float, float], ...]:
+        """The affine pieces ``(slope, intercept)`` whose minimum is the concave interpolant.
+
+        Already affine **in the stage control** ``l_d``: unlike
+        :meth:`YieldResponse.stage_gain_segments` there is no ``L_t`` to translate by and no base
+        term to subtract, so the pieces come straight off the curve. That is exactly what makes
+        ``gain ≤ slope·l + intercept`` an LP-representable concave upper bound on the transition.
+        """
+
+        return self._samples().segments()
+
+    def evaluate(self, daily_light_mol: float) -> float:
+        """The interpolant, clamped to the measured range (no extrapolation of a saturating fit)."""
+
+        return self._samples().evaluate(daily_light_mol)
+
+
+@dataclass(frozen=True)
+class DailyYieldResponse:
+    """One :class:`DailyYieldCurve` per day of the cycle — the transition that carries no light state.
+
+    The transition this form defines is
+
+    ``B_{t+1} = B_t + g_t(l_t)``
+
+    with ``B`` the realized biomass and ``l_t`` the light delivered during the stage. **The state
+    enters affinely.** Joint concavity in ``(state, control)`` is therefore structural: the sum of
+    an affine function of the state and a concave function of the control is jointly concave for
+    any concave ``g_t``. That is a **theorem, not a discovery** — it is settled by reading the
+    formula, and no measurement of it is evidence of anything. Phase 1's ``NON_CONVEX`` verdict came
+    entirely from the ``−f_t(L_t)`` term of ``gain_t = f_{t+1}(L_t + l_t) − f_t(L_t)``, whose
+    Hessian determinant ``−f''(L)·f''(L + l)`` is negative for any strictly concave response. This
+    form does not have that term, so it does not have that determinant.
+
+    **What is given up.** The response no longer depends on accumulated light at all. The measured
+    plant saturates — its marginal return falls about **tenfold across the lamp range** — *because*
+    light accumulates, and that mechanism is precisely what a light-free transition cannot
+    represent. Saturation *within* a day survives (each curve is concave in its own day's light, or
+    is reported as not being so); saturation *across* days does not. A reformulation that buys
+    convexity by deleting the physics is not a win, so the cost has to be measured rather than
+    assumed: :meth:`predict_cumulative_kg_m2` is the entry point for that, scoring a whole light
+    path against what the plant actually did.
+
+    Two things are therefore reported rather than assumed, and either can fail:
+    :meth:`non_concave_days` (is each day's own response concave?) and the prediction error of
+    :meth:`predict_cumulative_kg_m2` (does dropping the light state cost fidelity?).
+    """
+
+    curves: tuple[DailyYieldCurve, ...]
+
+    def __post_init__(self) -> None:
+        if not self.curves:
+            raise ValueError("a daily yield response needs at least one curve")
+        days = [c.day for c in self.curves]
+        if days != sorted(set(days)):
+            raise ValueError("curves must be unique and ordered by day")
+
+    def curve_for_day(self, day: int) -> DailyYieldCurve:
+        for curve in self.curves:
+            if curve.day == day:
+                return curve
+        raise KeyError(f"no measured curve for day {day}")
+
+    def non_concave_days(self) -> tuple[int, ...]:
+        """Days whose own daily response accelerates with light — the primary discriminator.
+
+        Reported, never enforced, exactly as :meth:`YieldResponse.non_concave_days` is. A non-empty
+        return means the differenced form is not LP-representable as a concave upper bound on those
+        days, which is a finding about the plant and the differencing, not a defect here.
+        """
+
+        return tuple(c.day for c in self.curves if not c.is_concave())
+
+    def stage_gain(self, *, day: int, stage_light_mol: float) -> float:
+        """Biomass gained during stage ``day`` under stage control ``stage_light_mol``.
+
+        **There is no ``cumulative_light_mol`` parameter, and its absence is the entire point.**
+        :meth:`YieldResponse.stage_gain` needs the light banked so far because it differences two
+        cumulative curves; this form reads one daily curve and needs nothing but the control. That
+        is what removes cumulative light from the planner's state, and with it the
+        difference-of-concave-functions structure that Phase 1 refuted.
+
+        Clamped to the measured range by :meth:`DailyYieldCurve.evaluate`, as everywhere else here.
+        A missing day raises :class:`KeyError` from :meth:`curve_for_day`.
+        """
+
+        return self.curve_for_day(day).evaluate(stage_light_mol)
+
+    def stage_gain_segments(self, *, day: int) -> tuple[tuple[float, float], ...]:
+        """The affine pieces of :meth:`stage_gain`, in the stage control ``l_t``.
+
+        Nothing to translate: with no state in the transition the day's own segments *are* the
+        stage segments. Like :meth:`DailyYieldCurve.segments` — and like
+        :meth:`YieldResponse.stage_gain_segments` — the pieces are **not** clamped while
+        :meth:`stage_gain` is, so the two agree only while ``l`` stays inside the day's measured
+        range.
+        """
+
+        return self.curve_for_day(day).segments()
+
+    def stage_gain_concavity_violation(
+        self, *, day: int, stage_light_grid: tuple[float, ...]
+    ) -> float:
+        """Largest upward second difference of :meth:`stage_gain` over the stage control.
+
+        Same contract and sign convention as
+        :meth:`YieldResponse.stage_gain_concavity_violation`: a positive second difference is
+        upward curvature, i.e. a violation; a concave stage gain returns exactly ``0.0``; and the
+        magnitude is returned raw — not normalised, not divided by the spacing, no tolerance
+        applied — because only the caller knows the units of the instance it is probing.
+
+        Unlike the cumulative form's version this measures something that can genuinely fail on
+        concave *cumulative* curves, for the differencing reason set out on
+        :class:`DailyYieldCurve`. It reports the same condition :meth:`non_concave_days` does, with
+        a magnitude attached.
+
+        A grid straying outside the day's measured range reads the clamp rather than the plant:
+        below ``daily_light_mol[0]`` the curve is flat and then rises, a convex kink that is an
+        artefact of :meth:`DailyYieldCurve.evaluate`. Keep the grid inside the measured range — the
+        cumulative form has to *raise* on this because its two curves' ranges drift apart with the
+        day index, whereas here the range is the single curve's own and the caller can read it off.
+        """
+
+        _validate_uniform_grid(
+            stage_light_grid,
+            name="stage_light_grid",
+            too_short="need at least three grid points to form a second difference",
+        )
+        gains = tuple(
+            self.stage_gain(day=day, stage_light_mol=stage_light_mol)
+            for stage_light_mol in stage_light_grid
+        )
+        return max(
+            0.0,
+            max(
+                gains[i - 1] - 2.0 * gains[i] + gains[i + 1]
+                for i in range(1, len(gains) - 1)
+            ),
+        )
+
+    def predict_cumulative_kg_m2(
+        self, *, daily_light_mol: tuple[float, ...], first_day: int = 1
+    ) -> float:
+        """Cumulative yield this form predicts for a whole light path, by summing the stage gains.
+
+        ``B_{t+1} = B_t + g_t(l_t)`` telescopes to ``B_T = B_0 + Σ g_t(l_t)``, and with ``B_0 = 0``
+        at the transplant that sum *is* the prediction. This is the quantity Plan 02-03 scores
+        against the plant, and therefore the measurement of what dropping the cumulative-light
+        state costs: the cumulative form answers the same question with a single
+        ``curve_for_day(T).evaluate(ΣL)``.
+
+        The two forms agree exactly only where the *differenced* samples are concave. Where they
+        are not, :meth:`DailyYieldCurve.evaluate` takes a minimum over segment lines that dips
+        below the interior sample points, and the gap is this form's LP-representability loss.
+        """
+
+        last_available = self.curves[-1].day
+        last_requested = first_day + len(daily_light_mol) - 1
+        if last_requested > last_available:
+            raise ValueError(
+                f"the light path runs to day {last_requested} but the last measured daily curve "
+                f"is day {last_available}: the response cannot predict past what was measured"
+            )
+        return sum(
+            self.stage_gain(day=first_day + i, stage_light_mol=light_mol)
+            for i, light_mol in enumerate(daily_light_mol)
+        )
+
+
+def _validate_constant_level_runs(
+    *,
+    cumulative_solar_mol: tuple[float, ...],
+    lamp_levels_w_m2: tuple[float, ...],
+    daily_yield_kg_m2: tuple[tuple[float, ...], ...],
+) -> int:
+    """Shared preconditions of the two constant-level-run constructors; returns ``n_days``.
+
+    Both constructors consume the *same* arguments with the *same* meanings, so they must reject
+    the same inputs with the same messages — a second hand-written copy of these four checks is
+    what commit 8949a24 removed and guards against.
+    """
+
+    if len(lamp_levels_w_m2) != len(daily_yield_kg_m2):
+        raise ValueError("one yield trajectory per lamp level is required")
+    if len(lamp_levels_w_m2) < 2:
+        raise ValueError("need at least two lamp levels to define a response")
+    if any(b <= a for a, b in zip(lamp_levels_w_m2, lamp_levels_w_m2[1:])):
+        raise ValueError("lamp_levels_w_m2 must be strictly increasing")
+    n_days = min(len(cumulative_solar_mol), min(len(t) for t in daily_yield_kg_m2)) - 1
+    if n_days < 1:
+        raise ValueError("trajectories must cover at least one day beyond the start")
+    return n_days
+
+
 def response_from_constant_level_runs(
     *,
     cumulative_solar_mol: tuple[float, ...],
@@ -494,15 +785,11 @@ def response_from_constant_level_runs(
     :meth:`YieldResponse.non_concave_days` before handing it to an LP.
     """
 
-    if len(lamp_levels_w_m2) != len(daily_yield_kg_m2):
-        raise ValueError("one yield trajectory per lamp level is required")
-    if len(lamp_levels_w_m2) < 2:
-        raise ValueError("need at least two lamp levels to define a response")
-    if any(b <= a for a, b in zip(lamp_levels_w_m2, lamp_levels_w_m2[1:])):
-        raise ValueError("lamp_levels_w_m2 must be strictly increasing")
-    n_days = min(len(cumulative_solar_mol), min(len(t) for t in daily_yield_kg_m2)) - 1
-    if n_days < 1:
-        raise ValueError("trajectories must cover at least one day beyond the start")
+    n_days = _validate_constant_level_runs(
+        cumulative_solar_mol=cumulative_solar_mol,
+        lamp_levels_w_m2=lamp_levels_w_m2,
+        daily_yield_kg_m2=daily_yield_kg_m2,
+    )
 
     curves = []
     for day in range(1, n_days + 1):
@@ -517,6 +804,67 @@ def response_from_constant_level_runs(
             )
         )
     return YieldResponse(curves=tuple(curves))
+
+
+def daily_response_from_constant_level_runs(
+    *,
+    cumulative_solar_mol: tuple[float, ...],
+    lamp_levels_w_m2: tuple[float, ...],
+    daily_yield_kg_m2: tuple[tuple[float, ...], ...],
+    light_w_to_mol_m2_day: float,
+) -> DailyYieldResponse:
+    """Build the per-day response ``g_d(l_d)`` by differencing the *same* runs, day by day.
+
+    **The signature is deliberately identical to** :func:`response_from_constant_level_runs`,
+    argument for argument and meaning for meaning — ``daily_yield_kg_m2[i][d]`` is still run
+    ``i``'s *cumulative* yield at day ``d``, not its daily gain. The differencing happens inside.
+    That is a correctness property, not a convenience: it makes it impossible for a caller to fit
+    the two surrogates to different data, which is the one thing that would confound a comparison
+    meant to be about functional form and nothing else.
+
+    For each day ``d`` in ``1 .. n_days``, across lamp levels ``i``::
+
+        daily_light_mol[i] = (cumulative_solar_mol[d] - cumulative_solar_mol[d - 1])
+                             + light_w_to_mol_m2_day * lamp_levels_w_m2[i]
+        daily_gain_kg_m2[i] = daily_yield_kg_m2[i][d] - daily_yield_kg_m2[i][d - 1]
+
+    The lamp term carries no factor of ``d`` because a constant-level run delivers the same lamp
+    light every day; the cumulative form's ``light_w_to_mol_m2_day * lamp * d`` is the running sum
+    of exactly this, so the abscissae telescope as well as the yields do.
+
+    Day 0 is skipped for the same reason as in the cumulative constructor: every run starts from
+    the same transplant state. ``daily_light_mol`` is strictly increasing whenever
+    ``light_w_to_mol_m2_day > 0`` and the lamp levels increase, since the solar term is shared
+    across runs.
+
+    Concavity is **not** enforced. A day whose sampled gains accelerate with light — or a day of
+    net biomass loss under high lamp load, which the dataclass also permits — is returned and
+    reported by :meth:`DailyYieldResponse.non_concave_days`, exactly as the cumulative constructor
+    leaves the judgement to :meth:`YieldResponse.non_concave_days`.
+    """
+
+    n_days = _validate_constant_level_runs(
+        cumulative_solar_mol=cumulative_solar_mol,
+        lamp_levels_w_m2=lamp_levels_w_m2,
+        daily_yield_kg_m2=daily_yield_kg_m2,
+    )
+
+    curves = []
+    for day in range(1, n_days + 1):
+        solar_today_mol = cumulative_solar_mol[day] - cumulative_solar_mol[day - 1]
+        curves.append(
+            DailyYieldCurve(
+                day=day,
+                daily_light_mol=tuple(
+                    solar_today_mol + light_w_to_mol_m2_day * lamp
+                    for lamp in lamp_levels_w_m2
+                ),
+                daily_gain_kg_m2=tuple(
+                    run[day] - run[day - 1] for run in daily_yield_kg_m2
+                ),
+            )
+        )
+    return DailyYieldResponse(curves=tuple(curves))
 
 
 def path_dependence_bias(final_yields_kg_m2) -> float:

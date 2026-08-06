@@ -4,8 +4,11 @@ import unittest
 from math import exp, isfinite
 
 from greenflux.analysis.yield_response import (
+    DailyYieldCurve,
+    DailyYieldResponse,
     YieldCurve,
     YieldResponse,
+    daily_response_from_constant_level_runs,
     path_dependence_bias,
     profile_departure,
     response_from_constant_level_runs,
@@ -659,6 +662,351 @@ class BuildFromMeasuredRunsTest(unittest.TestCase):
             daily_yield_kg_m2=((0.0, 0.01), (0.0, 0.02), (0.0, 0.10)),
         )
         self.assertEqual(accelerating.non_concave_days(), (1,))
+
+
+class DailyYieldResponseTest(unittest.TestCase):
+    """The candidate transition that drops cumulative light from the state.
+
+    ``B_{t+1} = B_t + g_t(l_t)``, with ``g_d`` fitted by differencing the *same* constant-level
+    runs the cumulative form is built from. Everything below is about whether that differencing
+    is sound and what it costs, never about whether the state enters affinely — it does, by
+    inspection of the formula, and measuring a theorem proves nothing.
+    """
+
+    def _build(self, **over):
+        """Same fixture shape as :class:`BuildFromMeasuredRunsTest`, same argument meanings.
+
+        ``daily_yield_kg_m2[i][d]`` is run ``i``'s **cumulative** yield at day ``d`` here too —
+        the differencing is the constructor's job, not the caller's.
+        """
+
+        kwargs = dict(
+            cumulative_solar_mol=(0.0, 10.0, 25.0),
+            lamp_levels_w_m2=(0.0, 100.0),
+            daily_yield_kg_m2=((0.0, 0.01, 0.03), (0.0, 0.05, 0.12)),
+            light_w_to_mol_m2_day=0.2,
+        )
+        kwargs.update(over)
+        return daily_response_from_constant_level_runs(**kwargs)
+
+    def _concave_fixture(self, **over):
+        """Three days whose differenced samples are concave, for the identities that need it."""
+
+        return self._build(
+            cumulative_solar_mol=(0.0, 10.0, 25.0, 45.0),
+            lamp_levels_w_m2=(0.0, 100.0, 200.0),
+            daily_yield_kg_m2=(
+                (0.0, 0.01, 0.03, 0.06),
+                (0.0, 0.05, 0.12, 0.20),
+                (0.0, 0.07, 0.17, 0.28),
+            ),
+            **over,
+        )
+
+    def _saturating_runs(self, decay):
+        """A saturating family sampled the way ``_measure_yield_response`` samples the plant.
+
+        ``y_i(d) = 0.30·(1 − exp(−decay·L_i(d)))`` with ``L_i(d) = 5·d + 0.2·lamp_i·d`` over the
+        study's own lamp levels ``(0, 24, 48, 72, 96, 120)`` — the same analytic form
+        ``StageGainCurvatureTest`` uses, so the numbers are directly comparable. ``decay`` sets how
+        fast the plant's curvature decays, which is exactly the quantity the differencing is
+        sensitive to.
+        """
+
+        lamps = (0.0, 24.0, 48.0, 72.0, 96.0, 120.0)
+        solar = tuple(5.0 * d for d in range(9))
+        return dict(
+            cumulative_solar_mol=solar,
+            lamp_levels_w_m2=lamps,
+            daily_yield_kg_m2=tuple(
+                tuple(
+                    0.30 * (1.0 - exp(-decay * (solar[d] + 0.2 * lamp * d)))
+                    for d in range(9)
+                )
+                for lamp in lamps
+            ),
+            light_w_to_mol_m2_day=0.2,
+        )
+
+    def test_daily_light_is_the_days_solar_plus_that_days_lamp(self):
+        """No factor of ``d`` on the lamp term: a constant-level run lights the same every day."""
+
+        response = self._build()
+        self.assertIsInstance(response, DailyYieldResponse)
+        self.assertIsInstance(response.curve_for_day(1), DailyYieldCurve)
+        self.assertEqual([c.day for c in response.curves], [1, 2])
+        for got, want in zip(response.curve_for_day(1).daily_light_mol, (10.0, 30.0)):
+            self.assertAlmostEqual(got, want)
+        for got, want in zip(response.curve_for_day(2).daily_light_mol, (15.0, 35.0)):
+            self.assertAlmostEqual(got, want)
+
+    def test_daily_gain_is_the_difference_of_the_cumulative_runs(self):
+        """The constructor takes cumulative trajectories and differences them itself."""
+
+        response = self._build()
+        for got, want in zip(response.curve_for_day(1).daily_gain_kg_m2, (0.01, 0.05)):
+            self.assertAlmostEqual(got, want)
+        for got, want in zip(response.curve_for_day(2).daily_gain_kg_m2, (0.02, 0.07)):
+            self.assertAlmostEqual(got, want)
+
+    def test_the_stage_gain_takes_no_cumulative_light(self):
+        """The structural difference from the incumbent form, asserted rather than commented.
+
+        ``YieldResponse.stage_gain`` needs ``cumulative_light_mol`` because it differences two
+        cumulative curves; this one reads a single daily curve and needs only the control. That
+        absence is what removes light from the planner's state, and with it the
+        difference-of-concave-functions structure Phase 1 refuted — so it is worth a test that
+        fails loudly if the parameter is ever reintroduced.
+        """
+
+        response = self._build()
+        self.assertAlmostEqual(response.stage_gain(day=1, stage_light_mol=30.0), 0.05)
+        with self.assertRaises(TypeError):
+            response.stage_gain(day=1, cumulative_light_mol=10.0, stage_light_mol=30.0)
+        # the incumbent still requires it, so the two forms cannot be confused
+        with self.assertRaises(TypeError):
+            YieldResponse(curves=(_saturating(1),)).stage_gain(
+                day=0, stage_light_mol=100.0
+            )
+
+    def test_the_segment_minimum_reproduces_the_daily_gain(self):
+        """The LP-representability identity, on a fixture whose daily samples are concave."""
+
+        response = self._concave_fixture()
+        self.assertEqual(response.non_concave_days(), ())
+        for day in (1, 2, 3):
+            pieces = response.stage_gain_segments(day=day)
+            curve = response.curve_for_day(day)
+            for x, y in zip(curve.daily_light_mol, curve.daily_gain_kg_m2):
+                self.assertAlmostEqual(min(m * x + c for m, c in pieces), y, places=9)
+            # and once between two samples, where the pieces have to do real work
+            midpoint = 0.5 * (curve.daily_light_mol[0] + curve.daily_light_mol[1])
+            self.assertAlmostEqual(
+                min(m * midpoint + c for m, c in pieces),
+                response.stage_gain(day=day, stage_light_mol=midpoint),
+                places=9,
+            )
+
+    def test_concavity_is_reported_not_enforced(self):
+        """A day whose gains accelerate with light is returned and flagged, never rejected.
+
+        Day 1's gains ``(0.01, 0.02, 0.10)`` over daily light ``(10, 30, 50)`` have slopes
+        ``(5.0e-04, 4.0e-03)`` — accelerating. Day 2's are exactly linear, so only day 1 is
+        reported, and ``stage_gain_concavity_violation`` puts a magnitude on it: **0.07** on the
+        grid ``(10, 20, 30, 40, 50)``, against gains of order ``0.1``. Day 2 returns exactly
+        ``0.0``.
+        """
+
+        accelerating = self._build(
+            lamp_levels_w_m2=(0.0, 100.0, 200.0),
+            daily_yield_kg_m2=(
+                (0.0, 0.01, 0.03),
+                (0.0, 0.02, 0.05),
+                (0.0, 0.10, 0.14),
+            ),
+        )
+        self.assertEqual(accelerating.non_concave_days(), (1,))
+        self.assertAlmostEqual(
+            accelerating.stage_gain_concavity_violation(
+                day=1, stage_light_grid=(10.0, 20.0, 30.0, 40.0, 50.0)
+            ),
+            0.07,
+            places=12,
+        )
+        self.assertEqual(
+            accelerating.stage_gain_concavity_violation(
+                day=2, stage_light_grid=(15.0, 25.0, 35.0, 45.0, 55.0)
+            ),
+            0.0,
+        )
+        # the grid validator is shared with the cumulative form and rejects the same shapes
+        with self.assertRaises(ValueError):
+            accelerating.stage_gain_concavity_violation(
+                day=1, stage_light_grid=(10.0, 20.0)
+            )
+        with self.assertRaises(ValueError):
+            accelerating.stage_gain_concavity_violation(
+                day=1, stage_light_grid=(10.0, 20.0, 50.0)
+            )
+
+    def test_predict_cumulative_sums_the_stage_gains(self):
+        """``B_T = Σ g_t(l_t)`` — and a path past the last measured curve is refused."""
+
+        response = self._concave_fixture()
+        path = (30.0, 35.0, 40.0)
+        self.assertAlmostEqual(
+            response.predict_cumulative_kg_m2(daily_light_mol=path),
+            sum(
+                response.stage_gain(day=1 + i, stage_light_mol=light)
+                for i, light in enumerate(path)
+            ),
+            places=9,
+        )
+        with self.assertRaises(ValueError) as too_long:
+            response.predict_cumulative_kg_m2(daily_light_mol=path + (45.0,))
+        message = str(too_long.exception)
+        self.assertIn("day 4", message)
+        self.assertIn("day 3", message)
+        # offsetting the first day shortens what fits, by the same arithmetic
+        with self.assertRaises(ValueError):
+            response.predict_cumulative_kg_m2(daily_light_mol=path, first_day=2)
+
+    def test_the_forms_agree_only_where_the_daily_samples_are_concave(self):
+        """The telescoping identity at **every** fitted lamp level, not just at an extreme one.
+
+        Both responses are built from one identical call, so any disagreement is functional form
+        and nothing else. The daily form predicts by summing eight stage gains along the constant
+        path; the cumulative form reads ``curve_for_day(8).evaluate(total light)``.
+
+        Measured, ``|daily − cumulative|`` in kg/m² at lamp levels ``(0, 24, 48, 72, 96, 120)``:
+
+        ==========================  =========  =========  =========  =========  =========  =========
+        fixture                     0          24         48         72         96         120
+        ==========================  =========  =========  =========  =========  =========  =========
+        concave daily (decay 4e-3)  0.0e+00    0.0e+00    0.0e+00    0.0e+00    0.0e+00    0.0e+00
+        non-concave  (decay 2e-2)   0.0e+00    9.158e-03  6.582e-03  2.593e-03  2.277e-03  0.0e+00
+        ==========================  =========  =========  =========  =========  =========  =========
+
+        The two extremes agree at ``0.0e+00`` on **both** fixtures, including the one where the
+        identity demonstrably fails — because they are the first and last sample of every curve,
+        where ``evaluate()`` clamps and returns the stored value verbatim. A test stated at the
+        highest lamp level alone would pass by construction and prove nothing. The interior levels
+        are where the question lives: the identity holds exactly while the *differenced* samples
+        are concave, and once they are not, ``evaluate()``'s minimum over segment lines dips below
+        the interior nodes and the daily form under-predicts by up to ``9.2e-03`` kg/m² — about
+        **3.9 %** of the cumulative form's ``0.237`` at that level. That gap is the daily form's
+        LP-representability loss; Plan 02-03 reports it.
+
+        Note which fixture is which: the cumulative curves are concave on **both** (``()`` from
+        ``YieldResponse.non_concave_days`` either way), while the differenced daily curves are
+        concave only on the slower-decaying one. Faster saturation breaks the daily form and leaves
+        the cumulative form untouched, exactly as ``g_d'' = d²·f''(L_d) − (d−1)²·f''(L_{d−1})``
+        predicts.
+        """
+
+        for decay, want_non_concave, want_interior_agreement in (
+            (0.004, (), True),
+            (0.02, (5, 6, 7, 8), False),
+        ):
+            kwargs = self._saturating_runs(decay)
+            cumulative = response_from_constant_level_runs(**kwargs)
+            daily = daily_response_from_constant_level_runs(**kwargs)
+            with self.subTest(decay=decay):
+                self.assertEqual(cumulative.non_concave_days(), ())
+                self.assertEqual(daily.non_concave_days(), want_non_concave)
+
+                differences = []
+                for i, lamp in enumerate(kwargs["lamp_levels_w_m2"]):
+                    path = tuple(
+                        daily.curve_for_day(day).daily_light_mol[i]
+                        for day in range(1, 9)
+                    )
+                    predicted = daily.predict_cumulative_kg_m2(daily_light_mol=path)
+                    reference = cumulative.curve_for_day(8).evaluate(
+                        kwargs["cumulative_solar_mol"][8] + 0.2 * lamp * 8
+                    )
+                    differences.append(abs(predicted - reference))
+
+                # the two extremes are clamped on both fixtures, so they agree either way
+                self.assertAlmostEqual(differences[0], 0.0, places=12)
+                self.assertAlmostEqual(differences[-1], 0.0, places=12)
+                for level, difference in zip(
+                    kwargs["lamp_levels_w_m2"][1:-1], differences[1:-1]
+                ):
+                    if want_interior_agreement:
+                        self.assertAlmostEqual(difference, 0.0, places=9)
+                    else:
+                        self.assertGreater(difference, 1e-3, msg=f"lamp {level}")
+                if not want_interior_agreement:
+                    self.assertAlmostEqual(max(differences), 9.157885413616507e-03)
+
+    def test_a_declining_day_is_permitted_and_reported(self):
+        """Gains that fall with light, even to negative, are permitted; only acceleration flags.
+
+        Observed on day-1 gains ``(0.05, 0.03, 0.00)`` and day-2 gains ``(0.04, 0.03, −0.01)``:
+        the response constructs, ``non_concave_days()`` returns ``()``, and the negative day-2 gain
+        at the top lamp level survives untouched — there is no ``max(0.0, …)`` guard, so a plant
+        that loses biomass under high lamp load is modelled rather than silently floored.
+
+        A *decelerating* decline is a different matter: gains ``(0.05, 0.01, −0.02)`` have slopes
+        ``(−2.0e-03, −1.5e-03)``, which rise, and that day **is** reported. Concavity is about
+        acceleration, not about sign, and the diagnostic behaves accordingly.
+        """
+
+        declining = self._build(
+            lamp_levels_w_m2=(0.0, 100.0, 200.0),
+            daily_yield_kg_m2=(
+                (0.0, 0.05, 0.09),
+                (0.0, 0.03, 0.06),
+                (0.0, 0.00, -0.01),
+            ),
+        )
+        self.assertEqual(declining.non_concave_days(), ())
+        self.assertAlmostEqual(declining.curve_for_day(2).daily_gain_kg_m2[2], -0.01)
+        self.assertAlmostEqual(declining.stage_gain(day=2, stage_light_mol=55.0), -0.01)
+
+        decelerating = self._build(
+            lamp_levels_w_m2=(0.0, 100.0, 200.0),
+            daily_yield_kg_m2=(
+                (0.0, 0.05, 0.09),
+                (0.0, 0.01, 0.04),
+                (0.0, -0.02, 0.01),
+            ),
+        )
+        self.assertIn(1, decelerating.non_concave_days())
+
+    def test_the_constructor_rejects_what_the_cumulative_one_rejects(self):
+        """Identical arguments must mean identical preconditions, or the forms diverge silently."""
+
+        for over in (
+            dict(lamp_levels_w_m2=(100.0, 0.0)),
+            dict(lamp_levels_w_m2=(0.0,), daily_yield_kg_m2=((0.0, 0.01, 0.03),)),
+            dict(daily_yield_kg_m2=((0.0, 0.01, 0.03),)),
+            dict(cumulative_solar_mol=(0.0,), daily_yield_kg_m2=((0.0,), (0.0,))),
+        ):
+            with self.subTest(over=over):
+                with self.assertRaises(ValueError) as daily_error:
+                    self._build(**over)
+                kwargs = dict(
+                    cumulative_solar_mol=(0.0, 10.0, 25.0),
+                    lamp_levels_w_m2=(0.0, 100.0),
+                    daily_yield_kg_m2=((0.0, 0.01, 0.03), (0.0, 0.05, 0.12)),
+                    light_w_to_mol_m2_day=0.2,
+                )
+                kwargs.update(over)
+                with self.assertRaises(ValueError) as cumulative_error:
+                    response_from_constant_level_runs(**kwargs)
+                self.assertEqual(
+                    str(daily_error.exception), str(cumulative_error.exception)
+                )
+
+    def test_trajectories_are_truncated_to_the_shortest(self):
+        """Same ``n_days`` derivation as the cumulative constructor, on the same arguments."""
+
+        response = self._build(daily_yield_kg_m2=((0.0, 0.01, 0.03), (0.0, 0.05)))
+        self.assertEqual([c.day for c in response.curves], [1])
+
+    def test_an_empty_or_unordered_response_is_rejected(self):
+        """The container's own preconditions, mirroring :class:`YieldResponse`."""
+
+        curve = DailyYieldCurve(
+            day=1, daily_light_mol=(10.0, 30.0), daily_gain_kg_m2=(0.01, 0.05)
+        )
+        later = DailyYieldCurve(
+            day=2, daily_light_mol=(15.0, 35.0), daily_gain_kg_m2=(0.02, 0.07)
+        )
+        with self.assertRaises(ValueError):
+            DailyYieldResponse(curves=())
+        with self.assertRaises(ValueError):
+            DailyYieldResponse(curves=(later, curve))
+        with self.assertRaises(ValueError):
+            DailyYieldResponse(curves=(curve, curve))
+        with self.assertRaises(ValueError):
+            DailyYieldCurve(
+                day=1, daily_light_mol=(30.0, 10.0), daily_gain_kg_m2=(0.01, 0.05)
+            )
+        with self.assertRaises(KeyError):
+            DailyYieldResponse(curves=(curve,)).curve_for_day(9)
 
 
 class SurrogateLimitDiagnosticsTest(unittest.TestCase):
