@@ -146,6 +146,148 @@ class YieldResponse:
             (slope, intercept + offset) for slope, intercept in self.curve_for_day(day).segments()
         )
 
+    def _predicted_cumulative_yield(self, *, day: int, cumulative_light_mol: float) -> float:
+        """Cumulative yield the measured response predicts at the *start* of stage ``day``.
+
+        Same convention as :meth:`anchored_segments` above: day 0 is the transplant, where
+        cumulative yield is zero by definition and no curve exists (every level coincides there,
+        so it carries no response information).
+        """
+
+        if day <= 0:
+            return 0.0
+        return self.curve_for_day(day).evaluate(cumulative_light_mol)
+
+    def stage_gain(
+        self, *, day: int, cumulative_light_mol: float, stage_light_mol: float
+    ) -> float:
+        """Yield increment ``f_{t+1}(L_t + l_t) − f_t(L_t)`` accrued over one day.
+
+        ``day`` is the stage *start* day ``t``, ``cumulative_light_mol`` the light ``L_t`` banked
+        up to and including it, and ``stage_light_mol`` the control ``l_t`` added during the stage.
+        The curve read is therefore the one for ``day + 1``; a missing one raises :class:`KeyError`
+        from :meth:`curve_for_day`.
+
+        The planner today reads the response as a *cumulative* map. SDDP and affine decision rules
+        need the per-stage transition instead, and this is it: the increment the measured response
+        predicts over one day given the light already banked. At ``day <= 0`` the base is zero —
+        the transplant, where cumulative yield is zero by definition.
+
+        Both ends use :meth:`YieldCurve.evaluate`, so the value is clamped to the measured range
+        rather than extrapolated off a saturating fit.
+        """
+
+        base = self._predicted_cumulative_yield(
+            day=day, cumulative_light_mol=cumulative_light_mol
+        )
+        return (
+            self.curve_for_day(day + 1).evaluate(cumulative_light_mol + stage_light_mol) - base
+        )
+
+    def stage_gain_segments(
+        self, *, day: int, cumulative_light_mol: float
+    ) -> tuple[tuple[float, float], ...]:
+        """The affine pieces of :meth:`stage_gain`, **in the stage control** ``l_t``.
+
+        ``L_t`` and ``f_t(L_t)`` are both constants of the stage, so the gain is simply curve
+        ``day + 1`` translated: horizontally by ``L_t`` and vertically by ``−f_t(L_t)``. Each piece
+        ``(slope, intercept)`` of that curve therefore becomes
+        ``(slope, slope·L_t + intercept − f_t(L_t))``, and the minimum over the pieces evaluated at
+        ``l`` reproduces the gain — which is what makes ``gain ≤ slope·l + intercept`` an
+        LP-representable concave upper bound on the stage transition. Translation preserves
+        curvature, so the gain is concave in ``l_t`` exactly when curve ``day + 1`` is concave.
+
+        Like :meth:`YieldCurve.segments`, the pieces are **not** clamped while
+        :meth:`stage_gain` is. The two forms therefore agree only while ``L_t + l`` stays inside
+        the measured range of curve ``day + 1``: above it the gain goes flat while the segment
+        minimum keeps rising along the flattest piece, and below it the gain goes flat while the
+        segment minimum keeps falling.
+        """
+
+        base = self._predicted_cumulative_yield(
+            day=day, cumulative_light_mol=cumulative_light_mol
+        )
+        return tuple(
+            (slope, slope * cumulative_light_mol + intercept - base)
+            for slope, intercept in self.curve_for_day(day + 1).segments()
+        )
+
+    def stage_gain_concavity_violation(
+        self,
+        *,
+        day: int,
+        cumulative_light_mol: float,
+        stage_light_grid: tuple[float, ...],
+    ) -> float:
+        """Largest upward second difference of :meth:`stage_gain` over the stage control.
+
+        Concavity in ``l_t`` is inherited *exactly* from curve ``day + 1``: the gain is that curve
+        translated by two constants of the stage (see :meth:`stage_gain_segments`), and translation
+        preserves curvature. A non-zero return therefore means the underlying measured curve is not
+        concave there — the same condition :meth:`non_concave_days` reports, measured on the stage
+        control instead of on cumulative light.
+
+        A positive second difference is upward curvature, i.e. a violation; a concave stage gain
+        returns exactly ``0.0``. The magnitude is returned raw — not normalised, not divided by the
+        spacing, and with no tolerance applied — because only the caller knows the units of the
+        instance it is probing and so only the caller can set the scale it is compared against.
+        """
+
+        if len(stage_light_grid) < 3:
+            raise ValueError("need at least three grid points to form a second difference")
+        spacings = tuple(
+            b - a for a, b in zip(stage_light_grid, stage_light_grid[1:])
+        )
+        if any(s <= 0.0 for s in spacings):
+            raise ValueError("stage_light_grid must be strictly increasing")
+        if max(spacings) - min(spacings) > 1e-9 * max(abs(s) for s in spacings):
+            raise ValueError(
+                "stage_light_grid must be evenly spaced: a second difference is only "
+                "comparable on a uniform grid"
+            )
+
+        next_curve = self.curve_for_day(day + 1)
+        lo = next_curve.cumulative_light_mol[0]
+        if cumulative_light_mol + stage_light_grid[0] < lo:
+            raise ValueError(
+                f"stage_light_grid reaches {cumulative_light_mol + stage_light_grid[0]} mol, "
+                f"below the measured range of curve {day + 1} which starts at lo={lo} mol. "
+                "evaluate() clamps flat below lo, so the gain would rise out of a flat stretch — "
+                "a convex kink that is an artefact of the clamp, not a property of the plant. "
+                "Offset the grid: lo grows with the day index, so a grid starting at 0.0 with "
+                "cumulative_light_mol taken from day t is below lo of curve t+1 whenever light "
+                "accumulates."
+            )
+        hi = next_curve.cumulative_light_mol[-1]
+        if (
+            next_curve.segment_slopes()[-1] < 0.0
+            and cumulative_light_mol + stage_light_grid[-1] > hi
+        ):
+            raise ValueError(
+                f"stage_light_grid reaches {cumulative_light_mol + stage_light_grid[-1]} mol, "
+                f"above the measured range of curve {day + 1} which ends at hi={hi} mol, and "
+                f"that curve's final segment slope is {next_curve.segment_slopes()[-1]} — "
+                "declining. evaluate() clamps flat above hi, turning the falling tail into a flat "
+                "one: a convex kink that is an artefact of the high-side clamp, not plant "
+                "curvature. A non-negative final slope needs no such guard."
+            )
+
+        gains = tuple(
+            self.stage_gain(
+                day=day,
+                cumulative_light_mol=cumulative_light_mol,
+                stage_light_mol=stage_light_mol,
+            )
+            for stage_light_mol in stage_light_grid
+        )
+        return max(
+            0.0,
+            max(
+                gains[i - 1] - 2.0 * gains[i] + gains[i + 1]
+                for i in range(1, len(gains) - 1)
+            ),
+        )
+
 
 def response_from_constant_level_runs(
     *,

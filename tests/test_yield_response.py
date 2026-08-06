@@ -121,6 +121,254 @@ class YieldResponseTest(unittest.TestCase):
         self.assertAlmostEqual(min(m * 3000.0 + c for m, c in pieces), 0.42 + 0.30, places=9)
 
 
+class StageGainTest(unittest.TestCase):
+    """The per-stage transition ``gain_t = f_{t+1}(L_t + l_t) - f_t(L_t)`` SDDP needs."""
+
+    def _response(self):
+        """Two adjacent days, because the gain reads curve ``day + 1``.
+
+        The cumulative fixture pairs days 30 and 60; a *stage* is one day, so the stage form needs
+        consecutive curves or ``curve_for_day(day + 1)`` has nothing to read. Same ``_saturating``
+        shape, so every number below is the one the cumulative fixture would have given.
+        """
+
+        return YieldResponse(curves=(_saturating(30), _saturating(31)))
+
+    def test_the_gain_is_the_increment_between_two_days(self):
+        """Curve 31 at 3000 mol minus curve 30 at 2000 mol."""
+
+        self.assertAlmostEqual(
+            self._response().stage_gain(
+                day=30, cumulative_light_mol=2000.0, stage_light_mol=1000.0
+            ),
+            0.42 - 0.30,
+        )
+
+    def test_a_zero_stage_control_still_gains_what_the_next_day_adds(self):
+        """Zero here is a property of the fixture — both days share a curve — not of the plant."""
+
+        self.assertEqual(
+            self._response().stage_gain(
+                day=30, cumulative_light_mol=2000.0, stage_light_mol=0.0
+            ),
+            0.0,
+        )
+
+    def test_day_zero_is_the_transplant_and_carries_no_base(self):
+        """At transplant cumulative yield is zero by definition, so no curve is looked up."""
+
+        response = YieldResponse(curves=(_saturating(1),))
+        self.assertAlmostEqual(
+            response.stage_gain(
+                day=0, cumulative_light_mol=1000.0, stage_light_mol=1500.0
+            ),
+            response.curve_for_day(1).evaluate(2500.0),
+        )
+
+    def test_a_missing_next_day_curve_raises(self):
+        """The stage cannot be formed without the day it ends on."""
+
+        with self.assertRaises(KeyError):
+            self._response().stage_gain(
+                day=31, cumulative_light_mol=2000.0, stage_light_mol=100.0
+            )
+
+    def test_the_segment_minimum_reproduces_the_stage_gain(self):
+        """This identity is what keeps the stage transition LP-representable."""
+
+        response = self._response()
+        pieces = response.stage_gain_segments(day=30, cumulative_light_mol=1000.0)
+        for stage_light_mol in (0.0, 1000.0, 1500.0, 2000.0, 3000.0):
+            self.assertAlmostEqual(
+                min(m * stage_light_mol + c for m, c in pieces),
+                response.stage_gain(
+                    day=30,
+                    cumulative_light_mol=1000.0,
+                    stage_light_mol=stage_light_mol,
+                ),
+                places=9,
+            )
+
+    def test_the_pieces_are_affine_in_the_stage_control_not_in_cumulative_light(self):
+        """The gain is curve 31 translated by the two constants of the stage."""
+
+        response = self._response()
+        pieces = response.stage_gain_segments(day=30, cumulative_light_mol=1000.0)
+        raw = response.curve_for_day(31).segments()
+        base = response.curve_for_day(30).evaluate(1000.0)
+        self.assertAlmostEqual(base, 0.10)
+        self.assertEqual(
+            tuple(m for m, _ in pieces), response.curve_for_day(31).segment_slopes()
+        )
+        for (m, c), (_, c_raw) in zip(pieces, raw):
+            self.assertAlmostEqual(c - c_raw, m * 1000.0 - base, places=12)
+
+    def test_a_concave_response_has_no_concavity_violation(self):
+        """A concave curve translates to a concave gain, up to float noise at a collinear triple.
+
+        The prescribed grid returns 2.8e-17 rather than an exact ``0.0``: ``evaluate`` sums
+        ``slope * x + intercept`` per point, and three points on one affine piece are only
+        collinear to within rounding. The method applies no tolerance by design — the caller sets
+        the scale — so the caller is where the noise floor is named.
+        """
+
+        violation = self._response().stage_gain_concavity_violation(
+            day=30,
+            cumulative_light_mol=1000.0,
+            stage_light_grid=tuple(300.0 * i for i in range(11)),
+        )
+        self.assertLess(violation, 1e-12)
+        # and exactly zero where the arithmetic is exact
+        exact = YieldResponse(
+            curves=(
+                YieldCurve(
+                    day=1,
+                    cumulative_light_mol=(0.0, 1.0, 2.0),
+                    cumulative_yield_kg_m2=(0.0, 0.30, 0.40),
+                ),
+                YieldCurve(
+                    day=2,
+                    cumulative_light_mol=(0.0, 1.0, 2.0),
+                    cumulative_yield_kg_m2=(0.0, 0.50, 0.60),
+                ),
+            )
+        )
+        self.assertEqual(
+            exact.stage_gain_concavity_violation(
+                day=1, cumulative_light_mol=0.0, stage_light_grid=(0.0, 0.5, 1.0, 1.5)
+            ),
+            0.0,
+        )
+
+    def test_an_accelerating_response_is_flagged_on_the_stage_control(self):
+        """A plant whose response accelerates must show up on the stage axis too."""
+
+        response = YieldResponse(
+            curves=(
+                YieldCurve(
+                    day=1,
+                    cumulative_light_mol=(1.0, 2.0, 3.0),
+                    cumulative_yield_kg_m2=(0.0, 0.10, 0.15),
+                ),
+                YieldCurve(
+                    day=2,
+                    cumulative_light_mol=(1.0, 2.0, 3.0),
+                    cumulative_yield_kg_m2=(0.0, 0.10, 0.40),  # accelerating
+                ),
+            )
+        )
+        self.assertGreater(
+            response.stage_gain_concavity_violation(
+                day=1,
+                cumulative_light_mol=1.0,
+                stage_light_grid=(0.0, 0.5, 1.0, 1.5, 2.0),
+            ),
+            0.0,
+        )
+
+    def test_a_grid_reaching_below_the_measured_range_is_rejected(self):
+        """Below ``lo`` the clamp invents a convex kink that is not the plant's."""
+
+        response = self._response()
+        with self.assertRaises(ValueError):
+            response.stage_gain_concavity_violation(
+                day=30,
+                cumulative_light_mol=1000.0,
+                stage_light_grid=(-200.0, -100.0, 0.0, 100.0),
+            )
+        with self.assertRaises(ValueError):
+            response.stage_gain_concavity_violation(
+                day=30, cumulative_light_mol=1000.0, stage_light_grid=(0.0, 300.0)
+            )
+        with self.assertRaises(ValueError):
+            response.stage_gain_concavity_violation(
+                day=30,
+                cumulative_light_mol=1000.0,
+                stage_light_grid=(0.0, 300.0, 1000.0),
+            )
+
+    def test_a_declining_tail_above_the_measured_range_is_rejected(self):
+        """A photoinhibition tail clamped flat would read as plant curvature; it is the clamp."""
+
+        anchor = YieldCurve(
+            day=1,
+            cumulative_light_mol=(0.0, 1.0, 2.0),
+            cumulative_yield_kg_m2=(0.0, 0.30, 0.40),
+        )
+        declining = YieldCurve(
+            day=2,
+            cumulative_light_mol=(0.0, 1.0, 2.0),
+            cumulative_yield_kg_m2=(0.0, 0.50, 0.40),  # falling last segment
+        )
+        self.assertTrue(declining.is_concave())
+        grid = (0.0, 1.0, 2.0, 3.0)
+        with self.assertRaises(ValueError):
+            YieldResponse(curves=(anchor, declining)).stage_gain_concavity_violation(
+                day=1, cumulative_light_mol=0.0, stage_light_grid=grid
+            )
+        rising = YieldCurve(
+            day=2,
+            cumulative_light_mol=(0.0, 1.0, 2.0),
+            cumulative_yield_kg_m2=(0.0, 0.50, 0.60),
+        )
+        self.assertEqual(
+            YieldResponse(curves=(anchor, rising)).stage_gain_concavity_violation(
+                day=1, cumulative_light_mol=0.0, stage_light_grid=grid
+            ),
+            0.0,
+        )
+        # and the saturating fixture, whose final slope is positive, also clears its own hi
+        self.assertLess(
+            self._response().stage_gain_concavity_violation(
+                day=30,
+                cumulative_light_mol=3000.0,
+                stage_light_grid=(0.0, 500.0, 1000.0, 1500.0),
+            ),
+            1e-12,
+        )
+
+    def test_the_stage_gains_telescope_to_the_anchored_prediction(self):
+        """Consecutive gains sum to the cumulative increment, so ``B`` is a pure accumulator.
+
+        ``gain_t`` never reads realized biomass ``B_t`` — only banked light — so substituting the
+        stage form for the cumulative one recovers the anchoring correction exactly through the
+        telescoping sum, with no dependence on the state path that produced ``B``.
+        """
+
+        def saturating_yield(light_mol):
+            return 0.02 * light_mol / (light_mol + 100.0)
+
+        levels = (0.0, 50.0, 100.0, 200.0)
+        solar = tuple(10.0 * d for d in range(8))
+        built = response_from_constant_level_runs(
+            cumulative_solar_mol=solar,
+            lamp_levels_w_m2=levels,
+            daily_yield_kg_m2=tuple(
+                tuple(saturating_yield(solar[d] + 0.2 * lamp * d) for d in range(8))
+                for lamp in levels
+            ),
+            light_w_to_mol_m2_day=0.2,
+        )
+        response = YieldResponse(curves=built.curves[4:7])
+        self.assertEqual([c.day for c in response.curves], [5, 6, 7])
+        self.assertEqual(response.non_concave_days(), ())
+
+        light_at_5, stage_5, stage_6 = 100.0, 30.0, 40.0
+        telescoped = response.stage_gain(
+            day=5, cumulative_light_mol=light_at_5, stage_light_mol=stage_5
+        ) + response.stage_gain(
+            day=6,
+            cumulative_light_mol=light_at_5 + stage_5,
+            stage_light_mol=stage_6,
+        )
+        self.assertAlmostEqual(
+            telescoped,
+            response.curve_for_day(7).evaluate(light_at_5 + stage_5 + stage_6)
+            - response.curve_for_day(5).evaluate(light_at_5),
+            places=9,
+        )
+
+
 class BuildFromMeasuredRunsTest(unittest.TestCase):
     """Constructing the response from constant-level trajectories, as measured on the plant."""
 
