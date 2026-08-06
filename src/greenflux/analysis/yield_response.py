@@ -30,6 +30,30 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+def _validate_uniform_grid(
+    grid: tuple[float, ...], *, name: str, too_short: str
+) -> None:
+    """Shared precondition for any grid a second difference or a midpoint pair is taken over.
+
+    The same three checks :meth:`YieldResponse.stage_gain_concavity_violation` applies inline:
+    at least three points, strictly increasing, and evenly spaced to within ``1e-9`` of the widest
+    spacing. Even spacing is required because the curvature diagnostics return **unnormalised**
+    second differences, which are only comparable point to point on a uniform grid; and midpoint
+    Jensen pairs only land back on the grid when the spacing is constant.
+    """
+
+    if len(grid) < 3:
+        raise ValueError(too_short)
+    spacings = tuple(b - a for a, b in zip(grid, grid[1:]))
+    if any(s <= 0.0 for s in spacings):
+        raise ValueError(f"{name} must be strictly increasing")
+    if max(spacings) - min(spacings) > 1e-9 * max(abs(s) for s in spacings):
+        raise ValueError(
+            f"{name} must be evenly spaced: a second difference is only comparable on a "
+            "uniform grid"
+        )
+
+
 @dataclass(frozen=True)
 class YieldCurve:
     """Cumulative yield against cumulative light on one day, as measured sample points.
@@ -287,6 +311,169 @@ class YieldResponse:
                 for i in range(1, len(gains) - 1)
             ),
         )
+
+    def _reject_grids_below_the_measured_range(
+        self,
+        *,
+        day: int,
+        lowest_cumulative_light_mol: float,
+        lowest_total_light_mol: float,
+    ) -> None:
+        """Low-side clamp guard for the two curves the state axis reads.
+
+        :meth:`stage_gain_concavity_violation` only had to guard curve ``day + 1``, because the
+        control axis holds ``L_t`` fixed and so never moves the base term. The state axis moves
+        **both** ends of ``f_{t+1}(L + l) − f_t(L)``, so either curve's clamp can manufacture
+        curvature that is not the plant's, and both are checked here.
+        """
+
+        lo_next = self.curve_for_day(day + 1).cumulative_light_mol[0]
+        if lowest_total_light_mol < lo_next:
+            raise ValueError(
+                f"the grid reaches {lowest_total_light_mol} mol of total light L+l, below the "
+                f"measured range of curve {day + 1} which starts at lo={lo_next} mol. evaluate() "
+                "clamps flat below lo, so the gain would rise out of a flat stretch — a convex "
+                "kink that is an artefact of the clamp, not a property of the plant. Offset the "
+                "grid: lo grows with the day index."
+            )
+        if day >= 1:
+            lo_now = self.curve_for_day(day).cumulative_light_mol[0]
+            if lowest_cumulative_light_mol < lo_now:
+                raise ValueError(
+                    f"the state grid starts at {lowest_cumulative_light_mol} mol, below the "
+                    f"measured range of curve {day} which starts at lo={lo_now} mol. The state "
+                    f"axis subtracts the base f_{day}(L), and evaluate() clamps that flat below "
+                    "lo, so the subtracted term would stop falling where the plant's still does — "
+                    "curvature manufactured by the clamp on the base, not by the plant. Offset "
+                    "the grid: lo grows with the day index."
+                )
+
+    def stage_gain_state_curvature(
+        self,
+        *,
+        day: int,
+        cumulative_light_grid: tuple[float, ...],
+        stage_light_mol: float,
+    ) -> float:
+        """Largest upward second difference of :meth:`stage_gain` over the **state** ``L_t``.
+
+        ``gain_t(L, l) = f_{t+1}(L + l) − f_t(L)`` is a **difference** of concave functions. The
+        first term is concave in ``L``; the second enters negated, so ``−f_t(L)`` is **convex** in
+        ``L``. Their sum has no guaranteed sign of curvature, and that is the whole point of this
+        method.
+
+        Concavity in the *control* — what :meth:`stage_gain_concavity_violation` measures — is
+        inherited by translation and therefore **cannot fail** whenever the measured curves are
+        concave (see :meth:`stage_gain_segments`). It is the easy half of the question. This
+        method measures the half that can fail.
+
+        At ``day <= 0`` the base is ``f_0 ≡ 0`` (the transplant convention of
+        :meth:`_predicted_cumulative_yield`), so the convex term is absent, the gain reduces to the
+        concave ``f_1(L + l)`` alone, and the result is ``0.0`` by construction.
+
+        Why it matters: SDDP needs the stage problem convex in ``(state, control)``. A positive
+        return here is evidence against that, and so against the SDDP phases as currently scoped —
+        it is a finding to record, not a defect to tune away. Like
+        :meth:`stage_gain_concavity_violation` the magnitude is returned raw, with no tolerance
+        applied, because only the caller knows the scale of the instance it is probing.
+        """
+
+        _validate_uniform_grid(
+            cumulative_light_grid,
+            name="cumulative_light_grid",
+            too_short="need at least three grid points to form a second difference",
+        )
+        self._reject_grids_below_the_measured_range(
+            day=day,
+            lowest_cumulative_light_mol=cumulative_light_grid[0],
+            lowest_total_light_mol=cumulative_light_grid[0] + stage_light_mol,
+        )
+
+        gains = tuple(
+            self.stage_gain(
+                day=day,
+                cumulative_light_mol=cumulative_light_mol,
+                stage_light_mol=stage_light_mol,
+            )
+            for cumulative_light_mol in cumulative_light_grid
+        )
+        return max(
+            0.0,
+            max(
+                gains[i - 1] - 2.0 * gains[i] + gains[i + 1]
+                for i in range(1, len(gains) - 1)
+            ),
+        )
+
+    def stage_gain_joint_violation(
+        self,
+        *,
+        day: int,
+        cumulative_light_grid: tuple[float, ...],
+        stage_light_grid: tuple[float, ...],
+    ) -> float:
+        """Largest midpoint-Jensen violation of :meth:`stage_gain` over ``(state, control)``.
+
+        Concavity of a function of two variables requires
+        ``0.5·(g(p) + g(q)) <= g((p + q)/2)`` for every pair of points ``p``, ``q`` — the midpoint
+        Jensen inequality. The return is ``max(0.0, ...)`` over the measured left-minus-right
+        differences, so a positive value **is** a measured violation of joint concavity.
+
+        Checking each axis separately is not enough. A function can be concave along both
+        coordinate directions and still fail joint concavity, because the cross term is invisible
+        to axis-aligned second differences: an indefinite Hessian with a negative determinant is
+        non-concave along a diagonal while both diagonal entries stay negative. SDDP needs the
+        stage problem convex in ``(state, control)`` **jointly**, so this — not the pair of
+        one-dimensional checks — is the property the gate has to test.
+
+        Midpoints are taken **on grid points** rather than interpolated: pairs are enumerated with
+        ``ia + ib`` even and ``ja + jb`` even, so ``((ia+ib)//2, (ja+jb)//2)`` indexes the lattice
+        exactly. Nothing is evaluated off the sampled lattice, and the number is exactly what the
+        samples support. The magnitude is returned raw and unnormalised, as everywhere else here.
+        """
+
+        too_short = "need at least three points per axis for a midpoint pair"
+        _validate_uniform_grid(
+            cumulative_light_grid, name="cumulative_light_grid", too_short=too_short
+        )
+        _validate_uniform_grid(
+            stage_light_grid, name="stage_light_grid", too_short=too_short
+        )
+        self._reject_grids_below_the_measured_range(
+            day=day,
+            lowest_cumulative_light_mol=cumulative_light_grid[0],
+            lowest_total_light_mol=cumulative_light_grid[0] + stage_light_grid[0],
+        )
+
+        # Cache the lattice once: the pair loop is O(n^4) and stage_gain is O(pieces) per call.
+        lattice = tuple(
+            tuple(
+                self.stage_gain(
+                    day=day,
+                    cumulative_light_mol=cumulative_light_mol,
+                    stage_light_mol=stage_light_mol,
+                )
+                for stage_light_mol in stage_light_grid
+            )
+            for cumulative_light_mol in cumulative_light_grid
+        )
+
+        worst = 0.0
+        for ia in range(len(cumulative_light_grid)):
+            for ib in range(ia, len(cumulative_light_grid)):
+                if (ia + ib) % 2:
+                    continue
+                im = (ia + ib) // 2
+                for ja in range(len(stage_light_grid)):
+                    for jb in range(len(stage_light_grid)):
+                        if (ja + jb) % 2 or (ia, ja) == (ib, jb):
+                            continue
+                        jm = (ja + jb) // 2
+                        violation = (
+                            0.5 * (lattice[ia][ja] + lattice[ib][jb]) - lattice[im][jm]
+                        )
+                        worst = max(worst, violation)
+        return max(0.0, worst)
 
 
 def response_from_constant_level_runs(

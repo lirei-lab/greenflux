@@ -1,6 +1,7 @@
 """The concave yield surrogate, and the two diagnostics that keep its limits visible."""
 
 import unittest
+from math import exp, isfinite
 
 from greenflux.analysis.yield_response import (
     YieldCurve,
@@ -367,6 +368,245 @@ class StageGainTest(unittest.TestCase):
             - response.curve_for_day(5).evaluate(light_at_5),
             places=9,
         )
+
+
+class StageGainCurvatureTest(unittest.TestCase):
+    """Curvature of the stage transition in the state, and in ``(state, control)`` jointly.
+
+    ``gain_t(L, l) = f_{t+1}(L + l) − f_t(L)`` is a **difference** of concave functions. Concavity
+    in the control is inherited by translation and cannot fail on concave curves — that is what
+    ``StageGainTest`` above measures. These are the axes that can fail, and on this family they do.
+    """
+
+    def _saturating_response(self, n_days=8):
+        """A saturating family, sampled the way ``_measure_yield_response`` samples the plant.
+
+        ``y_i(d) = 0.30·(1 − exp(−0.004·L_i(d)))`` with ``L_i(d) = 5.0·d + 0.2·lamp_i·d`` over lamp
+        levels ``(0, 24, 48, 72, 96, 120)`` — the same analytic form Plan 01-03's reduced instance
+        uses, so the two plans' numbers are directly comparable. Every day comes out concave, so
+        anything these diagnostics report is curvature of the *stage transition*, not of a curve.
+        """
+
+        lamp_levels_w_m2 = (0.0, 24.0, 48.0, 72.0, 96.0, 120.0)
+        cumulative_solar_mol = tuple(5.0 * d for d in range(n_days + 1))
+        return response_from_constant_level_runs(
+            cumulative_solar_mol=cumulative_solar_mol,
+            lamp_levels_w_m2=lamp_levels_w_m2,
+            daily_yield_kg_m2=tuple(
+                tuple(
+                    0.30 * (1.0 - exp(-0.004 * (5.0 * d + 0.2 * lamp * d)))
+                    for d in range(n_days + 1)
+                )
+                for lamp in lamp_levels_w_m2
+            ),
+            light_w_to_mol_m2_day=0.2,
+        )
+
+    def _affine_base_response(self):
+        """A response whose day-``t`` curve is affine, so ``−f_t(L)`` is linear rather than convex.
+
+        Two sample points make ``f_1`` a single line of slope ``0.25``; ``f_2`` is concave with
+        slopes ``(0.5, 0.25, 0.0625)``. Every sample, slope and intercept is a dyadic rational, so
+        the second differences are differences of *identical* floats and the diagnostics can be
+        asserted against an exact ``0.0`` rather than against a noise floor.
+        """
+
+        return YieldResponse(
+            curves=(
+                YieldCurve(
+                    day=1,
+                    cumulative_light_mol=(0.0, 8.0),
+                    cumulative_yield_kg_m2=(0.0, 2.0),
+                ),
+                YieldCurve(
+                    day=2,
+                    cumulative_light_mol=(0.0, 2.0, 4.0, 8.0),
+                    cumulative_yield_kg_m2=(0.0, 1.0, 1.5, 1.75),
+                ),
+            )
+        )
+
+    def test_the_state_axis_is_flat_at_the_transplant(self):
+        """At ``day = 0`` there is no convex term, so the state axis cannot curve upward.
+
+        ``f_0 ≡ 0`` by the transplant convention, so ``gain_0(L, l) = f_1(L + l)`` — the concave
+        curve alone, with nothing subtracted. Measured: exactly ``0.0``. Asserted against the
+        ``1e-12`` noise floor rather than ``== 0.0`` because the value is a difference of
+        ``evaluate`` calls whose slopes are not binary-exact; see Plan 01-01's Defect 2.
+        """
+
+        response = self._saturating_response()
+        self.assertLess(
+            response.stage_gain_state_curvature(
+                day=0,
+                cumulative_light_grid=(0.0, 2.0, 4.0, 6.0),
+                stage_light_mol=6.0,
+            ),
+            1e-12,
+        )
+
+    def test_the_state_axis_curvature_is_measured_not_assumed(self):
+        """Measured **6.040284756495748e-04** — positive, so the gain is convex in the state here.
+
+        Grid: ``day=5``, ``cumulative_light_grid=(30, 50, 70, 90, 110, 130)`` mol (uniform, inside
+        curve 5's measured range ``[25, 145]``), ``stage_light_mol=20.0`` (so ``L + l`` stays
+        inside curve 6's ``[30, 174]``). Against a stage gain of order ``3.02e-02`` kg/m² that is
+        about **2 %** of the quantity being differenced — fifteen orders of magnitude above the
+        ``1e-12`` float noise floor, so it is plant-and-formulation structure, not rounding.
+
+        This is the sign the algebra predicts. For a saturating ``φ``, ``φ''`` is negative and
+        *increasing* toward zero, so ``φ''(L + l) − φ''(L) > 0`` for ``l > 0``: the difference of
+        two concave functions curves upward in the state. It is a finding, not a defect.
+        """
+
+        curvature = self._saturating_response().stage_gain_state_curvature(
+            day=5,
+            cumulative_light_grid=(30.0, 50.0, 70.0, 90.0, 110.0, 130.0),
+            stage_light_mol=20.0,
+        )
+        self.assertTrue(isfinite(curvature))
+        self.assertGreaterEqual(curvature, 0.0)
+        # pinned so a later change that silently returns 0.0 cannot hide the finding
+        self.assertGreater(curvature, 1e-12)
+
+    def test_the_joint_violation_is_measured_not_assumed(self):
+        """Measured **2.4746008210791287e-03** — the stage transition is **not** jointly concave.
+
+        Grids: ``day=5``, ``cumulative_light_grid=(30, 50, 70, 90, 110)`` mol and
+        ``stage_light_grid=(10, 20, 30, 40, 50)`` mol, so every sampled ``L + l`` lies in
+        ``[40, 160]`` — inside curve 6's measured range ``[30, 174]`` at both ends, and no value is
+        produced by a clamp.
+
+        Against a stage gain of order ``3.02e-02`` kg/m² this is about **8 %**. Decomposing the
+        pair set on these very grids shows where it comes from:
+
+        ===============  ==========================  ==========================================
+        pairs            largest violation           attained at
+        ===============  ==========================  ==========================================
+        pure control     ``6.938893903907228e-18``   noise floor — concave, as it must be
+        pure state       ``6.309789208251843e-04``   ``L`` 30 → 110 at ``l = 30``
+        **mixed**        ``2.4746008210791287e-03``  ``(30, 50)`` and ``(110, 10)``, mid ``(70, 30)``
+        ===============  ==========================  ==========================================
+
+        The maximum is on the **anti-diagonal**, four times worse than the best axis-aligned pair
+        and fourteen orders of magnitude above the control axis. That is precisely the cross term
+        an axis-aligned second difference cannot see, and precisely what an indefinite Hessian
+        looks like. This is evidence the stage transition is not jointly concave on this family —
+        a finding for the R1 gate, not a failure of the test.
+        """
+
+        violation = self._saturating_response().stage_gain_joint_violation(
+            day=5,
+            cumulative_light_grid=(30.0, 50.0, 70.0, 90.0, 110.0),
+            stage_light_grid=(10.0, 20.0, 30.0, 40.0, 50.0),
+        )
+        self.assertTrue(isfinite(violation))
+        self.assertGreaterEqual(violation, 0.0)
+        # pinned for the same reason as the state axis above
+        self.assertGreater(violation, 1e-12)
+
+    def test_a_purely_concave_state_dependence_reports_zero(self):
+        """The control experiment: an affine ``f_t`` leaves nothing to report, and nothing is.
+
+        With ``f_1`` affine, ``−f_1(L)`` is linear, so ``gain_1`` is ``f_2`` composed with a linear
+        map — concave on both axes and jointly. Both diagnostics measure **exactly 0.0** here, on
+        arithmetic that is exactly representable, so the readings above are trustworthy: the method
+        is not manufacturing the violation it reports.
+        """
+
+        response = self._affine_base_response()
+        grid = (0.0, 1.0, 2.0, 3.0, 4.0)
+        self.assertEqual(
+            response.stage_gain_state_curvature(
+                day=1, cumulative_light_grid=grid, stage_light_mol=2.0
+            ),
+            0.0,
+        )
+        self.assertEqual(
+            response.stage_gain_joint_violation(
+                day=1, cumulative_light_grid=grid, stage_light_grid=grid
+            ),
+            0.0,
+        )
+
+    def test_axis_wise_concavity_does_not_imply_joint_concavity(self):
+        """Control axis **1.3877787807814457e-17**; joint **2.4746008210791287e-03**.
+
+        Same family, same day, same control grid ``(10, 20, 30, 40, 50)`` mol at
+        ``cumulative_light_mol=30.0``. Plan 01-01's control-axis check sits on the float noise
+        floor — it reports concave, as it structurally must — while the joint check on the very
+        same points is fourteen orders of magnitude larger and positive.
+
+        That pair is exactly why Plan 01-01's check alone would not have settled R1: a Phase 1 gate
+        reading only the control axis would have reported CONCAVE and licensed Phases 5-7 on
+        evidence that never tested the property SDDP actually needs.
+        """
+
+        response = self._saturating_response()
+        stage_light_grid = (10.0, 20.0, 30.0, 40.0, 50.0)
+        control_axis = response.stage_gain_concavity_violation(
+            day=5, cumulative_light_mol=30.0, stage_light_grid=stage_light_grid
+        )
+        joint = response.stage_gain_joint_violation(
+            day=5,
+            cumulative_light_grid=(30.0, 50.0, 70.0, 90.0, 110.0),
+            stage_light_grid=stage_light_grid,
+        )
+        self.assertLess(control_axis, 1e-12)
+        self.assertGreaterEqual(joint, 0.0)
+        self.assertGreater(joint, control_axis)
+
+    def test_a_grid_below_either_curve_is_rejected(self):
+        """The state axis reads both curves, so either low-side clamp can invent curvature.
+
+        Curve 5 starts at ``lo = 25`` mol and curve 6 at ``lo = 30`` mol, so the two rejections are
+        reachable independently and the messages must say which curve was breached.
+        """
+
+        response = self._saturating_response()
+        with self.assertRaises(ValueError) as below_base:
+            response.stage_gain_state_curvature(
+                day=5,
+                cumulative_light_grid=(20.0, 40.0, 60.0, 80.0),  # 20 < curve 5's lo of 25
+                stage_light_mol=20.0,
+            )
+        with self.assertRaises(ValueError) as below_next:
+            response.stage_gain_state_curvature(
+                day=5,
+                cumulative_light_grid=(25.0, 45.0, 65.0, 85.0),
+                stage_light_mol=2.0,  # 25 + 2 < curve 6's lo of 30
+            )
+        self.assertIn("curve 5", str(below_base.exception))
+        self.assertIn("curve 6", str(below_next.exception))
+        self.assertNotEqual(str(below_base.exception), str(below_next.exception))
+        # and the joint form guards the same two clamps
+        with self.assertRaises(ValueError):
+            response.stage_gain_joint_violation(
+                day=5,
+                cumulative_light_grid=(20.0, 40.0, 60.0),
+                stage_light_grid=(20.0, 40.0, 60.0),
+            )
+
+    def test_short_grids_are_rejected_on_both_axes(self):
+        """A midpoint pair needs three points; two points admit no interior midpoint at all."""
+
+        response = self._saturating_response()
+        with self.assertRaises(ValueError):
+            response.stage_gain_joint_violation(
+                day=5,
+                cumulative_light_grid=(30.0, 50.0),
+                stage_light_grid=(10.0, 20.0, 30.0),
+            )
+        with self.assertRaises(ValueError):
+            response.stage_gain_joint_violation(
+                day=5,
+                cumulative_light_grid=(30.0, 50.0, 70.0),
+                stage_light_grid=(10.0, 20.0),
+            )
+        with self.assertRaises(ValueError):
+            response.stage_gain_state_curvature(
+                day=5, cumulative_light_grid=(30.0, 50.0), stage_light_mol=20.0
+            )
 
 
 class BuildFromMeasuredRunsTest(unittest.TestCase):
