@@ -55,6 +55,11 @@ docs/superpowers/
 # documentation, not a log of the ideas and tasks that produced it.
 docs/internal/
 
+# Project planning state (Legion): design explorations, roadmaps, phase plans and execution
+# records. Same rule again -- this is how the work got organised, not the work. A roadmap in the
+# repository reads as a commitment, and plans change faster than published documentation should.
+.planning/
+
 # Studies not yet fully verified. Kept local until their conclusions have been checked, for the
 # same reason the working notes are: a study in this repository reads as a result, and a result
 # that has not been verified should not read as one.

@@ -267,16 +267,6 @@ than derived from it.
 - `studies/plan_risk_contract/study.json` — forward contracting under **price risk** with a CVaR
   objective, at defensible prices (~€22/kg dry matter). Shows that a risk-neutral grower refuses a
   contract priced below expected spot while a risk-averse one accepts it.
-- `studies/offtake_two_layer/study.json` — an external two-layer MPC manuscript's
-  stochastic-vs-deterministic claim, **re-tested** (not reproduced) on this repository's validated
-  plant under the paper's own off-take agreement (9 cumulative deliveries, 5 % dead band,
-  asymmetric penalty). Its controlled result is a sign flip on nothing but a change of plant:
-  −0.43 % (−3.1 σ) on the surrogate, +3.29 % (+5.6 σ) on the full physics.
-- `studies/offtake_two_layer_agc/study.json` — the same comparison on the manuscript's **own**
-  facility and cycle (AGC Bleiswijk, 2019-12-16 + 120 days, daily replanning, its literal delivery
-  dates). Completes a 2×2 of season × plant whose four cells are all significant and contradict
-  each other pairwise (+3.36 σ=8.7 on the surrogate here, −1.20 σ=2.4 on the physics), while the
-  delivery **miss rate** never favours the deterministic planner in any cell.
 
 Both reproduce exactly what the (now removed) `examples/plan_stochastic_setpoints.py` and
 `examples/detect_operational_anomalies.py` scripts produced.
