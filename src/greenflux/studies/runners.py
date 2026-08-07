@@ -69,6 +69,9 @@ from greenflux.studies.planning_common import (
     _sample_planning_scenarios,
     _build_study_unit,
     _study_calibration_profile,
+    _weather_process,
+    conditioned_state_at_week,
+    sample_conditioned_ensemble,
 )
 from greenflux.studies.schema import StudyDefinition
 from greenflux.systems.greenhouse_unit import GreenhouseUnitState
@@ -130,6 +133,14 @@ def run_study(study: StudyDefinition, *, projects_root, data_root, run_id=None) 
 
 def run_planning_study(project, params, *, data_root) -> dict:
     p = PlanningStudyParams.from_mapping(params)
+    if p.affine_rule or p.use_weather_process:
+        # the affine rule and the conditioned ensemble are closed-loop (stochastic_mpc) features;
+        # the open-loop stochastic_planning study solves one LP over the whole horizon and cannot
+        # consume them. Reject loudly rather than silently ignoring the options.
+        raise ValueError(
+            "affine_rule / use_weather_process apply only to the stochastic_mpc study; "
+            "the stochastic_planning study does not consume them"
+        )
     weather = _resolve_weather(project, data_root=data_root, forcing_source=p.forcing_source)
     # Daily-resolution dynamics: aggregate weather to one bucket per day.
     days = aggregate_weather_to_periods(weather, period_days=1.0)
@@ -326,14 +337,33 @@ def run_stochastic_mpc_study(
 
     def make_plan_remaining(stochastic: bool, path=None):
         committed: list[WeekSetpoints] = []
+        # The conditioned path carries the Phase 3 weather process (built once from the full
+        # calibration season so the same sigmas govern state advance and ensemble draw).
+        process = _weather_process(p, days) if p.use_weather_process else None
+        condition_outcome = {"conditioned": False}
 
         def plan_remaining(week, initial_biomass, initial_degree_days) -> WeekSetpoints:
             remaining_days = days[week * p.regime_length_days :]
             n_remaining = len(remaining_days)
-            forecast_days = _forecast_center(remaining_days, path, week, p)
-            scenarios = _sample_planning_scenarios(forecast_days, p, seed=p.seed + week)
+            disturbances = None
+            if p.use_weather_process:
+                # the conditioned ensemble: raw remaining days as the process base (the process's
+                # own offset_hat + carried deviation provide the near-term centring, resolving the
+                # _forecast_center double-count), recomputed state per replan. path=None falls
+                # back to the incumbent sampler with conditioned=False — explicit, never silent.
+                state = conditioned_state_at_week(process, days, p, week=week, path=path)
+                scenarios, disturbances, conditioned = sample_conditioned_ensemble(
+                    process, state, remaining_days, p, seed=p.seed + week, path=path
+                )
+                condition_outcome["conditioned"] = conditioned
+            else:
+                forecast_days = _forecast_center(remaining_days, path, week, p)
+                scenarios = _sample_planning_scenarios(forecast_days, p, seed=p.seed + week)
             if not stochastic:
                 scenarios = (_mean_scenario(scenarios),)
+                # the mean-collapse cannot carry affine disturbances; _planning_inputs then
+                # deactivates affine_rule (the branch-selection rule)
+                disturbances = None
             remaining = _remaining_offtake(
                 p.contracts,
                 week=week,
@@ -356,6 +386,8 @@ def run_stochastic_mpc_study(
                     light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
                 ),
                 replan_day=week * p.regime_length_days,
+                affine_rule=p.affine_rule,
+                scenario_disturbances=disturbances,
             )
             plan = solve_stochastic_plan(inputs)
             setpoints = WeekSetpoints(
@@ -366,6 +398,9 @@ def run_stochastic_mpc_study(
             committed.append(setpoints)
             return setpoints
 
+        # record the conditioning outcome so callers can report whether the process was active
+        # (never silently assumed) — per the 04-02 branch-selection rule.
+        plan_remaining.conditioned = condition_outcome
         return plan_remaining
 
     def plan_open_loop():

@@ -7,6 +7,7 @@ forward-run helpers, macro calibration, and the LP input construction.
 
 from __future__ import annotations
 
+import math
 import statistics
 from dataclasses import replace
 from pathlib import Path
@@ -20,7 +21,11 @@ from greenflux.analysis.scenarios import (
     estimate_weather_variability,
     sample_scenarios,
 )
-from greenflux.analysis.stochastic_planning import PlanningInputs
+from greenflux.analysis.stochastic_planning import (
+    N_DISTURBANCE_CHANNELS,
+    PlanningInputs,
+)
+from greenflux.analysis.weather_process import WeatherProcess, WeatherProcessState
 from greenflux.analysis.yield_response import response_from_constant_level_runs
 from greenflux.constants import celsius_to_kelvin, kelvin_to_celsius
 from greenflux.control.heating_actuator import HeatingActuator
@@ -369,6 +374,136 @@ def _sample_planning_scenarios(day_list, p, *, seed):
     )
 
 
+def _weather_process(p, days) -> WeatherProcess:
+    """Build the Phase 3 process with the study's FULL sampler configuration.
+
+    Uses ``gas_price_sigma_log=p.gas_price_sigma_log`` and spot like ``_sample_planning_scenarios``
+    — NOT the calibration script's zeroed-gas configuration — so the conditioned ensemble is
+    distributionally comparable to the incumbent sampler. The temperature/solar sigmas come from
+    ``estimate_weather_variability(days)`` on the calibration season, computed ONCE here: the
+    incumbent recomputes them per replan from the remaining window, and a per-replan sigma on the
+    conditioned path would make ``adaptive_vs_stochastic_mpc_differ`` measure a sigma-scale
+    artifact as much as conditioning. The same process object must be used for both the state
+    advance and the ensemble draw, so the caller builds it once and threads it through.
+    """
+
+    temp_daily_sigma, solar_rel_sigma = estimate_weather_variability(days)
+    return WeatherProcess(
+        temperature_ar1_rho=p.temperature_ar1_rho,
+        temperature_daily_sigma_c=temp_daily_sigma,
+        temperature_season_sigma_c=p.temperature_season_sigma_c,
+        solar_relative_sigma=solar_rel_sigma,
+        solar_season_sigma=p.solar_season_sigma,
+        gas_price_mean=p.gas_price_mean,
+        gas_price_sigma_log=p.gas_price_sigma_log,
+        spot_price_mean=p.spot_price_per_kg if p.spot_price_sigma_log > 0 else None,
+        spot_price_sigma_log=p.spot_price_sigma_log,
+        forecast_day1_sigma_c=p.forecast_day1_sigma_c,
+    )
+
+
+def conditioned_state_at_week(process, days, p, *, week, path) -> WeatherProcessState:
+    """The process state after observing the realized days up to ``week``.
+
+    Advances ``initial_state()`` through the first ``week * regime_length_days`` realized days
+    (the path's weather as observations, the climatological ``days`` as base). Recomputed from
+    the path each call — stateless and deterministic, no mutable carriage. When ``path is None``
+    returns the prior state (the caller records ``conditioned=False``).
+    """
+
+    state = process.initial_state()
+    if path is None:
+        return state
+    n_observed = min(
+        week * p.regime_length_days, len(path.period_outdoor_temperature_c)
+    )
+    for day in range(n_observed):
+        state = process.advance(
+            state,
+            observed_temperature_c=path.period_outdoor_temperature_c[day],
+            observed_solar_mol_m2_day=path.period_solar_light_sum_mol_m2_day[day],
+            base=days[day],
+        )
+    return state
+
+
+def scenario_disturbances(scenarios, *, n_regimes, regime_length_days) -> tuple:
+    """Per-scenario flattened disturbance vector ``w_s`` vs the ensemble mean, regime-major.
+
+    Component index == ``j * N_DISTURBANCE_CHANNELS + channel``, in the pinned channel order
+    (temperature_c deviation, solar_mol_m2_day deviation, gas_price_log deviation), one value
+    per regime ``j``. Temperature/solar use the per-regime mean over that regime's days; gas is
+    the scenario's log price minus the ensemble mean log price (scenario-constant, repeated per
+    regime). Matches Plan 04-01's ``DISTURBANCE_CHANNELS`` contract exactly.
+    """
+
+    def _regime_mean(values, j):
+        lo = j * regime_length_days
+        hi = min((j + 1) * regime_length_days, len(values))
+        return float(np.mean(values[lo:hi]))
+
+    per_regime_temp = []
+    per_regime_solar = []
+    gas_logs = []
+    for s in scenarios:
+        temps = np.asarray(s.period_outdoor_temperature_c, dtype=float)
+        solar = np.asarray(s.period_solar_light_sum_mol_m2_day, dtype=float)
+        per_regime_temp.append([_regime_mean(temps, j) for j in range(n_regimes)])
+        per_regime_solar.append([_regime_mean(solar, j) for j in range(n_regimes)])
+        gas_logs.append(math.log(max(s.gas_price_per_kwh, 1e-12)))
+
+    mean_temp = np.mean(per_regime_temp, axis=0)
+    mean_solar = np.mean(per_regime_solar, axis=0)
+    mean_gas_log = float(np.mean(gas_logs))
+
+    out = []
+    for i, s in enumerate(scenarios):
+        w = np.zeros(n_regimes * N_DISTURBANCE_CHANNELS)
+        for j in range(n_regimes):
+            base = j * N_DISTURBANCE_CHANNELS
+            w[base + 0] = per_regime_temp[i][j] - mean_temp[j]
+            w[base + 1] = per_regime_solar[i][j] - mean_solar[j]
+            w[base + 2] = gas_logs[i] - mean_gas_log
+        out.append(w)
+    return tuple(out)
+
+
+def sample_conditioned_ensemble(process, state, remaining_days, p, *, seed, path=None):
+    """(scenarios, disturbances, conditioned) for one replan from a carried state.
+
+    - scenarios: ``process.sample_ensemble(state, base_periods=remaining_days,
+      n_scenarios=p.n_scenarios, seed=seed, forecast_skill_days=p.forecast_skill_days)``.
+      ``remaining_days`` are the RAW remaining days — ``blend_forecast_center`` is NOT applied,
+      resolving the double-count hazard (the process's own ``offset_hat`` + carried deviation
+      provide the near-term centring).
+    - disturbances: ``scenario_disturbances(scenarios, ...)`` in the Plan 04-01 channel order.
+    - conditioned: True when ``path is not None``; when ``path is None``, fall back to
+      ``_sample_planning_scenarios(remaining_days, p, seed=seed)`` with ``disturbances=None``
+      and ``conditioned=False`` — explicit, never silent.
+
+    The ``process`` is passed in (built once from the full calibration season by the caller) so
+    the same sigma/params govern both the state advance and the ensemble draw.
+    """
+
+    if path is None:
+        scenarios = _sample_planning_scenarios(remaining_days, p, seed=seed)
+        return scenarios, None, False
+    scenarios = process.sample_ensemble(
+        state,
+        base_periods=remaining_days,
+        n_scenarios=p.n_scenarios,
+        seed=seed,
+        forecast_skill_days=p.forecast_skill_days,
+    )
+    n_regimes = (
+        len(remaining_days) + p.regime_length_days - 1
+    ) // p.regime_length_days
+    disturbances = scenario_disturbances(
+        scenarios, n_regimes=n_regimes, regime_length_days=p.regime_length_days
+    )
+    return scenarios, disturbances, True
+
+
 def _planning_inputs(
     p,
     coeffs,
@@ -382,6 +517,8 @@ def _planning_inputs(
     yield_response=None,
     initial_light_mol=0.0,
     replan_day=0,
+    affine_rule: bool = False,
+    scenario_disturbances=None,
 ):
     return PlanningInputs(
         n_days=n_days,
@@ -411,6 +548,12 @@ def _planning_inputs(
         yield_response=yield_response,
         initial_light_mol=initial_light_mol,
         replan_day=replan_day,
+        # the branch-selection rule (04-02/04-03): the affine option is only active when the
+        # caller can supply per-scenario disturbances. The mean-collapse (deterministic_mpc)
+        # branch always passes scenario_disturbances=None, which silently deactivates affine
+        # rather than raising — a one-scenario ensemble cannot carry an affine rule.
+        affine_rule=affine_rule and scenario_disturbances is not None,
+        scenario_disturbances=scenario_disturbances,
     )
 
 

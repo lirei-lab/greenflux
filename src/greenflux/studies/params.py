@@ -94,6 +94,11 @@ class PlanningStudyParams:
     #: Lamp levels (W/m2) at which to MEASURE the yield response. Empty keeps the legacy linear
     #: `biomass = a * DLI` model, whose functional form the plant refutes.
     yield_response_lamp_levels: tuple[float, ...] = ()
+    #: Draw the replan ensemble from the carried WeatherProcess (Phase 3) instead of
+    #: sample_scenarios, so the committed plan reflects the observed season. Defaults off.
+    use_weather_process: bool = False
+    #: Solve the LP with affine decision rules (Plan 04-01). Defaults off.
+    affine_rule: bool = False
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -120,6 +125,8 @@ class PlanningStudyParams:
             yield_response_lamp_levels=tuple(
                 float(x) for x in m.get("yield_response_lamp_levels", ())
             ),
+            use_weather_process=bool(m.get("use_weather_process", False)),
+            affine_rule=bool(m.get("affine_rule", False)),
             horizon_days=int(m["horizon_days"]),
             regime_length_days=int(m["regime_length_days"]),
             calibration_window_days=float(m["calibration_window_days"]),
