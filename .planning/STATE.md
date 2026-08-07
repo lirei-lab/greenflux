@@ -1,18 +1,30 @@
 # Project State
 
 ## Current Position
-- **Phase**: 3 of 5 complete (review passed) (Phases 6-8 cut)
-- **Status**: Phase 3 complete — review passed (2 cycles)
-- **Last Activity**: Phase 3 review passed (2026-08-07)
+- **Phase**: 4 of 5 planned (Phases 6-8 cut)
+- **Status**: Phase 4 planned — 4 plans across 4 waves (affine decision rules)
+- **Last Activity**: Phase 4 planning (2026-08-07)
 
 ## Status
 
-Phase 3 complete — review passed after 2 review cycles (QA, Test Results Analyzer, Senior
-Developer all PASS).
+Phase 4 planned — 4 plans across 4 waves. Plan critique returned REWORK (1 blocker: the phase's
+value premise was not gated); the blocker and all cautions were applied as an auto-refine cycle.
 
 ## Last Activity
 
-Phase 3 review passed (2026-08-07).
+Phase 4 planning (2026-08-07).
+
+## Phase 4 Plan
+
+- Plan 04-01 (Wave 1): Affine decision-rule LP formulation behind `affine_rule` (defaults off),
+  causal mask, `scenario_disturbances` contract, bit-for-bit off-path tests, and the recorded
+  pre-Phase-4 two-stage reference (Task 0).
+- Plan 04-02 (Wave 2): Conditioned-ensemble wiring (carried `WeatherProcessState`, resolve
+  `_forecast_center` double-count and `path=None`) behind `use_weather_process`.
+- Plan 04-03 (Wave 3): `adaptive_mpc` closed-loop mode in `receding_horizon.MODES`, scored by the
+  harness on the same paths/seeds, with mode divergence and determinism.
+- Plan 04-04 (Wave 4): Parity/determinism gate — two-stage bit-for-bit vs the pre-edit reference,
+  affine stays LP, controlled decomposition arms, hard `adaptive_vs_stochastic_mpc_differ` gate.
 
 ## Phase 3 Results
 
@@ -138,4 +150,4 @@ silently degenerate to the incumbent; and both R6 arms must use the same sampler
 difference measures sampler-plus-planner rather than the planner alone.
 
 ## Next Action
-Run `/legion:plan 4` to plan Phase 4: Affine decision rules.
+Run `/legion:build` to execute Phase 4: Affine decision rules.
