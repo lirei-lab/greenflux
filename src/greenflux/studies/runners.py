@@ -25,6 +25,7 @@ from greenflux.analysis.macro_plant import (
     macro_yield_gain_from_response,
 )
 from greenflux.analysis.receding_horizon import (
+    MODES,
     MonteCarloResult,
     StepOutcome,
     WeekSetpoints,
@@ -262,14 +263,22 @@ def _mode_divergence(results: dict) -> dict:
             ("stochastic_mpc", "deterministic_mpc"),
             ("stochastic_mpc", "open_loop"),
             ("deterministic_mpc", "open_loop"),
+            ("adaptive_mpc", "stochastic_mpc"),
+            ("adaptive_mpc", "deterministic_mpc"),
         )
         if a in plans and b in plans
     }
     stochastic = plans.get("stochastic_mpc", [])
     saturated = sum(1 for _, light, _ in stochastic if light > 0.0)
+    adaptive_differs = (
+        "adaptive_mpc" in plans
+        and "stochastic_mpc" in plans
+        and plans["adaptive_mpc"] != plans["stochastic_mpc"]
+    )
     return {
         "plans_differ": pairs,
         "all_modes_identical": bool(pairs) and not any(pairs.values()),
+        "adaptive_vs_stochastic_mpc_differ": adaptive_differs,
         "committed_light_regimes_nonzero": saturated,
         "n_regimes": len(stochastic),
     }
@@ -335,12 +344,20 @@ def run_stochastic_mpc_study(
             degree_days=_degree_days(states, res.times_s, p.base_temperature_c),
         )
 
-    def make_plan_remaining(stochastic: bool, path=None):
+    def make_plan_remaining(mode: str, path=None):
+        if mode not in ("stochastic_mpc", "deterministic_mpc", "adaptive_mpc"):
+            raise ValueError(
+                f"unknown replanning mode '{mode}'; expected one of stochastic_mpc, "
+                "deterministic_mpc, adaptive_mpc"
+            )
         committed: list[WeekSetpoints] = []
         # The conditioned path carries the Phase 3 weather process (built once from the full
         # calibration season so the same sigmas govern state advance and ensemble draw).
         process = _weather_process(p, days) if p.use_weather_process else None
-        condition_outcome = {"conditioned": False}
+        adaptive = mode == "adaptive_mpc"
+        stochastic = mode != "deterministic_mpc"
+        # per-arm configuration — what actually ran, surfaced by _mode_summary, never silent
+        effective = {"conditioned": False, "adaptive_effective": "n/a"}
 
         def plan_remaining(week, initial_biomass, initial_degree_days) -> WeekSetpoints:
             remaining_days = days[week * p.regime_length_days :]
@@ -355,7 +372,7 @@ def run_stochastic_mpc_study(
                 scenarios, disturbances, conditioned = sample_conditioned_ensemble(
                     process, state, remaining_days, p, seed=p.seed + week, path=path
                 )
-                condition_outcome["conditioned"] = conditioned
+                effective["conditioned"] = conditioned
             else:
                 forecast_days = _forecast_center(remaining_days, path, week, p)
                 scenarios = _sample_planning_scenarios(forecast_days, p, seed=p.seed + week)
@@ -364,6 +381,15 @@ def run_stochastic_mpc_study(
                 # the mean-collapse cannot carry affine disturbances; _planning_inputs then
                 # deactivates affine_rule (the branch-selection rule)
                 disturbances = None
+            if adaptive:
+                # report what the adaptive mode actually used: "full" only when the affine LP,
+                # the conditioned ensemble, AND a realized path (conditioning) are all active.
+                if not p.affine_rule:
+                    effective["adaptive_effective"] = "plain_lp"
+                elif not p.use_weather_process or not effective["conditioned"]:
+                    effective["adaptive_effective"] = "incumbent_ensemble"
+                else:
+                    effective["adaptive_effective"] = "full"
             remaining = _remaining_offtake(
                 p.contracts,
                 week=week,
@@ -386,8 +412,10 @@ def run_stochastic_mpc_study(
                     light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
                 ),
                 replan_day=week * p.regime_length_days,
-                affine_rule=p.affine_rule,
-                scenario_disturbances=disturbances,
+                # the branch-selection rule: affine + disturbances apply ONLY on adaptive_mpc;
+                # the other modes use the conditioned ensemble (when configured) but never affine.
+                affine_rule=p.affine_rule if adaptive else False,
+                scenario_disturbances=disturbances if adaptive else None,
             )
             plan = solve_stochastic_plan(inputs)
             setpoints = WeekSetpoints(
@@ -398,9 +426,9 @@ def run_stochastic_mpc_study(
             committed.append(setpoints)
             return setpoints
 
-        # record the conditioning outcome so callers can report whether the process was active
-        # (never silently assumed) — per the 04-02 branch-selection rule.
-        plan_remaining.conditioned = condition_outcome
+        # record the per-arm configuration so callers can report whether the process was active
+        # and what the adaptive mode actually used (never silently assumed).
+        plan_remaining.effective = effective
         return plan_remaining
 
     def plan_open_loop():
@@ -433,22 +461,25 @@ def run_stochastic_mpc_study(
 
     modes = {}
     raw = {}
-    for mode, stochastic in (
-        ("open_loop", True),
-        ("stochastic_mpc", True),
-        ("deterministic_mpc", False),
-    ):
+    for mode in MODES:
+        plan_builder = make_plan_remaining(
+            "stochastic_mpc" if mode == "open_loop" else mode
+        )
         r = run_closed_loop(
             mode=mode,
             n_weeks=n_weeks,
             initial_state=_initial_crop_state(),
             plan_open_loop=plan_open_loop,
-            plan_remaining=make_plan_remaining(stochastic),
+            plan_remaining=plan_builder,
             step_week=step_week,
             **economics,
         )
         raw[mode] = r
         modes[mode] = _mode_summary(r)
+        # surface what actually ran (conditioned / adaptive_effective) per arm — never silent,
+        # so a path=None arm cannot be misreported as fully adaptive.
+        if hasattr(plan_builder, "effective"):
+            modes[mode]["plan_configuration"] = dict(plan_builder.effective)
 
     vof = modes["stochastic_mpc"]["realized_margin"] - modes["open_loop"]["realized_margin"]
     vos = (
@@ -669,21 +700,22 @@ def _run_cross_season(
         week_days=float(p.regime_length_days),
     )
     modes = {}
-    for mode, stochastic in (
-        ("open_loop", True),
-        ("stochastic_mpc", True),
-        ("deterministic_mpc", False),
-    ):
+    for mode in MODES:
+        plan_builder = make_plan_remaining(
+            "stochastic_mpc" if mode == "open_loop" else mode
+        )
         r = run_closed_loop(
             mode=mode,
             n_weeks=n_weeks,
             initial_state=_initial_crop_state(),
             plan_open_loop=plan_open_loop,
-            plan_remaining=make_plan_remaining(stochastic),
+            plan_remaining=plan_builder,
             step_week=step_week,
             **economics,
         )
         modes[mode] = _mode_summary(r)
+        if hasattr(plan_builder, "effective"):
+            modes[mode]["plan_configuration"] = dict(plan_builder.effective)
     return {
         "evaluation_forcing_source": p.evaluation_forcing_source,
         "modes": modes,

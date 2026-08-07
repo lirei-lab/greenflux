@@ -20,7 +20,7 @@ from greenflux.analysis.economics import (
     offtake_settlement,
 )
 
-MODES = ("open_loop", "stochastic_mpc", "deterministic_mpc")
+MODES = ("open_loop", "stochastic_mpc", "deterministic_mpc", "adaptive_mpc")
 
 #: Mirrors ``stochastic_planning.SETTLEMENTS`` — the planner and the scorer must agree, or the
 #: closed loop optimises one contract and is graded on another.
@@ -272,6 +272,10 @@ class MonteCarloResult:
     often a delivery date is missed, rather than how much money the average season made. On this
     repository's evidence that view survives plant changes that move the margin freely, so it is
     reported alongside the margin rather than derived from it.
+
+    ``adaptive_mpc`` (the affine-rule mode) is aggregated alongside the other modes
+    (per_mode_mean/std/worst, economics, reliability) but is NOT yet differenced here — the
+    value-of-multistage paired difference is Phase 5's measurement.
     """
 
     n_paths: int
@@ -365,15 +369,22 @@ def monte_carlo_modes(
     if not paths:
         raise ValueError("realized_paths must be non-empty")
 
-    runs = {"open_loop": [], "stochastic_mpc": [], "deterministic_mpc": []}
+    runs = {
+        "open_loop": [],
+        "stochastic_mpc": [],
+        "deterministic_mpc": [],
+        "adaptive_mpc": [],
+    }
     for path in paths:
         step_week = make_step_week(path)
         economics = economics_for_path(path)
-        for mode, stochastic in (
-            ("open_loop", True),
-            ("stochastic_mpc", True),
-            ("deterministic_mpc", False),
-        ):
+        for mode in MODES:
+            # open_loop never invokes plan_remaining (run_closed_loop uses the open schedule),
+            # so it is given a stochastic plan_remaining as a never-used stand-in; the adaptive
+            # and incumbent replanning modes pass their mode string to the planner builder.
+            plan_remaining = make_plan_remaining(
+                "stochastic_mpc" if mode == "open_loop" else mode, path
+            )
             r = run_closed_loop(
                 mode=mode,
                 n_weeks=n_weeks,
@@ -381,7 +392,7 @@ def monte_carlo_modes(
                 plan_open_loop=plan_open_loop,
                 # the planner gets a FORECAST of this path: sharp near-term, decaying to
                 # climatology. Non-anticipativity is preserved by the decay, not by ignorance.
-                plan_remaining=make_plan_remaining(stochastic, path),
+                plan_remaining=plan_remaining,
                 step_week=step_week,
                 **economics,
             )

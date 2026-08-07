@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import statistics
 
-MODES = ("open_loop", "stochastic_mpc", "deterministic_mpc")
+MODES = ("open_loop", "stochastic_mpc", "deterministic_mpc", "adaptive_mpc")
 
 
 def aggregate_physics_results(per_path: dict) -> dict:
@@ -27,7 +27,11 @@ def aggregate_physics_results(per_path: dict) -> dict:
     if not per_path:
         raise ValueError("per_path must be non-empty")
     order = sorted(per_path)
-    outcomes = {mode: [per_path[i][mode] for i in order] for mode in MODES}
+    # aggregate only the modes actually present in the payload, so the legacy 3-mode fixtures
+    # and the 4-mode physics runs both work; adaptive_mpc appears only when the worker ran it.
+    first = per_path[order[0]]
+    present = [m for m in MODES if m in first]
+    outcomes = {mode: [per_path[i][mode] for i in order] for mode in present}
     margins = {
         mode: [v if isinstance(v, (int, float)) else v["realized_margin"] for v in values]
         for mode, values in outcomes.items()
@@ -39,8 +43,14 @@ def aggregate_physics_results(per_path: dict) -> dict:
     def _se(xs):
         return statistics.pstdev(xs) / math.sqrt(len(xs)) if len(xs) > 1 else 0.0
 
-    feedback = [s - o for s, o in zip(margins["stochastic_mpc"], margins["open_loop"])]
-    stochastic = [s - d for s, d in zip(margins["stochastic_mpc"], margins["deterministic_mpc"])]
+    feedback = [
+        s - o
+        for s, o in zip(margins["stochastic_mpc"], margins["open_loop"])
+    ]
+    stochastic = [
+        s - d
+        for s, d in zip(margins["stochastic_mpc"], margins["deterministic_mpc"])
+    ]
     wins = sum(1 for x in stochastic if x >= 0.0)
     aggregated = {
         "n_paths": len(order),
@@ -147,6 +157,9 @@ def _run_one_path(payload):
         _sample_planning_scenarios,
         _build_study_unit,
         _study_calibration_profile,
+        _weather_process,
+        conditioned_state_at_week,
+        sample_conditioned_ensemble,
     )
 
     p = PlanningStudyParams.from_mapping(params_mapping)
@@ -211,15 +224,40 @@ def _run_one_path(payload):
         )
 
     # the planner never sees the realized path: it re-plans from its own belief + banked state
-    def make_plan_remaining(stochastic, forecast_path=None):
+    def make_plan_remaining(mode, forecast_path=None):
+        if mode not in ("stochastic_mpc", "deterministic_mpc", "adaptive_mpc"):
+            raise ValueError(
+                f"unknown replanning mode '{mode}'; expected one of stochastic_mpc, "
+                "deterministic_mpc, adaptive_mpc"
+            )
         committed = []
+        process = _weather_process(p, days) if p.use_weather_process else None
+        adaptive = mode == "adaptive_mpc"
+        stochastic = mode != "deterministic_mpc"
+        effective = {"conditioned": False, "adaptive_effective": "n/a"}
 
         def plan_remaining(week, banked_biomass, banked_dd):
             remaining_days = days[week * p.regime_length_days :]
-            centre = _forecast_center(remaining_days, forecast_path, week, p)
-            scenarios = _sample_planning_scenarios(centre, p, seed=p.seed + week)
+            disturbances = None
+            if p.use_weather_process:
+                state = conditioned_state_at_week(process, days, p, week=week, path=forecast_path)
+                scenarios, disturbances, conditioned = sample_conditioned_ensemble(
+                    process, state, remaining_days, p, seed=p.seed + week, path=forecast_path
+                )
+                effective["conditioned"] = conditioned
+            else:
+                centre = _forecast_center(remaining_days, forecast_path, week, p)
+                scenarios = _sample_planning_scenarios(centre, p, seed=p.seed + week)
             if not stochastic:
                 scenarios = (_mean_scenario(scenarios),)
+                disturbances = None
+            if adaptive:
+                if not p.affine_rule:
+                    effective["adaptive_effective"] = "plain_lp"
+                elif not p.use_weather_process or not effective["conditioned"]:
+                    effective["adaptive_effective"] = "incumbent_ensemble"
+                else:
+                    effective["adaptive_effective"] = "full"
             remaining = _remaining_offtake(
                 p.contracts,
                 week=week,
@@ -243,12 +281,15 @@ def _run_one_path(payload):
                         light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
                     ),
                     replan_day=week * p.regime_length_days,
+                    affine_rule=p.affine_rule if adaptive else False,
+                    scenario_disturbances=disturbances if adaptive else None,
                 )
             )
             setpoints = WeekSetpoints(plan.temperature_c[0], plan.light_w_m2[0], plan.co2_ppm[0])
             committed.append(setpoints)
             return setpoints
 
+        plan_remaining.effective = effective
         return plan_remaining
 
     def plan_open_loop():
@@ -280,18 +321,16 @@ def _run_one_path(payload):
         week_days=float(p.regime_length_days),
     )
     outcomes = {}
-    for mode, stochastic in (
-        ("open_loop", True),
-        ("stochastic_mpc", True),
-        ("deterministic_mpc", False),
-    ):
+    for mode in MODES:
         outcomes[mode] = _picklable_outcome(
             run_closed_loop(
                 mode=mode,
                 n_weeks=n_weeks,
                 initial_state=_initial_crop_state(),
                 plan_open_loop=plan_open_loop,
-                plan_remaining=make_plan_remaining(stochastic, path),
+                plan_remaining=make_plan_remaining(
+                    "stochastic_mpc" if mode == "open_loop" else mode, path
+                ),
                 step_week=step_week,
                 **economics,
             )

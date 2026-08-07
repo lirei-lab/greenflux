@@ -90,8 +90,8 @@ class MonteCarloModesTest(unittest.TestCase):
                                    gas_kwh_m2=0.0, degree_days=6.0)
             return step_week
 
-        def make_plan_remaining(stochastic, path=None):
-            light = 50.0 if stochastic else 30.0
+        def make_plan_remaining(mode, path=None):
+            light = 50.0 if mode != "deterministic_mpc" else 30.0
             return lambda week, b, dd: WeekSetpoints(16.0, light, 0.0)
 
         def plan_open_loop():
@@ -143,6 +143,76 @@ class MonteCarloModesTest(unittest.TestCase):
                      res.per_mode_std["deterministic_mpc"])
         self.assertGreater(spread, 0.0)
         self.assertLess(res.value_of_stochastic_in_loop_se, spread)
+
+    def test_monte_carlo_runs_four_modes(self):
+        """R5: the adaptive_mpc mode is scored by the same harness on the same realized paths."""
+
+        res = self._run([[0.6, 0.6], [0.4, 0.4]])
+        for mode in ("open_loop", "stochastic_mpc", "deterministic_mpc", "adaptive_mpc"):
+            self.assertIn(mode, res.per_mode_mean)
+            self.assertIn(mode, res.per_mode_std)
+
+
+class AdaptiveModeReportingTest(unittest.TestCase):
+    """The adaptive_mpc mode: scored by the same harness, and its divergence reported."""
+
+    def test_adaptive_mpc_is_scored_by_the_same_harness(self):
+        plan_open_loop, plan_remaining = _flat_planner()
+        res = run_closed_loop(
+            mode="adaptive_mpc", n_weeks=3, initial_state=None,
+            plan_open_loop=plan_open_loop, plan_remaining=plan_remaining,
+            step_week=_constant_plant([0.5, 0.5, 0.5]), **_offtake_economics())
+        self.assertEqual(res.mode, "adaptive_mpc")
+        self.assertEqual(res.status, "ok")
+        self.assertEqual(len(res.weekly_setpoints), 3)
+        # economics scoring shape matches the other modes
+        self.assertIsNotNone(res.economics)
+        self.assertEqual(len(res.per_delivery), 3)
+
+    @staticmethod
+    def _result(mode, lights):
+        from greenflux.analysis.receding_horizon import RecedingHorizonResult
+
+        return RecedingHorizonResult(
+            mode=mode,
+            realized_margin=0.0,
+            weekly_setpoints=tuple(WeekSetpoints(16.0, l, 0.0) for l in lights),
+            realized_biomass_kg_m2=0.0,
+            realized_gas_kwh_m2=0.0,
+            delivered_kg_m2=0.0,
+            shortfall_kg_m2=0.0,
+            status="ok",
+        )
+
+    def test_adaptive_mpc_commits_different_plans(self):
+        """R5 precondition: when the modes commit different plans, _mode_divergence says so."""
+
+        from greenflux.studies.runners import _mode_divergence
+
+        raw = {
+            "open_loop": self._result("open_loop", [0.0, 0.0, 0.0]),
+            "stochastic_mpc": self._result("stochastic_mpc", [40.0, 40.0, 40.0]),
+            "deterministic_mpc": self._result("deterministic_mpc", [30.0, 30.0, 30.0]),
+            "adaptive_mpc": self._result("adaptive_mpc", [50.0, 20.0, 10.0]),
+        }
+        divergence = _mode_divergence(raw)
+        self.assertTrue(divergence["adaptive_vs_stochastic_mpc_differ"])
+
+    def test_adaptive_identical_to_stochastic_is_reported_not_hidden(self):
+        """A measured 'not yet distinct' outcome is surfaced, not silently passed."""
+
+        from greenflux.studies.runners import _mode_divergence
+
+        raw = {
+            "open_loop": self._result("open_loop", [0.0, 0.0, 0.0]),
+            "stochastic_mpc": self._result("stochastic_mpc", [40.0, 40.0, 40.0]),
+            "deterministic_mpc": self._result("deterministic_mpc", [30.0, 30.0, 30.0]),
+            "adaptive_mpc": self._result("adaptive_mpc", [40.0, 40.0, 40.0]),
+        }
+        divergence = _mode_divergence(raw)
+        self.assertFalse(divergence["adaptive_vs_stochastic_mpc_differ"])
+        # the pair is still reported in plans_differ, so a reader can see it was compared
+        self.assertIn("adaptive_mpc__vs__stochastic_mpc", divergence["plans_differ"])
 
 
 def _offtake_economics(n_deliveries=3, quantity=0.5, tolerance=0.05):
@@ -361,7 +431,7 @@ if __name__ == "__main__":
 
 
 class SharedStepWeekStateTest(unittest.TestCase):
-    """monte_carlo_modes reuses ONE step_week across the three modes.
+    """monte_carlo_modes reuses ONE step_week across the four modes.
 
     Any cumulative state a plant keeps must therefore reset at week 0, or every mode after the
     first inherits the previous mode's season.
@@ -380,10 +450,12 @@ class SharedStepWeekStateTest(unittest.TestCase):
         monte_carlo_modes(
             realized_paths=[object()],
             make_step_week=make_step_week,
-            make_plan_remaining=lambda s, p=None: (lambda w, b, d: WeekSetpoints(16.0, 0.0, 0.0)),
+            make_plan_remaining=lambda mode, p=None: (
+                lambda w, b, d: WeekSetpoints(16.0, 0.0, 0.0)
+            ),
             plan_open_loop=lambda: (WeekSetpoints(16.0, 0.0, 0.0),) * 2,
             economics_for_path=lambda path: _economics(),
             n_weeks=2, initial_state=None)
 
-        # three modes x two weeks, and each mode must begin at week 0
-        self.assertEqual(starts, [0, 1, 0, 1, 0, 1])
+        # four modes x two weeks, and each mode must begin at week 0
+        self.assertEqual(starts, [0, 1, 0, 1, 0, 1, 0, 1])
