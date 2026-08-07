@@ -1,0 +1,170 @@
+{
+  "adaptive_vs_stochastic_mpc_differ": {
+    "closed_loop_days": 28,
+    "closed_loop_regime_days": 7,
+    "differ": true,
+    "mode_effective": {
+      "adaptive_mpc": {
+        "adaptive_effective": "full",
+        "conditioned": true
+      },
+      "stochastic_mpc": {
+        "adaptive_effective": "n/a",
+        "conditioned": true
+      }
+    },
+    "mode_plans": {
+      "adaptive_mpc": [
+        [
+          [
+            16.0,
+            29.020171,
+            -0.0
+          ],
+          [
+            16.0,
+            5.648852,
+            -0.0
+          ],
+          [
+            16.0,
+            59.597863,
+            -0.0
+          ],
+          [
+            16.0,
+            28.239635,
+            -0.0
+          ]
+        ],
+        [
+          [
+            16.0,
+            29.020171,
+            -0.0
+          ],
+          [
+            16.0,
+            14.8124,
+            -0.0
+          ],
+          [
+            16.0,
+            47.268538,
+            -0.0
+          ],
+          [
+            16.0,
+            25.380189,
+            -0.0
+          ]
+        ]
+      ],
+      "stochastic_mpc": [
+        [
+          [
+            16.0,
+            29.802763,
+            0.0
+          ],
+          [
+            16.0,
+            6.027202,
+            0.0
+          ],
+          [
+            16.0,
+            62.990186,
+            0.0
+          ],
+          [
+            16.0,
+            23.686371,
+            0.0
+          ]
+        ],
+        [
+          [
+            16.0,
+            29.802763,
+            0.0
+          ],
+          [
+            16.0,
+            15.72233,
+            0.0
+          ],
+          [
+            16.0,
+            51.507246,
+            0.0
+          ],
+          [
+            16.0,
+            20.481912,
+            0.0
+          ]
+        ]
+      ]
+    },
+    "n_realized_paths": 2
+  },
+  "affine_on_zero_equals_off": {
+    "equal": true,
+    "max_deviation_vs_off": 0.0
+  },
+  "affine_stays_lp": {
+    "b_norm_frobenius": 803.9326788929799,
+    "deterministic": true,
+    "expected_margin": -21.14724282969794,
+    "optimal": true,
+    "status": "optimal",
+    "wall_s": 94.18568277359009
+  },
+  "caveats": [
+    "1. The gate runs at the study's own n_scenarios and a reduced closed-loop horizon (28 days, 4 regimes) for tractability; it proves correctness and parity, not the VALUE of the adaptive mode \u2014 that is Phase 5 (R6) on the full configuration.",
+    "2. adaptive_vs_stochastic_mpc_differ is a hard gate: a false here is a BLOCKED verdict with escalation, because the phase's value premise ('the mechanism changes the committed plan') would be unverified on the real plant.",
+    "3. The day-0 persistence point (Phase 3) means the adaptive mode's near-term ensemble has ~zero cross-scenario temperature variance at n_observed>0 under skill; committed week-0 setpoints are a declared lower bound, not measured near-term certainty.",
+    "4. The two-stage reference (two_stage_reference.json, Plan 04-01) is the recorded pre-Phase-4 baseline; if the instance or the LP changes, two_stage_off_stable fails and the reference must be regenerated deliberately, not silently. The reference now records ALL four MacroCoefficients fields (Task 0 dropped heating_offset_c_per_light_w = 0.094; reconstructing it as 0.0 changed the solve from -22.82 to -29.88 \u2014 repaired by a deterministic full-pipeline re-capture, margin/plan bit-for-bit unchanged).",
+    "5. The controlled arms isolate the LP (affine) and ensemble contributions from RNG noise; the reported differ is only meaningful above the rng_noise_baseline.",
+    "6. The 4.7% target and the season-sigma sensitivity are unchanged from Plan 03-02; this gate does not re-open them.",
+    "7. The gate uses the recorded pre-Phase-4 coefficients (not a fresh simulator calibration) and a linear surrogate plant in the closed loop; the full measured yield response is Phase 5's configuration.",
+    "8. Determinism: every solver field (margins, per-regime levers, mode plans, status) is byte-identical across runs; only the ``wall_s`` timing fields vary run to run (wall-clock noise, not solver nondeterminism)."
+  ],
+  "controlled_arms": {
+    "affine_on_vs_off_same_ensemble_margin_delta": 1.6732600080529814,
+    "conditioned_vs_incumbent_same_planner_margin_delta": 0.31259332250358796,
+    "rng_noise_baseline_margin_delta": 0.8112272796201907
+  },
+  "provenance": {
+    "closed_loop_reduced_config": {
+      "days": 28,
+      "n_realized_paths": 2,
+      "regime_days": 7
+    },
+    "generated_by": "examples/run_affine_parity_gate.py",
+    "n_days": 112,
+    "n_scenarios": 20,
+    "phase": "04-affine-decision-rules",
+    "plan": "04-04",
+    "project_id": "greenlight_led_bleiswijk",
+    "reference": "outputs/planning/two_stage_reference.json",
+    "requirements": [
+      "R4",
+      "R5"
+    ],
+    "seed": 7,
+    "study": "studies/offtake_two_layer/study.json"
+  },
+  "scenarios_sha256": "e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065",
+  "status": "PASS",
+  "two_stage_off_stable": {
+    "deterministic": true,
+    "expected_margin": -22.820502837750922,
+    "lever_delta_vs_reference": 0.0,
+    "margin_delta_vs_reference": 0.0,
+    "matches_reference": true,
+    "wall_s": 0.9825937747955322
+  },
+  "verdict": "PASS"
+}

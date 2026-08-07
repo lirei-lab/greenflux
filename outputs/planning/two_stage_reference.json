@@ -1,10 +1,11 @@
 {
   "affine_rule": false,
-  "captured": "pre-Phase-4 (before any stochastic_planning.py edit)",
+  "captured": "pre-Phase-4 (before any stochastic_planning.py edit); coefficients repaired 2026-08-07 by full-pipeline re-capture to record the 4th field heating_offset_c_per_light_w (Task 0 recorded only 3 of 4; margin/plan bit-for-bit unchanged)",
   "coefficients": {
     "biomass_kg_per_co2_ppm": 0.0,
     "biomass_kg_per_light_mol": 0.0001455900525388776,
-    "gas_kwh_per_degreeday_m2": 0.13063542304170833
+    "gas_kwh_per_degreeday_m2": 0.13063542304170833,
+    "heating_offset_c_per_light_w": 0.094
   },
   "expected_margin": -22.820502837750922,
   "first_regime": {

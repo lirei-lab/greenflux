@@ -95,3 +95,6 @@ site/
 
 # Phase 4 pre-edit two-stage reference (Plan 04-01): the measuring-stick snapshot 04-04 diffs against.
 !outputs/planning/two_stage_reference.json
+
+# Phase 4 affine parity gate (Plan 04-04): the two-stage bit-for-bit and mode-divergence record.
+!outputs/planning/affine_parity_gate.json
