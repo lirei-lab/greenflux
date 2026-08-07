@@ -5,7 +5,7 @@
 - [x] Phase 1: Convexity gate and stage formulation
 - [x] Phase 2: Stage transition reformulation
 - [x] Phase 3: Stagewise weather process
-- [ ] Phase 4: Affine decision rules
+- [x] Phase 4: Affine decision rules
 - [ ] Phase 5: Value of multistage — the first number
 - ~~Phase 6: SDDP~~ — **CUT** (Phases 1 and 2 closed both routes to a convex stage problem)
 - ~~Phase 7: Exact validation reference~~ — **CUT** (its second arm was SDDP)
@@ -106,7 +106,8 @@ recoverable analytically from the CV table, and that its headline "ceiling" inte
 - Stays LP/conic and solves deterministically.
 - A new closed-loop mode is scored by the existing harness on the same paths and seeds.
 - The existing two-stage path is bit-for-bit unchanged when the option is off.
-**Plans**: 4
+**Plans**: 4 (all complete — 04-01 affine LP, 04-02 conditioned ensemble, 04-03 adaptive_mpc
+mode, 04-04 parity gate PASSED)
 
 ### Phase 5: Value of multistage — the first number
 **Goal**: Measure what going multistage is worth, before investing in SDDP.

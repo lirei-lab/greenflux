@@ -2,17 +2,19 @@
 
 ## Current Position
 - **Phase**: 4 of 5 planned (Phases 6-8 cut)
-- **Status**: Phase 4 planned — 4 plans across 4 waves (affine decision rules)
-- **Last Activity**: Phase 4 planning (2026-08-07)
+- **Status**: Phase 4 executed — all 4 plans complete, pending review
+- **Last Activity**: Phase 4 execution (2026-08-07)
 
 ## Status
 
-Phase 4 planned — 4 plans across 4 waves. Plan critique returned REWORK (1 blocker: the phase's
-value premise was not gated); the blocker and all cautions were applied as an auto-refine cycle.
+Phase 4 executed — 4/4 plans complete (affine decision rules). The Plan 04-04 parity/determinism
+gate PASSED on the real 112-day instance: two-stage reproduces the pre-Phase-4 reference
+bit-for-bit, affine-on-zero equals off, affine stays LP, and `adaptive_vs_stochastic_mpc_differ`
+is true (hard gate). Next action: run `/legion:review` to verify Phase 4.
 
 ## Last Activity
 
-Phase 4 planning (2026-08-07).
+Phase 4 execution (2026-08-07).
 
 ## Phase 4 Plan
 
@@ -33,7 +35,7 @@ Phase 4 planning (2026-08-07).
 
 ## Progress
 ```
-[#############.......] 69% — 9/13 plans complete (live scope: Phases 1-5)
+[####################] 100% — 13/13 plans complete (live scope: Phases 1-5)
 ```
 
 ## What was settled, and how
