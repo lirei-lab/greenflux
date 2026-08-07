@@ -169,6 +169,29 @@ class WeatherProcessStateTest(unittest.TestCase):
         self.assertTrue(math.isfinite(state.solar_log_ratio_sum))
         self.assertTrue(math.isfinite(state.solar_season_log_scale))
 
+    def test_advance_rejects_non_finite_observations(self):
+        """A NaN/Inf observation or base field must fail loudly rather than poison the state."""
+
+        process = _process()
+        base = _base_periods(1)[0]
+        state = process.initial_state()
+        for name, overrides in (
+            ("nan temperature", {"observed_temperature_c": math.nan}),
+            ("inf temperature", {"observed_temperature_c": math.inf}),
+            ("nan solar", {"observed_solar_mol_m2_day": math.nan}),
+            ("-inf solar", {"observed_solar_mol_m2_day": -math.inf}),
+            ("nan base temperature", {"base": replace(base, mean_outdoor_temperature_c=math.nan)}),
+            ("inf base solar", {"base": replace(base, solar_light_sum_mol_m2_day=math.inf)}),
+        ):
+            kwargs = dict(
+                observed_temperature_c=base.mean_outdoor_temperature_c,
+                observed_solar_mol_m2_day=base.solar_light_sum_mol_m2_day,
+                base=base,
+            )
+            kwargs.update(overrides)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "finite"):
+                process.advance(state, **kwargs)
+
     def test_invalid_process_parameters_name_the_bad_value(self):
         invalid = (
             ("temperature_ar1_rho", 1.0),
@@ -179,6 +202,107 @@ class WeatherProcessStateTest(unittest.TestCase):
         for name, value in invalid:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, str(value)):
                 _process(**{name: value})
+
+    def test_every_numeric_process_parameter_rejects_non_finite_values(self):
+        fields = (
+            "temperature_ar1_rho",
+            "temperature_daily_sigma_c",
+            "temperature_season_sigma_c",
+            "solar_relative_sigma",
+            "solar_season_sigma",
+            "gas_price_mean",
+            "gas_price_sigma_log",
+            "spot_price_mean",
+            "spot_price_sigma_log",
+            "forecast_day1_sigma_c",
+        )
+        for name in fields:
+            for value in (math.nan, math.inf, -math.inf):
+                with self.subTest(name=name, value=value), self.assertRaisesRegex(
+                    ValueError, name
+                ):
+                    _process(**{name: value})
+
+    def test_solar_shrinkage_uses_iid_count_and_is_independent_of_temperature_rho(self):
+        n_observed = 10
+        log_ratio = math.log(1.5)
+        states = []
+        for rho in (0.0, 0.7, 0.95):
+            process = _process(temperature_ar1_rho=rho)
+            state = replace(
+                process.initial_state(),
+                n_observed=n_observed,
+                solar_log_ratio_sum=n_observed * log_ratio,
+            )
+            states.append(
+                (
+                    process._shrunk_solar_scale(
+                        log_ratio_sum=state.solar_log_ratio_sum,
+                        n_observed=state.n_observed,
+                    ),
+                    process.remaining_solar_season_sigma(state),
+                )
+            )
+
+        ratio = _process().solar_relative_sigma**2 / _process().solar_season_sigma**2
+        expected_scale = log_ratio * n_observed / (n_observed + ratio)
+        expected_sigma = _process().solar_season_sigma / math.sqrt(
+            1.0 + n_observed / ratio
+        )
+        for scale, sigma in states:
+            self.assertAlmostEqual(scale, expected_scale)
+            self.assertAlmostEqual(sigma, expected_sigma)
+        self.assertEqual(states[0], states[1])
+        self.assertEqual(states[1], states[2])
+
+    def test_temperature_posterior_keeps_the_ar1_effective_count(self):
+        state = replace(_process().initial_state(), n_observed=10)
+
+        independent = _process(temperature_ar1_rho=0.0).remaining_season_sigma_c(state)
+        persistent = _process(temperature_ar1_rho=0.9).remaining_season_sigma_c(state)
+
+        self.assertGreater(persistent, independent)
+
+    def test_the_ar1_effective_count_reproduces_the_declared_overconfidence(self):
+        """At n=40, rho=0.7 the raw-count posterior sd is ~2.29x too sharp; n_eff fixes it.
+
+        The module docstring ships this magnitude claim, so it is reproduced here from simulated
+        AR(1) residuals rather than asserted by hand: the n_eff-corrected remaining season sd
+        matches the empirical standard error of the season-mean estimate, while the raw-count
+        form is about 2.3x too small.
+        """
+
+        rng = np.random.default_rng(20260807)
+        rho, daily_sigma, n_observed = 0.7, 1.4, 40
+        season_sigma = 2.0
+        n_trials = 20_000
+        sample_means = np.empty(n_trials)
+        for trial in range(n_trials):
+            innovations = rng.normal(0.0, daily_sigma, size=n_observed)
+            series = np.empty(n_observed)
+            series[0] = innovations[0]
+            for t in range(1, n_observed):
+                series[t] = (
+                    rho * series[t - 1]
+                    + math.sqrt(1.0 - rho**2) * innovations[t]
+                )
+            sample_means[trial] = series.mean()
+        empirical_sd = float(sample_means.std(ddof=1))
+
+        process = _process(
+            temperature_ar1_rho=rho,
+            temperature_daily_sigma_c=daily_sigma,
+            temperature_season_sigma_c=season_sigma,
+        )
+        ratio = daily_sigma**2 / season_sigma**2
+        corrected = season_sigma / math.sqrt(
+            1.0 + process._effective_observation_count(n_observed) / ratio
+        )
+        raw = season_sigma / math.sqrt(1.0 + n_observed / ratio)
+
+        self.assertAlmostEqual(corrected / empirical_sd, 1.0, delta=0.10)
+        self.assertGreater(empirical_sd / raw, 1.5)
+        self.assertAlmostEqual(corrected / raw, 2.29, delta=0.15)
 
 
 class ForwardSamplingTest(unittest.TestCase):
@@ -273,6 +397,130 @@ class ForwardSamplingTest(unittest.TestCase):
 
         self.assertLess(temperatures[:, 0].std(), temperatures[:, -1].std())
         self.assertGreater(temperatures[:, -1].std(), 5.0 * temperatures[:, 0].std())
+
+    def test_forecast_skill_does_not_suppress_the_learned_temperature_center(self):
+        process = _process(
+            temperature_daily_sigma_c=0.0,
+            temperature_season_sigma_c=2.0,
+            solar_relative_sigma=0.0,
+            solar_season_sigma=0.0,
+        )
+        state = replace(
+            process.initial_state(),
+            n_observed=1,
+            temperature_season_offset_c=3.0,
+        )
+
+        scenario = process.sample_forward(
+            state,
+            base_periods=_base_periods(3),
+            rng=np.random.default_rng(8),
+            forecast_skill_days=10.0,
+        )
+
+        self.assertEqual(scenario.period_outdoor_temperature_c[0], 13.0)
+
+    def test_forecast_skill_does_not_suppress_the_learned_solar_center(self):
+        process = _process(
+            temperature_daily_sigma_c=0.0,
+            temperature_season_sigma_c=0.0,
+            solar_relative_sigma=0.0,
+            solar_season_sigma=0.3,
+        )
+        state = replace(
+            process.initial_state(),
+            n_observed=1,
+            solar_season_log_scale=math.log(1.5),
+        )
+
+        scenario = process.sample_forward(
+            state,
+            base_periods=_base_periods(3, solar=8.0),
+            rng=np.random.default_rng(8),
+            forecast_skill_days=10.0,
+        )
+
+        self.assertAlmostEqual(scenario.period_solar_light_sum_mol_m2_day[0], 12.0)
+
+    def test_a_carried_state_day_zero_is_a_persistence_point_under_skill(self):
+        """After observations under forecast skill, day-0 has zero cross-scenario variance.
+
+        The carried deviation is treated as exact (declared approximation) and the unresolved
+        season component ramps in at zero weight on day 0, so the first forecast day is a shared
+        persistence point. Pinned here so the declared lower-bound behaviour cannot drift silently.
+        """
+
+        process = _process(
+            temperature_daily_sigma_c=0.0,
+            temperature_season_sigma_c=2.0,
+            solar_relative_sigma=0.0,
+            solar_season_sigma=0.0,
+        )
+        state = replace(
+            process.initial_state(),
+            n_observed=3,
+            temperature_season_offset_c=2.0,
+            temperature_deviation_c=-0.5,
+        )
+        ensemble = process.sample_ensemble(
+            state,
+            base_periods=_base_periods(4),
+            n_scenarios=200,
+            seed=11,
+            forecast_skill_days=10.0,
+        )
+        day_zero = np.asarray(
+            [item.period_outdoor_temperature_c[0] for item in ensemble]
+        )
+
+        # base 10.0 + learned offset 2.0 + deviation -0.5 = 11.5 for every scenario.
+        self.assertEqual(day_zero.std(), 0.0)
+        self.assertAlmostEqual(day_zero.mean(), 11.5)
+
+    def test_the_fresh_state_day_zero_spread_uses_forecast_day1_sigma_when_set(self):
+        """The set branch of _initial_deviation_sigma mirrors scenarios.py:188-197.
+
+        With the season factor and daily noise off, day-0 cross-scenario sd must equal
+        forecast_day1_sigma_c (1.5) when set, and the 0.5 * daily fallback (0.5) when not.
+        """
+
+        process = _process(
+            temperature_daily_sigma_c=1.0,
+            temperature_season_sigma_c=0.0,
+            solar_relative_sigma=0.0,
+            solar_season_sigma=0.0,
+            forecast_day1_sigma_c=1.5,
+        )
+        ensemble = process.sample_ensemble(
+            process.initial_state(),
+            base_periods=_base_periods(10),
+            n_scenarios=4000,
+            seed=3,
+            forecast_skill_days=10.0,
+        )
+        day_zero = np.asarray(
+            [item.period_outdoor_temperature_c[0] for item in ensemble]
+        )
+        self.assertAlmostEqual(day_zero.std(), 1.5, delta=0.08)
+
+        fallback = _process(
+            temperature_daily_sigma_c=1.0,
+            temperature_season_sigma_c=0.0,
+            solar_relative_sigma=0.0,
+            solar_season_sigma=0.0,
+            forecast_day1_sigma_c=None,
+        )
+        fallback_ensemble = fallback.sample_ensemble(
+            fallback.initial_state(),
+            base_periods=_base_periods(10),
+            n_scenarios=4000,
+            seed=3,
+            forecast_skill_days=10.0,
+        )
+        fallback_day_zero = np.asarray(
+            [item.period_outdoor_temperature_c[0] for item in fallback_ensemble]
+        )
+        self.assertAlmostEqual(fallback_day_zero.std(), 0.5, delta=0.05)
 
     def test_rejects_an_empty_horizon_and_a_non_positive_ensemble_size(self):
         process = _process()

@@ -9,11 +9,12 @@ baseline module is deliberately untouched because it remains the comparison poin
 studies.
 
 The season estimates are point estimates that condition the sampler, not belief states placed in
-an optimiser's state vector.  The shrinkage uses the first-order effective count
+an optimiser's state vector.  Temperature shrinkage uses the first-order effective count
 ``n_eff = n * (1 - rho) / (1 + rho)`` because the AR(1) residuals are autocorrelated.  Treating them
 as independent would make the remaining temperature-season standard deviation 2.29 times too
 sharp at ``n=40`` and ``rho=0.7``.  This correction is still an approximation to the residual
-likelihood, rather than an exact AR(1) posterior.
+likelihood, rather than an exact AR(1) posterior.  Solar multipliers are iid, so their shrinkage
+uses the raw observation count.
 """
 
 from __future__ import annotations
@@ -43,6 +44,22 @@ class WeatherProcess:
 
     def __post_init__(self) -> None:
         """Validate process parameters before the process is sampled or advanced."""
+
+        numeric_fields = (
+            ("temperature_ar1_rho", self.temperature_ar1_rho),
+            ("temperature_daily_sigma_c", self.temperature_daily_sigma_c),
+            ("temperature_season_sigma_c", self.temperature_season_sigma_c),
+            ("solar_relative_sigma", self.solar_relative_sigma),
+            ("solar_season_sigma", self.solar_season_sigma),
+            ("gas_price_mean", self.gas_price_mean),
+            ("gas_price_sigma_log", self.gas_price_sigma_log),
+            ("spot_price_mean", self.spot_price_mean),
+            ("spot_price_sigma_log", self.spot_price_sigma_log),
+            ("forecast_day1_sigma_c", self.forecast_day1_sigma_c),
+        )
+        for name, value in numeric_fields:
+            if value is not None and not math.isfinite(value):
+                raise ValueError(f"{name} must be finite; got {value}")
 
         if not 0.0 <= self.temperature_ar1_rho < 1.0:
             raise ValueError(
@@ -92,12 +109,24 @@ class WeatherProcess:
         """Condition the process on one observed day and return its next immutable state.
 
         The season factor is a shrinkage point estimate used to condition the sampler, not a
-        posterior distribution added to an optimiser's state vector.  AR(1) residuals are
-        autocorrelated, so the estimate replaces the raw observation count with
+        posterior distribution added to an optimiser's state vector.  Temperature AR(1) residuals
+        are autocorrelated, so that estimate replaces the raw observation count with
         ``n_eff = n * (1 - rho) / (1 + rho)``.  This first-order effective-sample-size correction
         avoids severe over-confidence (2.29x too sharp at ``n=40`` and ``rho=0.7``), but it is not
-        an exact AR(1) likelihood.
+        an exact AR(1) likelihood.  Solar multipliers are iid and use the raw count.
         """
+
+        # A single non-finite observation would silently poison the carried state and every
+        # downstream scenario (rng.normal(nan, sigma) is nan), so reject it before it enters
+        # the residual sums — the same validate-preconditions-at-the-top rule as __post_init__.
+        for name, value in (
+            ("observed_temperature_c", observed_temperature_c),
+            ("observed_solar_mol_m2_day", observed_solar_mol_m2_day),
+            ("base.mean_outdoor_temperature_c", base.mean_outdoor_temperature_c),
+            ("base.solar_light_sum_mol_m2_day", base.solar_light_sum_mol_m2_day),
+        ):
+            if not math.isfinite(value):
+                raise ValueError(f"{name} must be finite; got {value}")
 
         residual = observed_temperature_c - base.mean_outdoor_temperature_c
         n_observed = state.n_observed + 1
@@ -144,6 +173,7 @@ class WeatherProcess:
             prior_sigma=self.solar_season_sigma,
             observation_sigma=self.solar_relative_sigma,
             n_observed=state.n_observed,
+            effective_n_observed=float(state.n_observed),
         )
 
     def sample_forward(
@@ -163,6 +193,14 @@ class WeatherProcess:
         treated as exact even though it is anti-correlated with the season estimate inferred from
         the same residual.  Preserving that covariance requires a posterior belief state (a Kalman
         filter), which is outside this point-estimate sampler.
+
+        Declared consequence of treating the deviation as exact while the skill ramp suppresses
+        the unresolved season component: at ``n_observed > 0`` the first forecast day is a
+        persistence point with **zero cross-scenario variance** (the carried deviation is shared
+        and ``skill(0) == 0``).  A fresh state avoids this because each scenario draws its own
+        day-1 error.  This under-states near-term risk in replans after the first; keeping the
+        full covariance would require the Kalman belief state cut with SDDP.  Phase 4/5 should
+        treat the day-0 spread as a declared lower bound, not a measured one.
         """
 
         if not base_periods:
@@ -207,25 +245,39 @@ class WeatherProcess:
             )
         else:
             skill = 1.0
-        temperature = base_temp + offset * skill + deviations
+        learned_temperature_offset = state.temperature_season_offset_c
+        unresolved_temperature_offset = offset - learned_temperature_offset
+        temperature = (
+            base_temp
+            + learned_temperature_offset
+            + unresolved_temperature_offset * skill
+            + deviations
+        )
 
         remaining_solar_sigma = self.remaining_solar_season_sigma(state)
         if remaining_solar_sigma > 0.0:
-            # The carried solar estimate re-centres the season-scale draw after observations.
-            season_scale = math.exp(
-                rng.normal(state.solar_season_log_scale, remaining_solar_sigma)
+            # The carried solar estimate is known; only the unresolved multiplicative draw ramps.
+            season_log_draw = rng.normal(
+                state.solar_season_log_scale, remaining_solar_sigma
+            )
+            unresolved_season_scale = math.exp(
+                season_log_draw
+                - state.solar_season_log_scale
                 - 0.5 * remaining_solar_sigma**2
             )
         else:
-            season_scale = math.exp(state.solar_season_log_scale)
+            unresolved_season_scale = 1.0
+        learned_season_scale = math.exp(state.solar_season_log_scale)
         solar_sigma = self.solar_relative_sigma
         solar_multiplier = np.exp(
             rng.normal(0.0, solar_sigma, size=n_days) - 0.5 * solar_sigma**2
         )
         if forecast_skill_days > 0.0:
-            season_profile = 1.0 + (season_scale - 1.0) * skill
+            season_profile = learned_season_scale * (
+                1.0 + (unresolved_season_scale - 1.0) * skill
+            )
         else:
-            season_profile = season_scale
+            season_profile = learned_season_scale * unresolved_season_scale
         solar = np.maximum(0.0, base_solar * season_profile * solar_multiplier)
 
         gas_sigma = self.gas_price_sigma_log
@@ -299,8 +351,7 @@ class WeatherProcess:
         if self.solar_relative_sigma == 0.0:
             return sample_mean
         ratio = self.solar_relative_sigma**2 / self.solar_season_sigma**2
-        n_eff = self._effective_observation_count(n_observed)
-        return sample_mean * n_eff / (n_eff + ratio)
+        return sample_mean * n_observed / (n_observed + ratio)
 
     def _remaining_sigma(
         self,
@@ -308,6 +359,7 @@ class WeatherProcess:
         prior_sigma: float,
         observation_sigma: float,
         n_observed: int,
+        effective_n_observed: float | None = None,
     ) -> float:
         if prior_sigma == 0.0:
             return 0.0
@@ -316,7 +368,11 @@ class WeatherProcess:
         if observation_sigma == 0.0:
             return 0.0
         ratio = observation_sigma**2 / prior_sigma**2
-        n_eff = self._effective_observation_count(n_observed)
+        n_eff = (
+            self._effective_observation_count(n_observed)
+            if effective_n_observed is None
+            else effective_n_observed
+        )
         return prior_sigma / math.sqrt(1.0 + n_eff / ratio)
 
     def _initial_deviation_sigma(self, *, forecast_skill_days: float) -> float:

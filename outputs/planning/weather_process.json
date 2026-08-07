@@ -6,7 +6,8 @@
     "4. offset_hat is pinned at its prior because Phase 3 has no realized path. The curve describes shrinking remaining uncertainty with observation count, not movement of the estimate.",
     "5. estimate_weather_variability returns std(diff)/sqrt(2), which under AR(1) equals sigma*sqrt(1-rho), or 0.548*sigma at rho=0.7. Both samplers consume it as marginal sd, understating stagewise sd by about 1.83x. The floor is reported under both scalings without changing scenarios.py.",
     "6. Heating degree days clip at max(0, base-T), and 23 of 112 base days exceed the 10 C base. Component variances therefore need not add exactly; a small control residual is partly a clipping artefact, not proof of independence.",
-    "7. The fixed 4,000-scenario ensemble has Monte Carlo error. Common seeds reduce comparison noise, but the displayed values are estimates rather than identities."
+    "7. The fixed 4,000-scenario ensemble has Monte Carlo error. Common seeds reduce comparison noise, but the displayed values are estimates rather than identities.",
+    "8. advance floors zero solar observations at the smallest positive float (2^-1022, the smallest normal double), so a single genuinely 0-solar realized day in Phase 4 contributes a log-ratio near -710 and would dominate the solar season estimate. Phase 3 never hits this because the observation equals the base; the realized path Phase 4 feeds in may."
   ],
   "estimated_from_data": {
     "ar1_rho": 0.7,
@@ -17,11 +18,11 @@
     "temperature_daily_sigma_c_diff_based": 1.486905620011243
   },
   "hdd_cv_target": {
-    "achieved_cv_season_only": 0.04696815585421061,
+    "achieved_cv_season_only": 0.04701362063495349,
     "alternative_total_spread_reading": "Infeasible on this instance because the stagewise-only floor already exceeds the target.",
     "bracket_cv_season_only": [
-      0.0033825685187198855,
-      0.5902628941059183
+      1.8305766357200738e-16,
+      0.5904800432512306
     ],
     "bracket_temperature_season_sigma_c": [
       0.0,
@@ -32,7 +33,7 @@
     "max_iterations": 60,
     "relative_tolerance": 0.001,
     "root_bracketed": true,
-    "solved_temperature_season_sigma_c": 0.3509521484375,
+    "solved_temperature_season_sigma_c": 0.3521728515625,
     "target_cv": 0.047,
     "target_description": "external interannual heating-degree-day dispersion assumption",
     "verified_from_repository_data": false,
@@ -41,7 +42,9 @@
   "phase_5_handoff": {
     "both_arms_same_sampler": true,
     "both_arms_same_sampler_reason": "R6 is a paired difference between planning modes. If only the affine arm uses WeatherProcess, the result measures sampler-plus-planner. sample_scenarios remains the reproducibility anchor for published runs, not one arm of R6.",
-    "forecast_center_double_count_reason": "blend_forecast_center already re-centres the base on the realized path while sample_forward shifts by offset_hat. Phase 4 must choose one so an observation does not move the mean twice.",
+    "day0_persistence_point_reason": "At n_observed > 0 under forecast skill, sample_forward's first forecast day is a persistence point with zero cross-scenario variance \u2014 a declared approximation (docstring) pinned by test_a_carried_state_day_zero_is_a_persistence_point_under_skill. Phase 5's R6 near-term hedging should treat day-0 spread as a lower bound, not a measured one.",
+    "day0_persistence_point_risk": true,
+    "forecast_center_double_count_reason": "blend_forecast_center already re-centres the base on the realized path while sample_forward applies the learned offset_hat at full strength at every lead (it is no longer skill-ramped). Phase 4 must choose one so an observation does not move the mean twice.",
     "forecast_center_double_count_risk": true,
     "path_none_call_sites": [
       "src/greenflux/studies/runners.py:411",
@@ -51,7 +54,7 @@
     "sensitivity_reason": "Report R6 across this range rather than one point: the calibrated value derives from an unsourced target and asymmetric 95/19 per-kg penalties make hedging cost scale with spread. The 0.0 arm falsifies season-factor-only learning claims.",
     "sensitivity_sigmas": [
       0.0,
-      0.3509521484375,
+      0.3521728515625,
       1.0,
       2.0
     ]
@@ -76,7 +79,7 @@
   "season_share_over_season": [
     {
       "control_passed": true,
-      "control_residual": 0.007681890535998025,
+      "control_residual": 0.007711851242058892,
       "control_tolerance": 0.05,
       "interpretation": "Remaining uncertainty after this observation count; the estimate itself does not move because Phase 3 has no separate realized path.",
       "n_observed": 0,
@@ -84,14 +87,14 @@
       "offset_hat_temperature_c": 0.0,
       "remaining_days": 112,
       "replan_day": 0,
-      "season_share": 0.4538900494762735,
-      "var_season": 847.3597149976317,
+      "season_share": 0.45561093583476503,
+      "var_season": 853.2611815584628,
       "var_stagewise": 1019.5235003876095,
-      "var_total": 1852.6513505092603
+      "var_total": 1858.4525721690827
     },
     {
       "control_passed": true,
-      "control_residual": 0.0030285564614751528,
+      "control_residual": 0.0030487015683200464,
       "control_tolerance": 0.05,
       "interpretation": "Remaining uncertainty after this observation count; the estimate itself does not move because Phase 3 has no separate realized path.",
       "n_observed": 14,
@@ -99,14 +102,14 @@
       "offset_hat_temperature_c": 0.0,
       "remaining_days": 98,
       "replan_day": 14,
-      "season_share": 0.4055720733311071,
-      "var_season": 641.4281323905469,
+      "season_share": 0.40703949961584346,
+      "var_season": 645.3420392880363,
       "var_stagewise": 940.1110675900395,
-      "var_total": 1576.7638815389312
+      "var_total": 1580.6342248378721
     },
     {
       "control_passed": true,
-      "control_residual": 0.006957979815123889,
+      "control_residual": 0.006982955056744606,
       "control_tolerance": 0.05,
       "interpretation": "Remaining uncertainty after this observation count; the estimate itself does not move because Phase 3 has no separate realized path.",
       "n_observed": 28,
@@ -114,14 +117,14 @@
       "offset_hat_temperature_c": 0.0,
       "remaining_days": 84,
       "replan_day": 28,
-      "season_share": 0.3353775071664819,
-      "var_season": 451.8533070261366,
+      "season_share": 0.3365889024976105,
+      "var_season": 454.31348596477636,
       "var_stagewise": 895.4442826176314,
-      "var_total": 1337.9878968645046
+      "var_total": 1340.3978307719692
     },
     {
       "control_passed": true,
-      "control_residual": 0.014411301382741177,
+      "control_residual": 0.01443088942905283,
       "control_tolerance": 0.05,
       "interpretation": "Remaining uncertainty after this observation count; the estimate itself does not move because Phase 3 has no separate realized path.",
       "n_observed": 56,
@@ -129,10 +132,10 @@
       "offset_hat_temperature_c": 0.0,
       "remaining_days": 56,
       "replan_day": 56,
-      "season_share": 0.201916041117681,
-      "var_season": 164.6832468061134,
+      "season_share": 0.20263784104286608,
+      "var_season": 165.42155860629165,
       "var_stagewise": 650.9193467002266,
-      "var_total": 804.0156812080015
+      "var_total": 804.7279650228074
     }
   ],
   "spread_table": [

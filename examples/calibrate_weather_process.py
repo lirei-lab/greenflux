@@ -16,19 +16,19 @@ added.
      2.00        0.261939          0.261139            0.050855
 
     stagewise floor at sigma=0: 0.0508552368 against 0.047; exceeds=True
-    calibrated season sigma: 0.3509521484375 C (0.351 C rounded)
-    achieved season-only CV: 0.0469681559
+    calibrated season sigma: 0.3521728515625 C (0.352 C rounded)
+    achieved season-only CV: 0.0470136206
 
 The share of forecast spread attributable to the season factor declines as observations consume
 the prior. Every additivity control passes its fixed 0.05 tolerance:
 
     replan day   season share   control residual   passed
-         0          0.453890         0.007682       True
-        14          0.405572         0.003029       True
-        28          0.335378         0.006958       True
-        56          0.201916         0.014411       True
+         0          0.455611         0.007712       True
+        14          0.407039         0.003049       True
+        28          0.336589         0.006983       True
+        56          0.202638         0.014431       True
 
-Phase 5 handoff: sensitivity sigmas are ``[0.0, 0.3509521484375, 1.0, 2.0]``.
+Phase 5 handoff: sensitivity sigmas are ``[0.0, 0.3521728515625, 1.0, 2.0]``.
 Phase 5 handoff: both arms must use the same sampler; otherwise R6 measures sampler-plus-planner.
 Phase 5 handoff: resolve ``_forecast_center`` mean-shift double-counting and the ``path=None`` call
 sites at ``runners.py:411`` and ``runners.py:647`` before integrating the process.
@@ -298,11 +298,18 @@ def _calibrate_season(
     """Bisect season sigma until the season-only HDD CV reproduces the declared target."""
 
     def evaluate(sigma_c: float) -> float:
-        process = _process(
-            p,
-            temperature_daily_sigma_c=0.0,
-            temperature_season_sigma_c=sigma_c,
-            solar_relative_sigma=solar_relative_sigma,
+        process = replace(
+            _process(
+                p,
+                temperature_daily_sigma_c=0.0,
+                temperature_season_sigma_c=sigma_c,
+                solar_relative_sigma=solar_relative_sigma,
+            ),
+            # Match _ablation_ensembles' season-only arm: zero the day-1 forecast error so the
+            # calibrated season-only CV is directly comparable to the spread table's
+            # cv_season_only. Keeping forecast_day1_sigma_c here would mix a transient/stagewise
+            # error into the season component and the two definitions would drift apart.
+            forecast_day1_sigma_c=0.0,
         )
         values = _sample_hdd(
             process,
@@ -526,8 +533,17 @@ def _payload(
         "forecast_center_double_count_risk": True,
         "forecast_center_double_count_reason": (
             "blend_forecast_center already re-centres the base on the realized path while "
-            "sample_forward shifts by offset_hat. Phase 4 must choose one so an observation does "
+            "sample_forward applies the learned offset_hat at full strength at every lead "
+            "(it is no longer skill-ramped). Phase 4 must choose one so an observation does "
             "not move the mean twice."
+        ),
+        "day0_persistence_point_risk": True,
+        "day0_persistence_point_reason": (
+            "At n_observed > 0 under forecast skill, sample_forward's first forecast day is a "
+            "persistence point with zero cross-scenario variance — a declared approximation "
+            "(docstring) pinned by test_a_carried_state_day_zero_is_a_persistence_point_under_skill. "
+            "Phase 5's R6 near-term hedging should treat day-0 spread as a lower bound, not a "
+            "measured one."
         ),
         "path_none_call_sites": [
             "src/greenflux/studies/runners.py:411",
@@ -589,6 +605,11 @@ def _payload(
             "residual is partly a clipping artefact, not proof of independence.",
             "7. The fixed 4,000-scenario ensemble has Monte Carlo error. Common seeds reduce "
             "comparison noise, but the displayed values are estimates rather than identities.",
+            "8. advance floors zero solar observations at the smallest positive float "
+            "(2^-1022, the smallest normal double), so a single genuinely 0-solar realized day in "
+            "Phase 4 contributes a log-ratio near -710 and would dominate the solar season "
+            "estimate. Phase 3 never hits this because the observation equals the base; the "
+            "realized path Phase 4 feeds in may.",
         ],
     }
     if blockers:
