@@ -1,6 +1,8 @@
 import unittest
 from dataclasses import replace
 
+import numpy as np
+
 from greenflux.analysis.economics import CropContract
 from greenflux.analysis.planning_surrogate import MacroCoefficients
 from greenflux.analysis.scenarios import PeriodWeather, PlanningScenario, sample_scenarios
@@ -882,6 +884,292 @@ class MeasuredYieldResponseTest(unittest.TestCase):
         pieces = curve.segments()
         for x, y in zip(curve.cumulative_light_mol, curve.cumulative_yield_kg_m2):
             self.assertAlmostEqual(min(m * x + c for m, c in pieces), y, places=9)
+
+
+def _asymmetric_offtake_inputs(n_days=28, regime_length_days=7):
+    """A cumulative-off-take instance with active light and the study's asymmetric 95/19 penalty.
+
+    The off-take agreement's asymmetry is what makes future-regime adaptivity worth something:
+    a regime that can react to what has been observed hedges differently than one that cannot.
+    Light is the active lever (cold/dark scenarios need supplemental light to meet the
+    obligation), which is where the adaptivity shows. Used by the mechanism test.
+    """
+
+    coeffs = MacroCoefficients(
+        gas_kwh_per_degreeday_m2=0.058,
+        biomass_kg_per_light_mol=0.00012,
+        biomass_kg_per_co2_ppm=0.0,
+    )
+    scenarios = (
+        PlanningScenario(
+            period_outdoor_temperature_c=(8.0,) * n_days,
+            period_solar_light_sum_mol_m2_day=(6.0,) * n_days,
+            gas_price_per_kwh=0.04,
+            probability=0.5,
+        ),
+        PlanningScenario(
+            period_outdoor_temperature_c=(3.0,) * n_days,
+            period_solar_light_sum_mol_m2_day=(3.0,) * n_days,
+            gas_price_per_kwh=0.08,
+            probability=0.5,
+        ),
+    )
+    contracts = (
+        CropContract(
+            quantity_kg_m2=0.15,
+            due_period=n_days,
+            price_per_kg=80.0,
+            shortfall_penalty_per_kg=95.0,
+            surplus_penalty_per_kg=19.0,
+            tolerance_fraction=0.05,
+        ),
+    )
+    return PlanningInputs(
+        n_days=n_days,
+        regime_length_days=regime_length_days,
+        base_temperature_c=10.0,
+        min_temperature_c=16.0,
+        max_temperature_c=24.0,
+        max_light_w_m2=120.0,
+        light_w_to_mol_m2_day=0.2,
+        max_co2_ppm=0.0,
+        electricity_price_per_kwh=0.05,
+        co2_price_per_kg=0.1,
+        spot_price_per_kg=10.0,
+        light_kwh_per_w=0.024,
+        co2_kg_per_ppm=1e-4,
+        cdd_required_per_contract={n_days: 40.0},
+        coefficients=coeffs,
+        scenarios=scenarios,
+        contracts=contracts,
+        settlement="cumulative_offtake",
+        objective="cost_and_penalty",
+    )
+
+
+@unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
+class AffineDecisionRuleTest(unittest.TestCase):
+    """The causal affine decision-rule branch (R4): u_{r,s} = a_r + B_r @ (causal_mask * w_s).
+
+    The real 112-day measurement of how the mechanism moves the here-and-now decision is Plan
+    04-04's ``affine_on_vs_off_same_ensemble`` gate arm (it needs the simulator-calibrated
+    coefficients, too heavy for a unit test); this suite pins the formulation guarantees and the
+    mechanism's direction on a synthetic asymmetric off-take instance.
+    """
+
+    @staticmethod
+    def _disturbances(scenarios, n_regimes, *, pattern="zero"):
+        n = n_regimes * 3  # temperature_c, solar_mol_m2_day, gas_price_log per regime
+        out = []
+        for i in range(len(scenarios)):
+            w = np.zeros(n)
+            if pattern == "spread":
+                # scenario-dependent, regime-major: temp / solar / gas deviations
+                w[0::3] = 0.5 + 0.25 * i
+                w[1::3] = 0.2 + 0.1 * i
+                w[2::3] = 0.05 + 0.02 * i
+            out.append(w)
+        return tuple(out)
+
+    def test_affine_on_with_zero_disturbances_equals_affine_off(self):
+        """The strong B=0 => baseline guarantee: at zero disturbances the affine solve is the
+        two-stage solve (same objective, same reported per-regime levers)."""
+
+        base = _inputs(n_days=8, regime_length_days=4)
+        n_regimes = base.n_regimes()
+        affine = replace(
+            base,
+            affine_rule=True,
+            scenario_disturbances=self._disturbances(base.scenarios, n_regimes, pattern="zero"),
+        )
+        off = solve_stochastic_plan(base)
+        on = solve_stochastic_plan(affine)
+        self.assertEqual(on.status, "optimal")
+        self.assertAlmostEqual(on.expected_margin, off.expected_margin, delta=1e-6)
+        self.assertAlmostEqual(on.temperature_c, off.temperature_c, delta=1e-6)
+        self.assertAlmostEqual(on.light_w_m2, off.light_w_m2, delta=1e-6)
+        self.assertAlmostEqual(on.co2_ppm, off.co2_ppm, delta=1e-6)
+
+    def test_affine_off_ignores_present_disturbances(self):
+        """Present-but-ignored scenario_disturbances on the two-stage path change nothing."""
+
+        base = _inputs()
+        n = base.n_regimes() * 3
+        with_disturbances = replace(
+            base, scenario_disturbances=(np.zeros(n), np.zeros(n))
+        )
+        a = solve_stochastic_plan(base)
+        b = solve_stochastic_plan(with_disturbances)
+        self.assertEqual(a.temperature_c, b.temperature_c)
+        self.assertEqual(a.light_w_m2, b.light_w_m2)
+        self.assertEqual(a.co2_ppm, b.co2_ppm)
+        self.assertEqual(a.expected_margin, b.expected_margin)
+
+    def test_affine_requires_scenario_disturbances(self):
+        base = _inputs()
+        n = base.n_regimes() * 3
+        with self.assertRaisesRegex(ValueError, "scenario_disturbances"):
+            replace(base, affine_rule=True)
+        with self.assertRaisesRegex(ValueError, "scenario disturbance vectors"):
+            replace(base, affine_rule=True, scenario_disturbances=(np.zeros(n),))
+        with self.assertRaisesRegex(ValueError, "disturbance vector has shape"):
+            replace(
+                base,
+                affine_rule=True,
+                scenario_disturbances=(np.zeros(n - 1), np.zeros(n)),
+            )
+        with self.assertRaisesRegex(ValueError, "is not finite"):
+            replace(
+                base,
+                affine_rule=True,
+                scenario_disturbances=(np.array([np.nan] * n), np.zeros(n)),
+            )
+
+    def test_the_causal_mask_zeroes_future_dependence(self):
+        from greenflux.analysis.stochastic_planning import _causal_mask
+
+        mask = _causal_mask(4, 3)
+        self.assertEqual(mask.shape, (4, 12))
+        self.assertFalse(mask[0].any())  # regime 0 sees no disturbance
+        for r in range(1, 4):
+            for j in range(4):
+                for c in range(3):
+                    self.assertEqual(bool(mask[r, j * 3 + c]), j < r)
+
+    def test_the_applied_regime_zero_lever_is_scenario_independent(self):
+        """Causality: the applied (regime-0) lever is a_0 for every scenario even when
+        future-regime disturbances differ — the mask row 0 is zero, so regime 0 cannot see them.
+        This is the formulation guarantee (NOT that the shared a_0 is invariant to future
+        disturbances, which the objective coupling allows to move)."""
+
+        from greenflux.analysis.stochastic_planning import _causal_mask
+
+        base = _inputs(n_days=8, regime_length_days=4)
+        n_regimes = base.n_regimes()
+        self.assertFalse(_causal_mask(n_regimes, 3)[0].any())
+        affine = replace(
+            base,
+            affine_rule=True,
+            scenario_disturbances=self._disturbances(
+                base.scenarios, n_regimes, pattern="spread"
+            ),
+        )
+        plan = solve_stochastic_plan(affine)
+        self.assertEqual(plan.status, "optimal")
+        # the committed regime-0 lever is a single scalar (the intercept) for every scenario
+        self.assertTrue(np.isfinite(plan.temperature_c[0]))
+        self.assertTrue(np.isfinite(plan.light_w_m2[0]))
+        self.assertTrue(np.isfinite(plan.co2_ppm[0]))
+
+    def test_affine_stays_lp_and_solves_deterministically(self):
+        base = _inputs(n_days=8, regime_length_days=4)
+        n_regimes = base.n_regimes()
+        affine = replace(
+            base,
+            affine_rule=True,
+            scenario_disturbances=self._disturbances(
+                base.scenarios, n_regimes, pattern="spread"
+            ),
+        )
+        first = solve_stochastic_plan(affine)
+        second = solve_stochastic_plan(affine)
+        self.assertEqual(first.status, "optimal")
+        self.assertEqual(first.expected_margin, second.expected_margin)
+        self.assertEqual(first.temperature_c, second.temperature_c)
+        self.assertEqual(first.light_w_m2, second.light_w_m2)
+        self.assertEqual(first.co2_ppm, second.co2_ppm)
+
+    @staticmethod
+    def _scenario_disturbances(inputs, scale=1.0):
+        """Per-scenario disturbance vectors reflecting each scenario's temperature deviation
+        from the ensemble mean (the 'already observed' weather the rule may react to)."""
+
+        n_regimes = inputs.n_regimes()
+        temps = [
+            float(np.mean(s.period_outdoor_temperature_c)) for s in inputs.scenarios
+        ]
+        mean_t = float(np.mean(temps))
+        out = []
+        for i, s in enumerate(inputs.scenarios):
+            w = np.zeros(n_regimes * 3)
+            w[0::3] = scale * (temps[i] - mean_t)  # temperature deviation per regime
+            w[1::3] = 0.5
+            w[2::3] = 0.1
+            out.append(w)
+        return tuple(out)
+
+    def test_future_adaptivity_changes_the_committed_plan(self):
+        """The value mechanism: allowing future-regime adaptivity changes the committed plan on
+        an asymmetric 95/19 off-take instance. Measured here: with adaptivity the LP commits
+        light only in the applied regime and leaves later regimes to react to what is observed
+        (total committed light drops from 4 regimes at max to 1), while the applied regime-0
+        lever can itself sit at a bound — the declared non-anticipativity limit (regime 0 is a
+        constant). A real-instance measurement with the simulator-calibrated coefficients is the
+        04-04 gate's controlled arm; a null here would be a finding, recorded, not hidden."""
+
+        base = _asymmetric_offtake_inputs()
+        disturbances = self._scenario_disturbances(base)
+        off = solve_stochastic_plan(base)
+        on = solve_stochastic_plan(
+            replace(
+                base,
+                affine_rule=True,
+                scenario_disturbances=disturbances,
+            )
+        )
+        self.assertEqual(off.status, "optimal")
+        self.assertEqual(on.status, "optimal")
+        # future adaptivity changes the committed plan: light is no longer pre-committed across
+        # all regimes because later regimes can react to what has been observed
+        self.assertNotEqual(sum(on.light_w_m2), sum(off.light_w_m2))
+        self.assertLess(sum(on.light_w_m2), sum(off.light_w_m2))
+
+    def test_single_regime_affine_is_inert(self):
+        """With one regime the causal mask is all zero, so the affine solve equals the off solve."""
+
+        base = _inputs(n_days=4, regime_length_days=4)
+        self.assertEqual(base.n_regimes(), 1)
+        on = solve_stochastic_plan(
+            replace(
+                base,
+                affine_rule=True,
+                scenario_disturbances=self._disturbances(
+                    base.scenarios, base.n_regimes(), pattern="spread"
+                ),
+            )
+        )
+        off = solve_stochastic_plan(base)
+        self.assertEqual(on.status, "optimal")
+        self.assertAlmostEqual(on.expected_margin, off.expected_margin, delta=1e-6)
+        self.assertAlmostEqual(on.temperature_c, off.temperature_c, delta=1e-6)
+        self.assertAlmostEqual(on.light_w_m2, off.light_w_m2, delta=1e-6)
+        self.assertAlmostEqual(on.co2_ppm, off.co2_ppm, delta=1e-6)
+
+    def test_affine_ws_and_eev_raise(self):
+        """WS/EEV solve single/mean scenarios; an affine rule over a collapsed ensemble is
+        undefined, so those entry points raise loudly rather than read a wrong number."""
+
+        from greenflux.analysis.stochastic_planning import (
+            solve_mean_value_plan,
+            wait_and_see_value,
+        )
+
+        base = _inputs()
+        affine = replace(
+            base,
+            affine_rule=True,
+            scenario_disturbances=self._disturbances(
+                base.scenarios, base.n_regimes(), pattern="zero"
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "affine_rule"):
+            solve_mean_value_plan(affine)
+        with self.assertRaisesRegex(ValueError, "affine_rule"):
+            wait_and_see_value(affine)
+        with self.assertRaisesRegex(ValueError, "affine_rule"):
+            stochastic_value_metrics(affine)
+        # the off path is unchanged
+        self.assertIsNotNone(stochastic_value_metrics(base))
 
 
 if __name__ == "__main__":

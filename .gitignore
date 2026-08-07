@@ -92,3 +92,6 @@ site/
 
 # Phase 3 weather-process calibration (Plan 03-02): the season sigma and spread split Phase 4 reads.
 !outputs/planning/weather_process.json
+
+# Phase 4 pre-edit two-stage reference (Plan 04-01): the measuring-stick snapshot 04-04 diffs against.
+!outputs/planning/two_stage_reference.json
