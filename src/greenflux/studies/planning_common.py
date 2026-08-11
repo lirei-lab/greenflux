@@ -24,6 +24,7 @@ from greenflux.analysis.scenarios import (
     sample_scenarios,
 )
 from greenflux.analysis.stochastic_planning import (
+    DISTURBANCE_CHANNELS,
     N_DISTURBANCE_CHANNELS,
     PlanningInputs,
     _mean_scenario,
@@ -60,6 +61,11 @@ ADAPTIVE_NOT_APPLICABLE = "n/a"
 ADAPTIVE_AFFINE_OFF = "affine_off_identical_to_stochastic_mpc"
 ADAPTIVE_AFFINE_INCUMBENT = "affine_on_incumbent_ensemble"
 ADAPTIVE_AFFINE_CONDITIONED = "affine_on_conditioned_ensemble"
+
+#: Index of the gas-price channel in the pinned ``DISTURBANCE_CHANNELS`` order.
+#: :func:`scenario_disturbances` writes it as a scenario-constant value repeated into every
+#: regime, so it is the one channel that says nothing about whether a REGIME is degenerate.
+GAS_PRICE_CHANNEL_INDEX = DISTURBANCE_CHANNELS.index("gas_price_log")
 
 
 def _resolve_project(project_id: str, *, projects_root: str | Path):
@@ -694,17 +700,46 @@ class ReplanDiagnostics:
     #: ``DISTURBANCE_CHANNELS`` order); empty when the replan formed no disturbances.
     channel_spread: tuple[tuple[float, ...], ...] = ()
 
+    def dead_columns(self, *, tolerance: float = 1e-9) -> tuple[tuple[int, int], ...]:
+        """``(regime, channel)`` pairs whose cross-scenario spread has collapsed.
+
+        The affine rule fits ONE ``B_{r,j}`` column per (regime, channel) pair, so a dead
+        regressor is a per-COLUMN fact, not a per-regime one. The all-channel
+        :meth:`degenerate_regimes` test could never fire in a shipped configuration: with any
+        gas-price noise the scenario-constant gas channel has nonzero spread in every regime, so
+        one live channel masked the day-0 weather regressors that had genuinely collapsed —
+        exactly the Phase 3 persistence point this diagnostic exists to surface.
+        """
+
+        return tuple(
+            (j, c)
+            for j, channels in enumerate(self.channel_spread)
+            for c, value in enumerate(channels)
+            if abs(value) <= tolerance
+        )
+
     def degenerate_regimes(self, *, tolerance: float = 1e-9) -> tuple[int, ...]:
-        """Regimes whose every channel is constant across the ensemble (a dead regressor)."""
+        """Regimes with no usable regressor left, EXCLUDING the gas channel.
+
+        The gas channel is written by :func:`scenario_disturbances` as a scenario-constant log
+        deviation repeated identically into every regime, so by construction it carries no
+        per-regime information and cannot distinguish a live regime from a dead one. Including
+        it made this all-channel test unreachable. The weather channels alone decide.
+        """
 
         return tuple(
             j
             for j, channels in enumerate(self.channel_spread)
-            if all(abs(x) <= tolerance for x in channels)
+            if all(
+                abs(x) <= tolerance
+                for c, x in enumerate(channels)
+                if c != GAS_PRICE_CHANNEL_INDEX
+            )
         )
 
     def to_mapping(self) -> dict:
         degenerate = self.degenerate_regimes()
+        dead = self.dead_columns()
         return {
             "week": self.week,
             "n_regimes": self.n_regimes,
@@ -717,12 +752,24 @@ class ReplanDiagnostics:
             ]
             if self.channel_spread
             else [],
+            "n_dead_regressor_columns": len(dead),
+            "first_dead_column": (
+                {"regime": dead[0][0], "channel": DISTURBANCE_CHANNELS[dead[0][1]]}
+                if dead
+                else None
+            ),
+            "dead_columns_per_regime": [
+                sum(1 for j, _c in dead if j == regime) for regime in range(self.n_regimes)
+            ]
+            if self.channel_spread
+            else [],
+            # weather channels only — see degenerate_regimes
             "n_degenerate_regimes": len(degenerate),
             "first_degenerate_regime": degenerate[0] if degenerate else None,
         }
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PlanConfiguration:
     """What a ``plan_remaining`` builder was configured to do — decided once, at build time.
 
@@ -730,6 +777,14 @@ class PlanConfiguration:
     "whatever the last replan set". Every field here is a function of ``(mode, p, path)`` alone,
     so it is knowable before the first solve; ``replans`` is an append-only log of frozen
     per-replan records, not a last-write-wins slot.
+
+    ``replans`` is the one field that is not a build-time scalar, and it is the one field the
+    ``frozen=True`` guarantee does not reach: the closure appends to it as the season runs.
+    It is therefore excluded from ``__eq__``/``__hash__`` (``compare=False``), so the dataclass
+    is genuinely hashable and two configurations compare on the facts they were BUILT with —
+    which is what every consumer means by "configured alike". Rebuilding the configuration per
+    replan (the ``dataclasses.replace`` route the repo prefers) is not available here: the
+    caller holds one object for the whole season and reads the log after it.
     """
 
     mode: str
@@ -742,7 +797,9 @@ class PlanConfiguration:
     adaptive_state: str
     #: why the conditioned process was not used, when it was requested but unavailable
     ensemble_fallback_reason: str | None = None
-    replans: list = field(default_factory=list)
+    #: append-only log of :class:`ReplanDiagnostics`; see the class docstring for why it is
+    #: excluded from equality and hashing
+    replans: list = field(default_factory=list, compare=False, repr=False)
 
     def record(self, diagnostics: ReplanDiagnostics) -> None:
         self.replans.append(diagnostics)

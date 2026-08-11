@@ -379,6 +379,20 @@ def summarize_mode_reliability(results) -> dict:
     }
 
 
+def _configuration_mapping(configuration) -> dict:
+    """``static_mapping()`` plus the first path's per-replan diagnostics, when it has any.
+
+    Duck-typed: ``replans`` is optional, and its elements need only expose ``to_mapping()``.
+    ``analysis`` therefore still knows nothing about ``studies.planning_common``.
+    """
+
+    mapping = configuration.static_mapping()
+    replans = getattr(configuration, "replans", None)
+    if replans:
+        mapping["replans_first_path"] = [d.to_mapping() for d in replans]
+    return mapping
+
+
 def monte_carlo_modes(
     *,
     realized_paths,
@@ -393,8 +407,8 @@ def monte_carlo_modes(
 
     ``make_plan_remaining(mode, path)`` must return ``(plan_remaining, configuration)``.
     ``configuration`` is either ``None`` or an object exposing ``signature()`` (the build-time
-    facts, compared across paths) and ``static_mapping()`` (the reportable view) — duck-typed so
-    that ``analysis`` keeps no dependency on ``studies``.
+    facts, compared across paths) and ``static_mapping()`` (the reportable view), optionally with
+    a ``replans`` log — duck-typed so that ``analysis`` keeps no dependency on ``studies``.
     """
 
     paths = list(realized_paths)
@@ -421,10 +435,6 @@ def monte_carlo_modes(
                         f"({previous[0]} vs {configuration.signature()}); the paired comparison "
                         "would confound configuration with weather"
                     )
-                configurations[mode] = (
-                    configuration.signature(),
-                    configuration.static_mapping(),
-                )
             r = run_closed_loop(
                 mode=mode,
                 n_weeks=n_weeks,
@@ -436,6 +446,16 @@ def monte_carlo_modes(
                 step_week=step_week,
                 **economics,
             )
+            # recorded AFTER the season, because the per-replan diagnostics are appended by the
+            # planner as it runs. Only the first path's are kept: they are path-specific, and
+            # this is the arm most studies actually report (`n_physics_paths` is 0 in half the
+            # shipped configs), so without them the day-0 spread collapse is invisible here
+            # while the physics sweep and the parity gate both surface it.
+            if configuration is not None and mode not in configurations:
+                configurations[mode] = (
+                    configuration.signature(),
+                    _configuration_mapping(configuration),
+                )
             runs[mode].append(r)
 
     margins = {m: [r.realized_margin for r in v] for m, v in runs.items()}

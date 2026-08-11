@@ -20,6 +20,8 @@ from greenflux.studies.planning_common import (
     ADAPTIVE_AFFINE_INCUMBENT,
     ADAPTIVE_AFFINE_OFF,
     ADAPTIVE_NOT_APPLICABLE,
+    PlanConfiguration,
+    ReplanDiagnostics,
     _planning_inputs,
     build_weather_process,
     conditioned_state_at_week,
@@ -393,6 +395,97 @@ class DisturbanceContractTest(unittest.TestCase):
         self.assertTrue(all(np.array_equal(x, y) for x, y in zip(a, b)))
 
 
+class DegeneracyIndicatorTest(unittest.TestCase):
+    """The dead-regressor indicator must be able to fire in a SHIPPED configuration.
+
+    ``degenerate_regimes()`` used to require every channel of a regime to be flat. But
+    ``scenario_disturbances`` writes the gas channel as a scenario-constant log deviation
+    repeated identically into every regime, so with any ``gas_price_sigma_log > 0`` (the shipped
+    studies use 0.3) channel 2 has nonzero spread everywhere and no regime could ever be
+    reported degenerate. The old test passed only because it hand-built an all-zero ensemble,
+    which the sampler cannot produce.
+    """
+
+    def _diagnostics(self, channel_spread, *, n_regimes=None):
+        return ReplanDiagnostics(
+            week=1,
+            n_regimes=len(channel_spread) if n_regimes is None else n_regimes,
+            n_scenarios=20,
+            conditioned=True,
+            affine_active=True,
+            channel_spread=tuple(channel_spread),
+        )
+
+    def test_a_live_gas_channel_no_longer_masks_a_dead_weather_regime(self):
+        """The exact shape the sampler produces: weather flat, gas alive."""
+
+        d = self._diagnostics([(0.0, 0.0, 0.313772), (0.21, 0.27, 0.313772)])
+        self.assertEqual(d.degenerate_regimes(), (0,))
+        mapping = d.to_mapping()
+        self.assertEqual(mapping["n_degenerate_regimes"], 1)
+        self.assertEqual(mapping["first_degenerate_regime"], 0)
+
+    def test_dead_columns_are_counted_per_regime_and_channel(self):
+        d = self._diagnostics([(0.0, 0.22, 0.31), (0.21, 0.0, 0.31)])
+        self.assertEqual(d.dead_columns(), ((0, 0), (1, 1)))
+        mapping = d.to_mapping()
+        self.assertEqual(mapping["n_dead_regressor_columns"], 2)
+        self.assertEqual(
+            mapping["first_dead_column"], {"regime": 0, "channel": "temperature_c"}
+        )
+        self.assertEqual(mapping["dead_columns_per_regime"], [1, 1])
+
+    def test_a_fully_live_ensemble_reports_nothing_dead(self):
+        d = self._diagnostics([(0.21, 0.27, 0.31), (0.18, 0.24, 0.31)])
+        self.assertEqual(d.dead_columns(), ())
+        self.assertEqual(d.degenerate_regimes(), ())
+        self.assertIsNone(d.to_mapping()["first_dead_column"])
+
+    def test_a_dead_gas_channel_alone_is_not_a_degenerate_regime(self):
+        """Zero gas-price noise flattens channel 2 in EVERY regime. That says nothing about the
+        regressors the affine rule actually needs, so it must not report every regime dead."""
+
+        d = self._diagnostics([(0.21, 0.27, 0.0), (0.18, 0.24, 0.0)])
+        self.assertEqual(d.degenerate_regimes(), ())
+        # ...but the dead columns are still counted, because those B columns really are dead
+        self.assertEqual(d.dead_columns(), ((0, 2), (1, 2)))
+
+    def test_the_day_zero_collapse_is_flagged_with_gas_noise_on(self):
+        """End-to-end through the REAL builder at the production shape: one-day regimes,
+        conditioned process, forecast skill, gas noise at the shipped 0.3.
+
+        Day 0 of the remaining horizon is already observed from week 1 onward, so its
+        temperature regressor collapses to exactly zero across the ensemble — the Phase 3
+        persistence point this diagnostic exists to surface. The all-channel test read
+        'nothing degenerate' here; the per-column one names it.
+        """
+
+        p = _params(
+            affine_rule=True,
+            use_weather_process=True,
+            regime_length_days=1,
+            forecast_skill_days=3.0,
+            gas_price_sigma_log=0.3,
+            n_scenarios=20,
+        )
+        days = _days()
+        _captured, configuration = _drive_builder(
+            p, days, mode="adaptive_mpc", path=_path(temperature_c=13.0), weeks=3
+        )
+        week0, week1, week2 = configuration.replans
+        # week 0 has observed nothing yet: every regressor is alive
+        self.assertEqual(week0.dead_columns(), ())
+        for later in (week1, week2):
+            self.assertGreater(later.channel_spread[0][2], 0.0, "gas noise must be ON")
+            self.assertEqual(later.channel_spread[0][0], 0.0, "day-0 temperature must be dead")
+            self.assertIn((0, 0), later.dead_columns())
+            mapping = later.to_mapping()
+            self.assertGreaterEqual(mapping["n_dead_regressor_columns"], 1)
+            self.assertEqual(
+                mapping["first_dead_column"], {"regime": 0, "channel": "temperature_c"}
+            )
+
+
 class _CapturedPlan:
     """A stand-in for ``StochasticPlan`` so the builder can be exercised without a solver."""
 
@@ -405,6 +498,64 @@ class _CapturedPlan:
         self.expected_margin = 0.0
 
 
+def _interior_params(**overrides):
+    """A parameter bag whose LP optimum is INTERIOR to the lever box.
+
+    The default ``_params()`` bag pins every lever to a bound: the delivery obligation is
+    unreachable, so the planner buys all the light and heat it is allowed and the committed
+    setpoints stop depending on the ensemble at all. Any test that asserts "same inputs, same
+    plan" against that bag passes by construction.
+
+    Three changes make the optimum interior: a reachable delivery quantity (so the light level
+    is set by the target rather than by ``max_light_w_m2``), headroom above it, and a degree-day
+    requirement that stays feasible on the SHRUNK horizon of the later replans.
+    """
+
+    mapping = dict(
+        affine_rule=True,
+        use_weather_process=True,
+        n_scenarios=6,
+        max_light_w_m2=200.0,
+        cdd_required=40.0,
+        offtake={
+            "n_deliveries": 2,
+            "interval_days": 10,
+            "first_delivery_day": 10,
+            "quantity_kg_m2": 0.02,
+            "price_per_kg": 80.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+        },
+    )
+    mapping.update(overrides)
+    return _params(**mapping)
+
+
+def _solve_adaptive_season(p, days, path, *, weeks=2):
+    """Build an adaptive planner, run ``weeks`` replans through the REAL solver, and report
+    both the committed setpoints and what the LP actually solved."""
+
+    from greenflux.studies import planning_common
+
+    solved = []
+    real_solve = planning_common.solve_stochastic_plan
+
+    def wrapped(inputs):
+        plan = real_solve(inputs)
+        solved.append(
+            (plan.status, plan.expected_margin, tuple(plan.light_w_m2),
+             tuple(plan.temperature_c))
+        )
+        return plan
+
+    plan_remaining, configuration = make_mode_plan_remaining(
+        p, _coefficients(), days, mode="adaptive_mpc", path=path
+    )
+    with mock.patch.object(planning_common, "solve_stochastic_plan", side_effect=wrapped):
+        committed = [plan_remaining(week, 0.0, 0.0) for week in range(weeks)]
+    return committed, solved, configuration
+
+
 def _coefficients():
     return MacroCoefficients(
         gas_kwh_per_degreeday_m2=0.5,
@@ -412,6 +563,30 @@ def _coefficients():
         biomass_kg_per_co2_ppm=0.0,
         heating_offset_c_per_light_w=0.0,
     )
+
+
+def _drive_builder(p, days, *, mode, path, weeks=2):
+    """Drive the REAL builder for ``weeks`` replans, capturing the PlanningInputs the LP saw.
+
+    Returns ``(captured_inputs, configuration)``. The solver is stubbed, so this exercises the
+    branch selection, the ensemble draw and the diagnostics — not the LP.
+    """
+
+    captured = []
+
+    def fake_solve(inputs):
+        captured.append(inputs)
+        return _CapturedPlan(inputs.n_regimes())
+
+    plan_remaining, configuration = make_mode_plan_remaining(
+        p, _coefficients(), days, mode=mode, path=path
+    )
+    with mock.patch(
+        "greenflux.studies.planning_common.solve_stochastic_plan", side_effect=fake_solve
+    ):
+        for week in range(weeks):
+            plan_remaining(week, 0.0, 0.0)
+    return captured, configuration
 
 
 class SharedPlanBuilderTest(unittest.TestCase):
@@ -423,23 +598,7 @@ class SharedPlanBuilderTest(unittest.TestCase):
     """
 
     def _run_weeks(self, p, days, *, mode, path, weeks=2):
-        """Drive the builder for ``weeks`` replans, capturing the PlanningInputs the LP saw."""
-
-        captured = []
-
-        def fake_solve(inputs):
-            captured.append(inputs)
-            return _CapturedPlan(inputs.n_regimes())
-
-        plan_remaining, configuration = make_mode_plan_remaining(
-            p, _coefficients(), days, mode=mode, path=path
-        )
-        with mock.patch(
-            "greenflux.studies.planning_common.solve_stochastic_plan", side_effect=fake_solve
-        ):
-            for week in range(weeks):
-                plan_remaining(week, 0.0, 0.0)
-        return captured, configuration
+        return _drive_builder(p, days, mode=mode, path=path, weeks=weeks)
 
     def test_affine_without_the_weather_process_still_reaches_the_lp(self):
         """The two toggles are INDEPENDENT: ``affine_rule=True, use_weather_process=False`` must
@@ -524,6 +683,35 @@ class SharedPlanBuilderTest(unittest.TestCase):
         for inputs in captured:
             self.assertEqual(getattr(inputs, "affine_lookback_regimes", None), 2)
 
+    def test_the_configuration_is_hashable_and_compares_on_build_time_facts(self):
+        """``frozen=True`` around a mutable ``list`` field is frozen in name only: ``hash()``
+        raised ``TypeError: unhashable type: 'list'`` and ``__eq__`` compared a log the closure
+        was still appending to. The append-only log is excluded from both, so the dataclass
+        compares on what it was BUILT with — which is what every consumer means."""
+
+        p = _params(affine_rule=True, use_weather_process=True)
+        days = _days()
+        path = _path(temperature_c=13.0)
+        _a, config_a = self._run_weeks(p, days, mode="adaptive_mpc", path=path)
+        _b, config_b = self._run_weeks(p, days, mode="adaptive_mpc", path=path, weeks=1)
+
+        self.assertEqual(hash(config_a), hash(config_b))
+        # different log lengths, same build-time facts -> equal
+        self.assertNotEqual(len(config_a.replans), len(config_b.replans))
+        self.assertEqual(config_a, config_b)
+        self.assertEqual({config_a, config_b}, {config_a})
+        # a genuine configuration difference still separates them
+        _c, config_c = self._run_weeks(p, days, mode="stochastic_mpc", path=path)
+        self.assertNotEqual(config_a, config_c)
+        # the log itself is still reachable and complete
+        self.assertEqual([d.week for d in config_a.replans], [0, 1])
+
+    def test_the_configuration_is_keyword_only(self):
+        with self.assertRaises(TypeError):
+            PlanConfiguration(
+                "adaptive_mpc", "incumbent_sampler", False, True, True, ADAPTIVE_AFFINE_INCUMBENT
+            )
+
     def test_unknown_mode_is_refused(self):
         p = _params()
         with self.assertRaisesRegex(ValueError, "unknown replanning mode"):
@@ -534,24 +722,37 @@ class SharedPlanBuilderTest(unittest.TestCase):
         """04-03's declared must-have: determinism of the adaptive arm.
 
         Two independently built adaptive planners, same seed and same realized path, must commit
-        bit-identical setpoints — otherwise every adaptive-vs-stochastic comparison is measuring
-        solver noise.
+        bit-identical plans — otherwise every adaptive-vs-stochastic comparison measures draw
+        noise.
+
+        The fixture is deliberately INTERIOR (``_interior_params``). The previous version used
+        the default bag, whose levers saturate at ``max_temperature_c`` / ``max_light_w_m2`` /
+        ``min_temperature_c``, so the committed setpoints were invariant to the ensemble and the
+        test could not fail: injecting real nondeterminism into the per-replan ensemble seed left
+        it green. The interior guard below is what keeps that from silently returning, and the
+        assertions reach past ``WeekSetpoints`` to the solved margin and the full plan vectors.
         """
 
-        p = _params(affine_rule=True, use_weather_process=True, n_scenarios=6)
+        p = _interior_params()
         days = _days()
         path = _path(temperature_c=13.0)
 
-        def committed():
-            plan_remaining, configuration = make_mode_plan_remaining(
-                p, _coefficients(), days, mode="adaptive_mpc", path=path
-            )
-            plans = [plan_remaining(week, 0.0, 0.0) for week in range(2)]
-            return plans, configuration
+        first, plans_a, config_a = _solve_adaptive_season(p, days, path)
+        second, plans_b, config_b = _solve_adaptive_season(p, days, path)
 
-        first, config_a = committed()
-        second, config_b = committed()
+        # the fixture must actually exercise the interior of the lever box, or this test is
+        # true by construction whatever the planner does
+        self.assertTrue(all(status == "optimal" for status, _m, _l, _t in plans_a))
+        interior_light = [
+            light
+            for _s, _m, lights, _t in plans_a
+            for light in lights
+            if 1e-6 < light < p.max_light_w_m2 - 1e-6
+        ]
+        self.assertTrue(interior_light, "fixture saturated: the test cannot detect a change")
+
         self.assertEqual(first, second)
+        self.assertEqual(plans_a, plans_b)  # status, expected_margin and both plan vectors
         self.assertEqual(config_a.signature(), config_b.signature())
         # and it really was the affine branch, not a silent fallback
         self.assertTrue(config_a.affine_active)
@@ -565,6 +766,9 @@ class SharedPlanBuilderTest(unittest.TestCase):
         harness actually ships; whether the COMMITTED plan diverges on the real 112-day instance
         is the parity gate's measurement, not a synthetic 20-day one's (here both arms saturate
         against the lever bounds and legitimately agree).
+
+        The saturation is harmless for a >= comparison but fatal for an equality one — see
+        :func:`_interior_params`, which the determinism test uses for exactly that reason.
         """
 
         p = _params(affine_rule=True, use_weather_process=False, n_scenarios=6)

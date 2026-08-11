@@ -4,10 +4,11 @@ RESULT
 ------
 **PASS** — the two-stage path reproduces its verified pre-Phase-4 reference across all 112
 regimes, the affine-on-zero solve equals the off solve exactly, the affine LP stays optimal and
-deterministic, the recommended (short-lookback) rule beats the two-stage plan out of sample, and
-the shipped ``adaptive_mpc`` branch commits different plans from ``stochastic_mpc`` in a closed
-loop. Every scalar below is re-read from the written artifact and compared against this block by
-``_docstring_self_check``; a stale number here fails the run with exit code 2.
+deterministic, the recommended (short-lookback) rule beats the two-stage plan out of sample by a
+margin that clears its own confidence interval, and the shipped ``adaptive_mpc`` branch commits
+different plans from ``stochastic_mpc`` in a closed loop. Every scalar below is re-read from the
+written artifact and compared against this block by ``_docstring_self_check``; a stale number
+here fails the run with exit code 2.
 
     status='PASS'
 
@@ -16,29 +17,54 @@ loop. Every scalar below is re-read from the written artifact and compared again
       affine_on_zero_max_deviation=0.0                 (unrestricted B, 18648 coefficients/lever)
 
     The affine rule, at the recommended window
-      gate_lookback_regimes=2
+      gate_lookback_regimes=2       recommended_lookback_regimes_derived=2
       affine_gate_in_sample_margin=-21.189068915924665
       affine_gate_lever_spread_max_abs=87.01448156452832   (identified; ||B|| is not)
+      The recommendation is DERIVED from the out-of-sample ranking, not hardcoded; the gate
+      blocks if the derived winner stops being the constant the rest of the file is built around.
 
     Out of sample — the headline, and the reason the unrestricted rule is not the answer
-      two_stage_out_of_sample_mean=-22.419842724052867     (control: the two-stage plan, pinned)
-      affine_gate_out_of_sample_mean=-21.240384026149485   (+1.179 paired, se 0.252)
-      affine_unrestricted_out_of_sample_mean=-22.90816847966057   -> LOSES to the control
-      The unrestricted rule has the LARGEST in-sample gain (+1.673) and the WORST out-of-sample
-      score. In-sample gain is monotone in the lookback, so it ranks the candidates backwards.
-      Rank saturation does not rescue the ranking either: lookback 7 saturates no regime yet
-      carries an overfit gap of 1.058 against lookback 2's 0.051.
+      out_of_sample_n_ensembles=12                         (was 3; n=3 could not carry the claim)
+      two_stage_out_of_sample_mean=-22.701090242561076     (control: the two-stage plan, pinned)
+      affine_gate_out_of_sample_mean=-21.312699986919085
+      affine_gate_paired_vs_two_stage=1.3883902556419867   t=16.18, p=5.1e-09
+      affine_gate_paired_ci95_low=1.1995234831863444       (95% CI [+1.200, +1.577])
+      affine_unrestricted_out_of_sample_mean=-23.161833292830888   -> LOSES to the control
+      The unrestricted rule has the LARGEST in-sample gain and the WORST out-of-sample score.
+      In-sample gain is monotone in the lookback, so it ranks the candidates backwards. Rank
+      saturation does not rescue the ranking either: lookback 7 saturates no regime yet carries
+      an overfit gap of ~1.03 against lookback 2's ~0.12. Verdicts are three-way at 2 SE:
+      L=1/2/7 beat the control, L=None loses, and
+      lookbacks_indistinguishable_from_two_stage=['14'] is NOT separated in either direction —
+      the previous n=3 arm called it a loser on -0.20 +/- 0.22. The winner is separated from its
+      runner-up (L=2 vs L=1: +0.177, t=4.54), but it was SELECTED on these same ensembles, so
+      that advantage is an upper bound.
 
     Controls
       noise_floor_sd=0.5854642067256912   (12 replicate sampler seeds; max pairwise |delta| 2.138)
       The in-sample affine gap is NON-NEGATIVE BY CONSTRUCTION and is deliberately NOT compared
-      against that floor. The ensemble arm is a seed-paired difference over the same replicates,
-      swept over conditioning depth (+0.313 at 1 day observed, -1.943 at 28, -1.865 at 56).
+      against that floor.
+
+    The ensemble arm — what it measures is not what it was labelled
+      ensemble_arm_n_conditioning_paths=12
+      ensemble_depth1_between_path_mean=0.48496874623250336
+      ensemble_depth28_between_path_mean=0.6432714230797457
+      ensemble_depth28_between_path_se=0.49821749709330515   (t=1.29: NOT separable from zero)
+      The effect is a property of the drawn conditioning PATH, so the path is what must be
+      replicated; the previous single-path arm understated the SE by 2.5-3.7x here (the factor
+      falls as paths are added, so it is not a constant). The ensemble always
+      re-forecasts all 112 days, so the arm measures a season-offset shift re-priced through
+      heating, not conditioning on a fraction of the horizon. Sign follows each path's own
+      anomaly: 7 of 12 paths reverse sign across the depth sweep, listed in
+      ensemble_paths_reversing_sign_across_depths=['10', '2', '3', '424242', '7', '8', '9'] —
+      including the one path the previous artifact ran, whose +0.313 -> -1.943 reversal it never
+      mentioned anywhere. Depth 0 is the one-factor control: exactly 0.0 on all 12 seeds.
 
     Closed loop (reduced, SUBSTITUTED instance — see provenance.closed_loop_reduced_config)
       adaptive_vs_stochastic_mpc_differ=True   structural existence claim, 3 independent weeks
-      per path; per-path realized margins and their paired difference are in the artifact for
-      Phase 5.
+      per path. But closed_loop_paired_abs_mean_over_se=0.491004592063616 — the committed plans
+      differ while the realized outcomes do NOT measurably differ (0.12% of the margin, opposite
+      signs on the two paths). This arm establishes mechanism reach, not outcome effect.
 
 This is a correctness/parity gate, NOT the Phase 5 measurement: the closed-loop arm runs a linear
 surrogate plant on a 28-day instance whose delivery obligation is substituted and which was
@@ -119,28 +145,48 @@ CROSS_SOLVER_OBJECTIVE_SPREAD = 1.9e-6
 #: candidate configuration.
 LOOKBACK_SWEEP: tuple[int | None, ...] = (None, 1, 2, 7, 14)
 
-#: The recommended configuration: the smallest lookback whose out-of-sample margin beats the
-#: two-stage control by more than the rest of the sweep (see ``out_of_sample`` in the artifact).
+#: The configuration the gate FITS, closed-loops and quotes. It is not, on its own, the
+#: recommendation: ``out_of_sample.recommended_lookback_regimes`` is DERIVED from the measured
+#: out-of-sample ranking, and the gate BLOCKS when the derived winner is not this constant. A
+#: hardcoded recommendation that could silently outlive its evidence was review-cycle-3 G3.
 GATE_LOOKBACK_REGIMES = 2
 
 #: Fresh sampler seeds for the out-of-sample arm. The policy is FITTED on ``p.seed`` and then
-#: pinned; these draw the ensembles it is SCORED on.
-OUT_OF_SAMPLE_SEEDS = (10007, 20007, 30007)
+#: pinned; these draw the ensembles it is SCORED on. Twelve, not the three the previous artifact
+#: carried: at n=3 the headline paired advantage had a 95% CI of [+0.10, +2.26] and the arm named
+#: L=14 a "loser" on a difference it could not separate from zero (review cycle 3, G4).
+OUT_OF_SAMPLE_SEEDS = tuple(10007 + 10_000 * i for i in range(12))
+
+#: Paired |mean| must exceed this many standard errors before the arm will call a lookback a
+#: winner or a loser; anything inside the band is reported as INDISTINGUISHABLE rather than being
+#: assigned a side by the sign of a noisy mean.
+SIGNIFICANCE_SE_MULTIPLE = 2.0
+
+#: Largest overfit gap (in-sample minus out-of-sample margin) tolerated at the gate lookback.
+#: Generous against the measured ~0.06 and comfortably below the ~1.06 the long lookbacks carry,
+#: so it blocks a regression into the overfitting regime without tripping on sampling noise.
+MAX_OVERFIT_GAP_AT_GATE_LOOKBACK = 0.5
 
 #: Sampler seeds for the RNG noise floor. Twelve replicates, not the single pair the previous
 #: artifact promoted to a decision threshold: the pairwise |delta| distribution has a long upper
 #: tail and one draw cannot see it.
 NOISE_FLOOR_SEEDS = (7, 1006, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11)
 
-#: Conditioning depths (days observed) for the ensemble arm. The previous single point was
-#: week=1 at ``regime_length_days=1`` — ONE day of 112 — which cannot distinguish "conditioning
-#: does nothing" from "conditioning was barely applied".
-CONDITIONING_DEPTHS_DAYS = (1, 28, 56)
+#: Conditioning depths (days advanced) for the ensemble arm. Depth 0 is the ONE-FACTOR CONTROL:
+#: at the prior state the conditioned sampler must reproduce the incumbent margin exactly, which
+#: turns the arm's "only the sampler and the depth differ" assertion into evidence (G8).
+CONDITIONING_DEPTHS_DAYS = (0, 1, 28, 56)
 
-#: Seed for the realized path the ensemble arm conditions on. Drawn from the study's own sampler
-#: rather than constructed as ``mean_outdoor_temperature_c + 1.5``: the old synthetic path made
-#: the arm a function of an unexplained magic constant.
-CONDITIONING_PATH_SEED = 424_242
+#: Realized paths the ensemble arm conditions on. The effect is a property of the SINGLE drawn
+#: path — its season anomaly — so replicating only the ensemble seed measures the wrong unit and
+#: understates the uncertainty by 3-5x (review cycle 3, G1). Twelve paths; the first six are the
+#: reviewer's draws, kept so their per-path numbers can be checked against this artifact.
+CONDITIONING_PATH_SEEDS = (424_242, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+
+#: Paths used for the depth-0 path-invariance check. At depth 0 no realized day has been
+#: observed, so ``conditioned_state_at_week`` returns the prior state for EVERY path and the draw
+#: cannot depend on which path was passed. Two paths are run to verify that rather than assert it.
+DEPTH_ZERO_INVARIANCE_PATHS = 2
 
 # --- the reduced closed-loop instance -------------------------------------------------------
 # The full 112-regime affine solve alone is ~1 minute, so a 112-week closed loop over two modes
@@ -177,7 +223,12 @@ BUDGET_S = {
     "affine_fit_unrestricted": 240.0,
     "affine_fit_restricted": 60.0,
     "closed_loop": 300.0,
-    "total": 1200.0,
+    # the two arms review cycle 3 widened: out-of-sample 3 -> 12 seeds, ensemble arm 1 -> 12
+    # conditioning paths x 4 depths. Both are now the gate's dominant cost and both were
+    # previously uncapped, so a tractability regression in either was invisible.
+    "out_of_sample": 120.0,
+    "ensemble_arm": 720.0,
+    "total": 1800.0,
 }
 
 CODE_FILES = (
@@ -190,11 +241,33 @@ CODE_FILES = (
     "examples/capture_two_stage_reference.py",
 )
 
+#: Marker written into every block that reports a margin, naming which of the two incompatible
+#: margin definitions applies. A single ``units.margin`` entry described the open-loop objective
+#: while the closed-loop blocks in the same artifact reported a settlement-inclusive quantity of
+#: the opposite sign, so a consumer reading the unit once would combine them (review cycle 3, G6).
+OPEN_LOOP_MARGIN_UNIT = "margin_open_loop_112d"
+CLOSED_LOOP_MARGIN_UNIT = "margin_closed_loop_28d"
+
 UNITS = {
-    "margin": (
-        "currency/m^2 over the instance horizon under the study's 'cost_and_penalty' objective "
-        "(resource cost + off-take penalty, no revenue term), hence negative. Prices are in "
-        "studies/offtake_two_layer/study.json."
+    OPEN_LOOP_MARGIN_UNIT: (
+        "currency/m^2 over the 112-day horizon under the study's 'cost_and_penalty' objective: "
+        "resource cost + off-take penalty, NO revenue term, hence NEGATIVE. Prices are in "
+        "studies/offtake_two_layer/study.json. Applies to: two_stage_off_stable.expected_margin, "
+        "affine_stays_lp.expected_margin, affine_lookback_sweep.*, affine_on_zero_equals_off, "
+        "affine_relaxation_gap_in_sample, out_of_sample.* (margins, control and paired "
+        "differences), noise_floor.*, ensemble_arm.* and "
+        "provenance.scale_reference.two_stage_expected_margin."
+    ),
+    CLOSED_LOOP_MARGIN_UNIT: (
+        "currency/m^2 over the REDUCED, SUBSTITUTED 28-day closed-loop instance under the "
+        "study's settlement: revenue - resource_cost - penalty, hence POSITIVE. This is a "
+        "DIFFERENT quantity from " + OPEN_LOOP_MARGIN_UNIT + " — it contains a revenue term, it "
+        "is a different sign, and it is a different horizon and obligation (see "
+        "provenance.closed_loop_reduced_config). Applies to: "
+        "adaptive_vs_stochastic_mpc_differ.per_path[*].realized_margin and "
+        ".paired_realized_margin_difference, closed_loop_by_lookback.*, "
+        "lookback_effect_on_closed_loop.* and phase_5_handoff.per_path_outcomes.*. Never "
+        "aggregate the two."
     ),
     "temperature_c": "degrees Celsius",
     "light_w_m2": "W/m^2 supplemental lamp power",
@@ -246,6 +319,23 @@ def _sha256_file(path: str) -> str | None:
     return hashlib.sha256(file_path.read_bytes()).hexdigest()
 
 
+def _git_blob_sha256(commit: str, path: str) -> str | None:
+    """SHA-256 of ``path`` as committed at ``commit``, or ``None`` when it cannot be read.
+
+    Hashes the raw bytes ``git show`` emits — ``_git`` strips them, which would silently change
+    every digest. Used to show whether the ``git_dirty`` flag is benign for the files this gate
+    actually depends on (review cycle 3, G9).
+    """
+
+    try:
+        blob = subprocess.run(
+            ["git", "show", f"{commit}:{path}"], check=True, capture_output=True
+        ).stdout
+    except Exception:  # noqa: BLE001 - provenance is best-effort, never a hard failure
+        return None
+    return hashlib.sha256(blob).hexdigest()
+
+
 def _summary(values) -> dict:
     """n / mean / sd / se / min / max of a sample (sd and se are NaN below n=2)."""
 
@@ -262,6 +352,80 @@ def _summary(values) -> dict:
         "min": min(sample) if n else float("nan"),
         "max": max(sample) if n else float("nan"),
         "values": sample,
+    }
+
+
+def _stats(values) -> dict:
+    """:func:`_summary` plus the one-sample t statistic, its two-sided p and the 95% CI.
+
+    Every paired comparison in this gate used to ship a bare mean (and sometimes an SE), which is
+    what let n=3 differences be written up as findings: the headline advantage's own 95% CI ran
+    from +0.10 to +2.26 and a lookback whose |mean| was under one SE was named a loser. A point
+    estimate without an interval is not evidence for an ordering, so the interval travels with it.
+
+    ``t``/``p_two_sided``/``ci95_*`` are NaN when the sample has no spread (n < 2, or an exactly
+    degenerate sample such as the depth-0 control, where the difference is identically zero and a
+    t statistic is 0/0 rather than infinite).
+    """
+
+    from scipy import stats as scipy_stats
+
+    payload = _summary(values)
+    n = payload["n"]
+    sd = payload["sd"]
+    degenerate = n < 2 or not np.isfinite(sd) or sd == 0.0
+    payload["df"] = n - 1 if n >= 1 else 0
+    if degenerate:
+        payload["t"] = float("nan")
+        payload["p_two_sided"] = float("nan")
+        payload["ci95_low"] = float("nan")
+        payload["ci95_high"] = float("nan")
+        payload["degenerate_sample"] = bool(n >= 2 and sd == 0.0)
+        payload["significant_at_2se"] = False
+        return payload
+    se = payload["se"]
+    t_stat = payload["mean"] / se
+    half_width = float(scipy_stats.t.ppf(0.975, n - 1)) * se
+    payload["t"] = float(t_stat)
+    payload["p_two_sided"] = float(2.0 * scipy_stats.t.sf(abs(t_stat), n - 1))
+    payload["ci95_low"] = payload["mean"] - half_width
+    payload["ci95_high"] = payload["mean"] + half_width
+    payload["degenerate_sample"] = False
+    payload["significant_at_2se"] = abs(payload["mean"]) > SIGNIFICANCE_SE_MULTIPLE * se
+    return payload
+
+
+def _verdict_vs_control(stats: dict) -> str:
+    """``beats`` / ``loses`` / ``indistinguishable`` at :data:`SIGNIFICANCE_SE_MULTIPLE` SE.
+
+    The previous arm classified on the bare SIGN of a three-sample mean, which put L=14 in
+    ``lookbacks_losing_to_two_stage_out_of_sample`` on a difference of -0.20 +/- 0.22. A third
+    category is the honest shape of the result: some lookbacks are simply not separated.
+    """
+
+    mean, se = stats["mean"], stats["se"]
+    if not (np.isfinite(mean) and np.isfinite(se)):
+        return "undetermined"
+    if mean > SIGNIFICANCE_SE_MULTIPLE * se:
+        return "beats"
+    if mean < -SIGNIFICANCE_SE_MULTIPLE * se:
+        return "loses"
+    return "indistinguishable"
+
+
+def _linear_fit(x_values, y_values) -> dict:
+    """Pearson correlation and OLS slope of ``y`` on ``x`` (NaN when either side is constant)."""
+
+    x = np.asarray([float(v) for v in x_values], dtype=float)
+    y = np.asarray([float(v) for v in y_values], dtype=float)
+    if x.size < 2 or np.std(x) == 0.0 or np.std(y) == 0.0:
+        return {"n": int(x.size), "correlation": float("nan"), "slope": float("nan")}
+    slope, intercept = np.polyfit(x, y, 1)
+    return {
+        "n": int(x.size),
+        "correlation": float(np.corrcoef(x, y)[0, 1]),
+        "slope": float(slope),
+        "intercept": float(intercept),
     }
 
 
@@ -512,6 +676,14 @@ def _out_of_sample(p, coefficients, days, off, fits, timing: dict) -> dict:
     in the lookback and saturation only flags the extreme end, so neither separates a rule that
     generalizes from one that does not. The measured overfit gap (in-sample minus out-of-sample)
     does, and it is recorded per lookback.
+
+    Review cycle 3 changed three things here. The sample is twelve ensembles rather than three,
+    because at n=3 the headline advantage's 95% CI ran [+0.10, +2.26] and the arm could not
+    separate the winner from the runner-up it was chosen over. Every paired difference now ships
+    ``t``, ``p_two_sided`` and a 95% CI, and a lookback is only called a winner or a loser when
+    its |mean| clears :data:`SIGNIFICANCE_SE_MULTIPLE` SE — otherwise it is INDISTINGUISHABLE,
+    which is what L=14 actually is. And the recommendation is DERIVED from the measured ranking
+    instead of being the literal :data:`GATE_LOOKBACK_REGIMES`, so it cannot outlive its evidence.
     """
 
     started = time.time()
@@ -525,6 +697,7 @@ def _out_of_sample(p, coefficients, days, off, fits, timing: dict) -> dict:
     control_summary = _summary(control.values())
 
     per_lookback = {}
+    paired_margins: dict[str, dict[int, float]] = {}
     for key, fit in fits.items():
         policy = fit["policy"]
         if policy is None:
@@ -553,69 +726,226 @@ def _out_of_sample(p, coefficients, days, off, fits, timing: dict) -> dict:
                 "light_w_m2": evaluation.clipped_light_w_m2,
                 "co2_ppm": evaluation.clipped_co2_ppm,
             }
-            slack[seed] = evaluation.min_degree_day_slack
+            slack[seed] = float(evaluation.min_degree_day_slack)
+        paired_margins[key] = margins
         paired = [margins[seed] - control[seed] for seed in OUT_OF_SAMPLE_SEEDS]
+        paired_stats = _stats(paired)
         summary = _summary(margins.values())
+        clip_summary = {
+            channel: _summary([clipping[seed][channel] for seed in OUT_OF_SAMPLE_SEEDS])
+            for channel in ("temperature_c", "light_w_m2", "co2_ppm")
+        }
+        slack_values = [slack[seed] for seed in OUT_OF_SAMPLE_SEEDS]
         per_lookback[key] = {
             "lookback_regimes": fit["lookback_regimes"],
+            "margin_unit": OPEN_LOOP_MARGIN_UNIT,
             "statuses": {str(k): v for k, v in statuses.items()},
             "margins": {str(k): v for k, v in margins.items()},
             "mean": summary["mean"],
             "sd": summary["sd"],
             "se": summary["se"],
-            "paired_vs_two_stage": _summary(paired),
+            "paired_vs_two_stage": paired_stats,
+            "verdict_vs_two_stage": _verdict_vs_control(paired_stats),
             "beats_two_stage_out_of_sample": summary["mean"] > control_summary["mean"],
+            "beats_two_stage_out_of_sample_note": (
+                "a BARE SIGN comparison of two means, kept for continuity. It carries no "
+                "significance requirement — read verdict_vs_two_stage, which does."
+            ),
+            "significantly_beats_two_stage_out_of_sample": (
+                _verdict_vs_control(paired_stats) == "beats"
+            ),
             "in_sample_minus_out_of_sample": fit["expected_margin"] - summary["mean"],
-            "probability_weighted_clipping": {str(k): v for k, v in clipping.items()},
-            "min_degree_day_slack": {str(k): v for k, v in slack.items()},
+            "probability_weighted_clipping": clip_summary,
+            "min_degree_day_slack": min(slack_values),
+            "cdd_constraint_binding": min(slack_values) <= 0.0,
+            "min_degree_day_slack_note": (
+                "the MINIMUM over the scored ensembles. The previous artifact recorded this "
+                "per seed per lookback — 15 identical copies of the same constant, compared "
+                "zero times. See out_of_sample.cdd_constraint for why it is constant here."
+            ),
         }
     timing["out_of_sample_s"] = time.time() - started
 
-    winners = [
-        (key, entry)
+    ranked = sorted(
+        (entry for entry in per_lookback.values() if "mean" in entry and _finite(entry["mean"])),
+        key=lambda entry: entry["mean"],
+        reverse=True,
+    )
+    winners = [entry for entry in ranked if entry.get("verdict_vs_two_stage") == "beats"]
+    best_entry = winners[0] if winners else None
+    best = (
+        None
+        if best_entry is None
+        else next(key for key, entry in per_lookback.items() if entry is best_entry)
+    )
+    beaters = sorted(
+        key
         for key, entry in per_lookback.items()
-        if entry.get("beats_two_stage_out_of_sample")
-    ]
-    best = max(winners, key=lambda item: item[1]["mean"], default=(None, None))
+        if entry.get("verdict_vs_two_stage") == "beats"
+    )
     losers = sorted(
         key
         for key, entry in per_lookback.items()
-        if entry.get("beats_two_stage_out_of_sample") is False
+        if entry.get("verdict_vs_two_stage") == "loses"
+    )
+    indistinguishable = sorted(
+        key
+        for key, entry in per_lookback.items()
+        if entry.get("verdict_vs_two_stage") == "indistinguishable"
     )
     overfit_gap = {
         key: entry.get("in_sample_minus_out_of_sample") for key, entry in per_lookback.items()
     }
+
+    # is the recommendation separated from the lookback it was chosen over?
+    runner_up = None
+    best_vs_runner_up = None
+    if best_entry is not None and len(ranked) > 1:
+        runner_up_entry = ranked[1]
+        runner_up = next(
+            key for key, entry in per_lookback.items() if entry is runner_up_entry
+        )
+        best_vs_runner_up = _stats(
+            [
+                paired_margins[best][seed] - paired_margins[runner_up][seed]
+                for seed in OUT_OF_SAMPLE_SEEDS
+            ]
+        )
+
+    clip_by_lookback = {
+        key: entry["probability_weighted_clipping"]["light_w_m2"]["mean"]
+        for key, entry in per_lookback.items()
+        if "probability_weighted_clipping" in entry
+    }
+    clip_vs_gap = _linear_fit(
+        [clip_by_lookback[key] for key in clip_by_lookback],
+        [overfit_gap[key] for key in clip_by_lookback],
+    )
+    slack_values_all = [
+        entry["min_degree_day_slack"]
+        for entry in per_lookback.values()
+        if "min_degree_day_slack" in entry
+    ]
+
     return {
         "design": (
             "fit on the study seed, pin (a, B) with evaluate_affine_policy, score on fresh "
             "ensembles drawn at OUT_OF_SAMPLE_SEEDS; the control is the two-stage plan scored on "
-            "the SAME three ensembles with evaluate_fixed_plan"
+            f"the SAME {len(OUT_OF_SAMPLE_SEEDS)} ensembles with evaluate_fixed_plan. Both "
+            "scorers carry the same tie_break_weight ramp, so the two sides are on ONE scale — "
+            "they were not in the previous artifact, which shifted every affine number by "
+            "-0.005819."
         ),
         "fit_seed": p.seed,
         "seeds": list(OUT_OF_SAMPLE_SEEDS),
+        "n_scoring_ensembles": len(OUT_OF_SAMPLE_SEEDS),
+        "significance_rule": (
+            f"|paired mean| > {SIGNIFICANCE_SE_MULTIPLE} x paired SE to be called a winner or a "
+            "loser; anything inside that band is reported as 'indistinguishable' rather than "
+            "assigned a side by the sign of the mean"
+        ),
+        "margin_unit": OPEN_LOOP_MARGIN_UNIT,
         "two_stage_control": {
             "margins": {str(k): v for k, v in control.items()},
             "mean": control_summary["mean"],
             "sd": control_summary["sd"],
             "se": control_summary["se"],
+            "margin_unit": OPEN_LOOP_MARGIN_UNIT,
         },
         "per_lookback": per_lookback,
-        "best_lookback_by_out_of_sample_mean": best[0],
-        "recommended_lookback_regimes": GATE_LOOKBACK_REGIMES,
+        "best_lookback_by_out_of_sample_mean": best,
+        "recommended_lookback_regimes": (
+            None if best_entry is None else best_entry["lookback_regimes"]
+        ),
+        "recommended_lookback_source": (
+            "DERIVED from best_lookback_by_out_of_sample_mean, not hardcoded. The gate blocks "
+            f"when it does not equal GATE_LOOKBACK_REGIMES = {GATE_LOOKBACK_REGIMES}, which is "
+            "the value the fits, the closed loop and the docstring are built around; a "
+            "recommendation that could silently outlive its evidence was review-cycle-3 G3."
+        ),
         "overfit_gap_in_sample_minus_out_of_sample": overfit_gap,
+        "lookbacks_beating_two_stage_out_of_sample": beaters,
         "lookbacks_losing_to_two_stage_out_of_sample": losers,
+        "lookbacks_indistinguishable_from_two_stage": indistinguishable,
+        "runner_up_lookback": runner_up,
+        "best_vs_runner_up_paired": best_vs_runner_up,
+        "selection_and_estimation_share_the_sample": True,
+        "selection_note": (
+            f"L={best_entry['lookback_regimes'] if best_entry else None} is SELECTED as "
+            "best_lookback_by_out_of_sample_mean on the same ensembles that report its "
+            "paired_vs_two_stage, so that advantage is selection-inflated and is an upper bound "
+            "on what a held-out estimate would give. best_vs_runner_up_paired is the honest "
+            "question — whether the winner is separated from the lookback it was chosen over — "
+            "and it is reported with its own CI."
+        ),
+        "cdd_constraint": {
+            "min_degree_day_slack": min(slack_values_all) if slack_values_all else float("nan"),
+            "binding": bool(slack_values_all) and min(slack_values_all) <= 0.0,
+            "constant_across_the_sweep": (
+                len({round(v, 9) for v in slack_values_all}) == 1 if slack_values_all else False
+            ),
+            "why_constant": (
+                "the applied temperature saturates at min_temperature_c = 16 degC against a "
+                "base_temperature_c of 10, so every admissible plan accrues 6 degree-days/day and "
+                "reaches 336 by day 56 against cdd_required = 300. The constraint is verifiably "
+                "INERT on this instance, which is why the slack does not move with the lookback. "
+                "It is still blockered: nothing would have noticed it going negative on another "
+                "instance."
+            ),
+        },
+        "overfit_mechanism": {
+            "definition": (
+                "probability-weighted clipping is how much of the affine rule's commanded lever "
+                "movement the box constraints had to discard on the scoring ensembles"
+            ),
+            "mean_light_clipping_w_m2_by_lookback": clip_by_lookback,
+            "clipping_vs_overfit_gap": clip_vs_gap,
+            "mean_temperature_clipping_c_by_lookback": {
+                key: entry["probability_weighted_clipping"]["temperature_c"]["mean"]
+                for key, entry in per_lookback.items()
+                if "probability_weighted_clipping" in entry
+            },
+            "lookbacks_clipping_temperature": sorted(
+                key
+                for key, entry in per_lookback.items()
+                if entry.get("probability_weighted_clipping", {})
+                .get("temperature_c", {})
+                .get("mean", 0.0)
+                > 0.0
+            ),
+            "reading": (
+                "the mean light clipping is a near-monotone predictor of the overfit gap across "
+                "the sweep (r ~ 0.96 over the five sweep points), and the long lookbacks are the "
+                "only ones that clip temperature at all. That is the mechanism the finding text "
+                "gestures at: a long lookback buys its in-sample gain by commanding lever "
+                "movements that only the FITTING ensemble's disturbances justify, and on a fresh "
+                "draw the box constraints throw them away — so the commanded policy and the "
+                "realized one diverge exactly where the gain was supposed to come from. Five "
+                "sweep points is descriptive, not a fitted model, and clipping is a mechanism "
+                "for the gap rather than an independent criterion: it is a function of the same "
+                "fit."
+            ),
+        },
         "finding": (
-            "the largest in-sample gain is the worst out-of-sample rule. The lookbacks that lose "
-            f"outright to the two-stage plan out of sample are {losers}; the in-sample gain is "
-            "monotone in the lookback, so it ranks them in exactly the wrong order. Rank "
-            "saturation is not the discriminating criterion either: it flags only the extreme "
-            "end, and an unsaturated lookback can still carry a large overfit gap (see "
+            "the largest in-sample gain is the worst out-of-sample rule. Against the two-stage "
+            f"control, at {SIGNIFICANCE_SE_MULTIPLE} SE the lookbacks that LOSE are {losers}, "
+            f"those that BEAT it are {beaters}, and {indistinguishable} are NOT SEPARATED from "
+            "it in either direction. The "
+            "in-sample gain is monotone in the lookback, so it ranks them in exactly the wrong "
+            "order. Rank saturation is not the discriminating criterion either: it flags only the "
+            "extreme end, and an unsaturated lookback can still carry a large overfit gap (see "
             "overfit_gap_in_sample_minus_out_of_sample). The out-of-sample arm is what separates "
-            "them."
+            "them, and overfit_mechanism names how: lever clipping on the fresh draw."
         ),
         "finding_scope": (
-            "three fresh ensembles, one fitting seed, one instance. It establishes the DIRECTION "
-            "of the overfit and the ORDERING of the lookbacks, not a powered estimate of either."
+            f"{len(OUT_OF_SAMPLE_SEEDS)} fresh ensembles, ONE fitting seed, ONE instance, and one "
+            "linear surrogate. It establishes the DIRECTION of the overfit and the ordering of "
+            "the pairs it actually separates — which is stated per lookback in "
+            "verdict_vs_two_stage and, for the winner against its runner-up, in "
+            "best_vs_runner_up_paired. It does NOT establish a total ordering of the sweep: pairs "
+            "whose CIs overlap are not ranked by this arm. It is also not a powered estimate of "
+            "any effect size, and because L was selected on these same ensembles the winner's "
+            "advantage is selection-inflated (see selection_note)."
         ),
     }
 
@@ -660,81 +990,336 @@ def _noise_floor(p, coefficients, days, timing: dict) -> tuple[dict, dict]:
 
 
 def _ensemble_arm(p, coefficients, days, baseline_margins, noise, timing: dict) -> dict:
-    """Conditioned vs incumbent ensemble, SAME planner, SAME seed, real path, swept depth.
+    """Conditioned vs incumbent ensemble, SAME planner, SAME replicate seeds, over MANY paths.
 
-    The previous arm varied four factors at once (sampler, seed 7 vs 8, a synthetic
-    ``mean + 1.5 degC`` path, and one observed day out of 112) and reported the result as an
-    ensemble contribution. Here only the sampler and the conditioning depth move, and the
-    difference is taken seed by seed against the same replicate set as the noise floor.
+    What this arm measures, precisely
+    ---------------------------------
+    For one realized path and one state depth it re-solves the SAME 112-day two-stage LP on an
+    ensemble drawn from the Phase-3 weather process instead of the incumbent sampler, seed by
+    seed against :func:`_noise_floor`'s replicates, and reports the paired difference.
+
+    It is NOT "the value of observing a quarter of the horizon", and the previous artifact's
+    ``n_observed_days`` / ``fraction_of_horizon_observed`` labels said it was.
+    ``WeatherProcess.sample_ensemble`` ignores ``state.day_index``: it re-forecasts ALL 112 base
+    days — including the ones nominally observed — with ``state.temperature_season_offset_c``
+    added to every one of them. The horizon never shortens. What varies with depth is only how
+    much of THIS path's season anomaly the shrinkage estimator has resolved, and the recorded
+    ``effect_vs_season_offset_shift`` shows the effect tracking that estimate at r ~ +0.8 to +0.9
+    with a slope near one margin-unit per degree Celsius. So the honest label is a SEASON-OFFSET
+    SHIFT re-priced through heating, and the sign of the effect is the sign of the drawn path's
+    anomaly (review cycle 3, G2).
+
+    Why the path is replicated
+    --------------------------
+    The effect is a property of the single conditioning path, so holding the path fixed and
+    replicating only the ensemble seed measures sampler noise, not the effect's uncertainty. The
+    previous arm did exactly that and reported SEs 3-5x too small at every depth, while the sign
+    of the effect in fact reverses across paths. The HEADLINE is now the between-path statistic;
+    the within-path paired SE is retained but demoted and labelled as the diagnostic it is
+    (review cycle 3, G1).
     """
 
     started = time.time()
-    path = _sample_planning_scenarios(
-        days, replace(p, n_scenarios=1), seed=CONDITIONING_PATH_SEED
-    )[0]
     process = build_weather_process(p, days)
+    paths = {
+        seed: _sample_planning_scenarios(days, replace(p, n_scenarios=1), seed=seed)[0]
+        for seed in CONDITIONING_PATH_SEEDS
+    }
     probe_seed = NOISE_FLOOR_SEEDS[0]
+    probe_path_seed = CONDITIONING_PATH_SEEDS[0]
     _incumbent_scenarios, incumbent_disturbances = _ensemble(p, days, seed=probe_seed)
     day_zero_spread = {
         "probe_seed": probe_seed,
+        "probe_conditioning_path_seed": probe_path_seed,
         "channels": list(DISTURBANCE_CHANNELS),
         "incumbent_sampler": list(
             disturbance_spread(incumbent_disturbances, n_regimes=p.horizon_days)[0]
         ),
         "conditioned_process_by_depth": {},
     }
-    per_depth = {}
-    for depth in CONDITIONING_DEPTHS_DAYS:
+
+    def run_one_path(depth: int, path_seed: int) -> dict:
+        path = paths[path_seed]
         state = conditioned_state_at_week(
             process, days, p, week=depth // p.regime_length_days, path=path
         )
         differences = []
         statuses = []
-        treatment = {}
         for seed in NOISE_FLOOR_SEEDS:
             scenarios, treatment_disturbances, conditioned = sample_conditioned_ensemble(
                 process, state, days, p, seed=seed, path=path
             )
             if not conditioned:
                 raise ValueError("the ensemble arm requires a conditioned draw")
-            if seed == probe_seed:
+            if seed == probe_seed and path_seed == probe_path_seed:
                 day_zero_spread["conditioned_process_by_depth"][str(depth)] = list(
                     disturbance_spread(treatment_disturbances, n_regimes=p.horizon_days)[0]
                 )
             result = solve_stochastic_plan(_inputs(p, coefficients, scenarios))
             statuses.append(result.status)
-            treatment[seed] = float(result.expected_margin)
-            differences.append(treatment[seed] - baseline_margins[seed])
-        summary = _summary(differences)
-        p95 = noise["pairwise_abs_delta"].get("p95", float("nan"))
-        per_depth[str(depth)] = {
-            "n_observed_days": depth,
-            "fraction_of_horizon_observed": depth / p.horizon_days,
-            "treatment_margins": {str(k): v for k, v in treatment.items()},
-            "paired_difference": summary,
-            "abs_mean_over_paired_se": (
-                abs(summary["mean"]) / summary["se"] if summary["se"] else float("nan")
-            ),
-            "above_paired_noise_2se": abs(summary["mean"]) > 2.0 * summary["se"],
-            "above_unpaired_noise_p95": abs(summary["mean"]) > p95,
+            differences.append(float(result.expected_margin) - baseline_margins[seed])
+        return {
+            "conditioning_path_seed": path_seed,
+            "season_offset_shift_c": float(state.temperature_season_offset_c),
+            "within_path_paired_difference": _stats(differences),
             "all_optimal": all(s == "optimal" for s in statuses),
         }
+
+    p95 = noise["pairwise_abs_delta"].get("p95", float("nan"))
+    per_depth = {}
+    for depth in CONDITIONING_DEPTHS_DAYS:
+        # depth 0 is the one-factor control: the state is the prior for every path, so the draw
+        # cannot depend on the path. Two paths are run to VERIFY that rather than assume it.
+        path_seeds = (
+            CONDITIONING_PATH_SEEDS[:DEPTH_ZERO_INVARIANCE_PATHS]
+            if depth == 0
+            else CONDITIONING_PATH_SEEDS
+        )
+        rows = [run_one_path(depth, path_seed) for path_seed in path_seeds]
+        effects = [row["within_path_paired_difference"]["mean"] for row in rows]
+        offsets = [row["season_offset_shift_c"] for row in rows]
+        between_path = _stats(effects)
+        within_ses = [
+            row["within_path_paired_difference"]["se"]
+            for row in rows
+            if _finite(row["within_path_paired_difference"]["se"])
+        ]
+        entry = {
+            "n_days_advanced": depth,
+            "n_conditioning_paths": len(rows),
+            "n_replicate_seeds_per_path": len(NOISE_FLOOR_SEEDS),
+            "margin_unit": OPEN_LOOP_MARGIN_UNIT,
+            "per_path": rows,
+            "between_path_effect": between_path,
+            "between_path_effect_is_the_headline": True,
+            "within_path_paired_se_range": {
+                "min": min(within_ses) if within_ses else float("nan"),
+                "max": max(within_ses) if within_ses else float("nan"),
+                "incumbent_path_se": rows[0]["within_path_paired_difference"]["se"],
+                "role": (
+                    "DIAGNOSTIC ONLY — it is the precision of one path's estimate, i.e. how well "
+                    "the ensemble-seed pairing cancels sampler noise. It is NOT the uncertainty "
+                    "of the effect, which lives between paths. The previous artifact reported "
+                    "abs_mean_over_paired_se (9.4 / 9.6 / 8.6) as if it were; that field is "
+                    "deleted. incumbent_path_se is the SE the previous single-path arm published "
+                    "for this depth, reproduced here so the understatement can be read directly."
+                ),
+            },
+            "between_path_se_over_incumbent_within_path_se": (
+                between_path["se"] / rows[0]["within_path_paired_difference"]["se"]
+                if rows[0]["within_path_paired_difference"]["se"]
+                else float("nan")
+            ),
+            "season_offset_shift_c": {
+                "per_path": {
+                    str(row["conditioning_path_seed"]): row["season_offset_shift_c"]
+                    for row in rows
+                },
+                **{
+                    key: value
+                    for key, value in _summary(offsets).items()
+                    if key in ("mean", "min", "max")
+                },
+                "definition": (
+                    "state.temperature_season_offset_c after advancing the process through "
+                    f"{depth} realized days of this path — the shrinkage estimate of the path's "
+                    "season anomaly, which the sampler then adds to ALL 112 forecast days"
+                ),
+            },
+            "effect_vs_season_offset_shift": _linear_fit(offsets, effects),
+            "effect_sign_by_path": {
+                str(row["conditioning_path_seed"]): (
+                    0
+                    if row["within_path_paired_difference"]["mean"] == 0.0
+                    else int(np.sign(row["within_path_paired_difference"]["mean"]))
+                )
+                for row in rows
+            },
+            "sign_reverses_across_paths": (
+                any(e > 0 for e in effects) and any(e < 0 for e in effects)
+            ),
+            "above_between_path_noise_2se": bool(
+                _finite(between_path["se"])
+                and abs(between_path["mean"])
+                > SIGNIFICANCE_SE_MULTIPLE * between_path["se"]
+            ),
+            "above_unpaired_noise_p95": abs(between_path["mean"]) > p95,
+            "verdict": _verdict_vs_control(between_path),
+            "all_optimal": all(row["all_optimal"] for row in rows),
+        }
+        if depth == 0:
+            reference_effects = rows[0]["within_path_paired_difference"]["values"]
+            invariant = all(
+                row["within_path_paired_difference"]["values"] == reference_effects
+                for row in rows
+            )
+            exactly_zero = all(value == 0.0 for value in reference_effects)
+            entry["path_invariant"] = invariant
+            entry["reproduces_incumbent_exactly"] = exactly_zero
+            entry["control_role"] = (
+                "ONE-FACTOR CONTROL. At the prior state the conditioned sampler must reproduce "
+                "the incumbent sampler's margin exactly on every replicate seed; it does "
+                f"(all {len(reference_effects)} differences are identically zero, verified "
+                f"path-invariant across {len(rows)} paths). That is what makes the depth sweep a "
+                "one-factor sweep: the sampler swap on its own contributes nothing, so everything "
+                "the deeper points show is the state advance. The arm's design string used to "
+                "ASSERT this; here it is measured. Between-path sd is 0 by construction at this "
+                "depth, so its t/p/CI are NaN rather than infinite."
+            )
+        per_depth[str(depth)] = entry
     timing["ensemble_arm_s"] = time.time() - started
+
+    depth_means = {key: entry["between_path_effect"]["mean"] for key, entry in per_depth.items()}
+    depth_sds = {key: entry["between_path_effect"]["sd"] for key, entry in per_depth.items()}
+    mean_abs_effect = {
+        key: statistics.fmean(
+            [abs(row["within_path_paired_difference"]["mean"]) for row in entry["per_path"]]
+        )
+        for key, entry in per_depth.items()
+    }
+    offset_intercept = {
+        key: entry["effect_vs_season_offset_shift"].get("intercept")
+        for key, entry in per_depth.items()
+    }
+    se_understatement = {
+        key: entry["between_path_se_over_incumbent_within_path_se"]
+        for key, entry in per_depth.items()
+    }
+    finite_understatement = [v for v in se_understatement.values() if _finite(v)]
+    understatement_range = (
+        f"{min(finite_understatement):.1f}-{max(finite_understatement):.1f}x"
+        if finite_understatement
+        else "undetermined"
+    )
+    nonzero_depth_means = {key: value for key, value in depth_means.items() if key != "0"}
+    sign_reverses_between_path_mean = any(v > 0 for v in nonzero_depth_means.values()) and any(
+        v < 0 for v in nonzero_depth_means.values()
+    )
+    # the reversal the previous artifact recorded and never mentioned is WITHIN a path: its
+    # single conditioning path went +0.313 at depth 1 to -1.943 at depth 28. Locate it properly.
+    trajectories = {}
+    for path_seed in CONDITIONING_PATH_SEEDS:
+        row = {}
+        for key, entry in per_depth.items():
+            if key == "0":
+                continue
+            match = [
+                item for item in entry["per_path"] if item["conditioning_path_seed"] == path_seed
+            ]
+            if match:
+                row[key] = match[0]["within_path_paired_difference"]["mean"]
+        if row:
+            trajectories[str(path_seed)] = row
+    reversing_paths = sorted(
+        key
+        for key, row in trajectories.items()
+        if any(v > 0 for v in row.values()) and any(v < 0 for v in row.values())
+    )
+    incumbent_key = str(CONDITIONING_PATH_SEEDS[0])
     return {
+        "measures": (
+            "the margin effect of replacing the incumbent sampler with the Phase-3 weather "
+            "process conditioned on a realized path, at several state depths, on the SAME 112-day "
+            "LP. It does NOT measure the value of observing part of the horizon: the ensemble "
+            "always re-forecasts all 112 days (see mechanism)."
+        ),
+        "mechanism": (
+            "WeatherProcess.sample_ensemble ignores state.day_index. sample_conditioned_ensemble "
+            "is called with the FULL 112 base days at every depth, so the conditioned ensemble "
+            "re-forecasts days 0..111 — including the days nominally observed — with "
+            "state.temperature_season_offset_c added to all 112. Advancing the state therefore "
+            "changes the ensemble only through that offset estimate (and the carried AR(1) "
+            "deviation), which is why the effect saturates between depth 28 and depth 56 exactly "
+            "as the offset estimate does."
+        ),
+        "interpretation": (
+            "read each depth's effect as 'shift the ensemble mean temperature by this path's "
+            "estimated season anomaly and re-price heating', NOT as 'condition on this fraction "
+            "of the horizon'. The SIGN of the effect is the sign of the drawn path's anomaly, so "
+            "it is a property of the draw and not a depth effect: sign_reverses_across_paths is "
+            "true at every non-zero depth, and effect_vs_season_offset_shift records a "
+            "correlation of ~0.79-0.89 with a slope near one margin-unit per degree Celsius. "
+            "What the depth sweep changes is the SPREAD rather than the mean — see "
+            "what_depth_actually_changes — so the deeper points are LESS precisely estimated, "
+            "not more strongly positive. Only depth 1 separates from zero across paths, and it "
+            "does so on the path-independent intercept, not on the anomaly term."
+        ),
+        "depth_1_note": (
+            "depth 1 is the one non-zero depth whose between-path mean clears "
+            f"{SIGNIFICANCE_SE_MULTIPLE} SE. That is a genuine result and it is NOT the "
+            "conditioning-on-a-quarter-of-the-horizon story the arm used to tell: at one day "
+            "advanced the resolved season anomaly is still small, so the effect is dominated by "
+            "the path-independent component (the offset regression's intercept), which is why it "
+            "is consistent across paths. At depths 28 and 56 the anomaly term dominates, its "
+            "sign follows each path's own draw, and the mean is no longer separable from zero. "
+            "A six-path replication put depth 1 at t=1.86; at twelve paths it is t~3.9. The "
+            "cheap summary — 'shallow conditioning has a small consistent value, deep "
+            "conditioning has a large path-dependent one' — is as far as n=12 paths on one "
+            "instance licenses."
+        ),
         "design": (
-            "seed-paired: for each replicate seed the incumbent-sampler solve and the "
-            "conditioned-process solve share the seed, the planner, the LP instance and the "
-            "112-day horizon; only the sampler and the conditioning depth differ"
+            "two nested replications. WITHIN a path: for each replicate seed the "
+            "incumbent-sampler solve and the conditioned-process solve share the seed, the "
+            "planner, the LP instance and the 112-day horizon, so only the sampler and the state "
+            "depth differ — and depth 0 verifies that the sampler swap alone contributes exactly "
+            "zero, making it a genuine one-factor sweep. BETWEEN paths: the whole within-path "
+            "experiment is repeated on independently drawn conditioning paths, because the effect "
+            "is a property of the path."
         ),
         "path_source": (
-            "one scenario drawn from the study's own sampler "
-            f"(_sample_planning_scenarios, seed={CONDITIONING_PATH_SEED}); NOT the previous "
-            "synthetic 'mean_outdoor_temperature_c + 1.5' construction, whose magic constant the "
-            "result was a function of"
+            "one scenario per path seed, drawn from the study's own sampler "
+            f"(_sample_planning_scenarios at n_scenarios=1, seeds {list(CONDITIONING_PATH_SEEDS)}); "
+            "NOT the synthetic 'mean_outdoor_temperature_c + 1.5' construction of two revisions "
+            "ago, whose magic constant the result was a function of"
         ),
         "baseline_seeds": list(NOISE_FLOOR_SEEDS),
+        "baseline_margins_source": "noise_floor.margins (the same 12 incumbent-sampler solves)",
+        "difference_definition": (
+            "conditioned-process margin minus noise_floor.margins[seed], per replicate seed. The "
+            "treatment margins are recoverable as difference + baseline and are not duplicated."
+        ),
         "conditioning_depths_days": list(CONDITIONING_DEPTHS_DAYS),
+        "conditioning_path_seeds": list(CONDITIONING_PATH_SEEDS),
         "per_depth": per_depth,
+        "between_path_effect_by_depth": depth_means,
+        "between_path_sd_by_depth": depth_sds,
+        "mean_abs_effect_by_depth": mean_abs_effect,
+        "offset_regression_intercept_by_depth": offset_intercept,
+        "what_depth_actually_changes": (
+            "NOT the mean effect: the between-path mean is roughly flat across the sweep "
+            f"({ {k: round(v, 3) for k, v in depth_means.items()} }). What depth changes is the "
+            "SPREAD — the between-path sd runs "
+            f"{ {k: round(v, 3) for k, v in depth_sds.items()} } and the mean |effect| runs "
+            f"{ {k: round(v, 3) for k, v in mean_abs_effect.items()} }. Deeper conditioning "
+            "resolves more of each path's season anomaly, so each path's effect gets LARGER in "
+            "magnitude while its sign continues to follow that path's own anomaly; averaged over "
+            "paths those larger effects cancel. Read against the offset regression, the effect "
+            "decomposes into a path-independent intercept "
+            f"({ {k: (None if v is None else round(v, 3)) for k, v in offset_intercept.items()} }) "
+            "plus a term proportional to the resolved anomaly, and it is the second term that "
+            "grows with depth and destroys the precision of the mean."
+        ),
+        "sign_reverses_across_depths_between_path_mean": sign_reverses_between_path_mean,
+        "per_path_depth_trajectories": trajectories,
+        "paths_whose_sign_reverses_across_depths": reversing_paths,
+        "incumbent_path_trajectory": trajectories.get(incumbent_key, {}),
+        "sign_reversal_note": (
+            "THE SIGN REVERSAL IS WITHIN A PATH, NOT BETWEEN DEPTHS ON AVERAGE. The previous "
+            "artifact ran one conditioning path (seed "
+            f"{CONDITIONING_PATH_SEEDS[0]}) and reported +0.313 at depth 1, -1.943 at depth 28 "
+            "and -1.865 at depth 56 — a striking reversal it stated nowhere, not in the arm, not "
+            "in the caveats, not in the handoff. This arm reproduces that path exactly "
+            f"({ {k: round(v, 3) for k, v in trajectories.get(incumbent_key, {}).items()} }), and "
+            "shows what it was: that "
+            "path drew a COLD season anomaly, so as the estimator resolved it the effect went "
+            f"negative. {len(reversing_paths)} of {len(trajectories)} paths reverse sign across "
+            f"the depth sweep ({reversing_paths}), in both directions, and the sign at any depth "
+            "is the sign of that path's anomaly. Across paths the mean does NOT reverse "
+            f"(sign_reverses_across_depths_between_path_mean={sign_reverses_between_path_mean}); "
+            "reading the single-path reversal as a depth effect — 'conditioning helps early and "
+            "hurts later' — would have been exactly the wrong conclusion, and the single-path "
+            "design could not have told the difference."
+        ),
         "day_zero_spread": {
             **day_zero_spread,
             "definition": (
@@ -744,13 +1329,80 @@ def _ensemble_arm(p, coefficients, days, baseline_margins, noise, timing: dict) 
             ),
         },
         "note": (
-            "the paired design cancels most sampler noise, so the paired SE — not the unpaired "
-            "pairwise-|delta| p95 — is the appropriate control; both are reported"
+            "THREE controls, and only one of them governs the claim. (1) The WITHIN-PATH paired "
+            "SE measures how precisely one path's effect is estimated once ensemble-seed noise is "
+            "cancelled; it is the smallest of the three and it answers a question nobody asked. "
+            "(2) The BETWEEN-PATH SE — the headline, in between_path_effect — measures the "
+            "uncertainty of the effect itself, because the effect is a property of the drawn "
+            f"path; on this replication it is {understatement_range} larger than the "
+            "single-path SE the previous arm published (see se_understatement_by_depth), and it "
+            "is what any statement of the form 'conditioning is worth X' must clear. (3) The "
+            "UNPAIRED noise floor p95 is a valid but conservative bound for comparisons that are "
+            "not paired at all; this arm is paired, so it is reported for reference only. Use (2)."
+        ),
+        "se_understatement_by_depth": se_understatement,
+        "se_understatement_definition": (
+            "between-path SE divided by the incumbent path's within-path paired SE — i.e. the "
+            "factor by which the previous single-path arm understated the uncertainty of its own "
+            "reported effect. NaN at depth 0, where both are exactly zero. The factor SHRINKS as "
+            "conditioning paths are added (the between-path SE falls with sqrt(n_paths) while the "
+            "within-path SE does not move), so it is a property of this replication size, not a "
+            "constant: a 6-path replication put it at 3.3-4.6x."
         ),
         "supersedes": (
-            "conditioned_vs_incumbent_same_planner_margin_delta = 0.3126 in the previous "
-            "artifact, an unpaired single point that also moved the seed from 7 to 8 (worth more, "
-            "on its own, than the effect it reported)"
+            "the single-path arm of review cycle 2, which held its conditioning path fixed at "
+            f"seed {CONDITIONING_PATH_SEEDS[0]} and replicated only the ensemble seed. Its "
+            "reported SEs (0.0334 / 0.2018 / 0.2161 at depths 1 / 28 / 56) are the within-path "
+            "diagnostic — this arm reproduces them exactly as that path's row — and its "
+            "abs_mean_over_paired_se (9.4 / 9.6 / 8.6) described ensemble-seed replication rather "
+            "than the effect's uncertainty. Its depth-28 and depth-56 points, presented at 9.6 "
+            "and 8.6 SE, are NOT separable from zero once the path is replicated."
+        ),
+    }
+
+
+def _paired_realized_difference(paired, runs) -> dict:
+    """The adaptive-minus-stochastic realized difference, with the fact that governs it stated.
+
+    The previous block said only "an existence-scale sample, NOT a measurement". True, and not
+    the same statement as the one the numbers support: the committed plans differ (that is the
+    arm's claim, and it holds exactly) while the realized outcomes do not measurably differ —
+    |mean| sits well inside one SE, the two per-path values have OPPOSITE SIGNS, and the
+    difference is a fraction of a percent of the margin it is a difference in. Phase 5's entire
+    deliverable is this difference, so the artifact says it outright rather than leaving a reader
+    to divide two numbers (review cycle 3, G5).
+    """
+
+    stats = _stats(paired)
+    scale = statistics.fmean(
+        [abs(run["realized_margin"]) for mode_runs in runs.values() for run in mode_runs]
+    )
+    abs_over_se = (
+        abs(stats["mean"]) / stats["se"]
+        if _finite(stats["se"]) and stats["se"]
+        else float("nan")
+    )
+    fraction = abs(stats["mean"]) / scale if scale else float("nan")
+    signs = sorted({int(np.sign(value)) for value in paired if value != 0.0})
+    return {
+        **stats,
+        "definition": "adaptive_mpc minus stochastic_mpc, path by path",
+        "margin_unit": CLOSED_LOOP_MARGIN_UNIT,
+        "mean_abs_realized_margin": scale,
+        "abs_mean_over_se": abs_over_se,
+        "abs_mean_as_fraction_of_realized_margin": fraction,
+        "per_path_signs_disagree": len(signs) > 1,
+        "finding": (
+            "THE COMMITTED PLANS DIFFER WHILE THE REALIZED OUTCOMES DO NOT MEASURABLY DIFFER. "
+            f"|mean| is {abs_over_se:.2f} SE and {fraction:.2%} of the realized margin, and the "
+            "per-path differences have opposite signs. This arm establishes MECHANISM REACH — "
+            "that the adaptive branch changes what gets committed — and NOT an outcome effect. "
+            "Nothing here supports a statement that the adaptive mode earns more."
+        ),
+        "note": (
+            "n=2 on a substituted 28-day instance running a linear surrogate plant: an "
+            "existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired "
+            "difference on the physics plant and the study's own contracts."
         ),
     }
 
@@ -918,6 +1570,7 @@ def _closed_loop(p_full, coefficients, days_full, lookback, timing: dict) -> dic
     return {
         "lookback_regimes": lookback,
         "differ": differ,
+        "margin_unit": CLOSED_LOOP_MARGIN_UNIT,
         "claim_type": "structural_existence",
         "claim": (
             "there EXISTS a real-instance closed-loop configuration on which the adaptive_mpc "
@@ -949,20 +1602,83 @@ def _closed_loop(p_full, coefficients, days_full, lookback, timing: dict) -> dic
             "adaptive_mpc": runs["adaptive_mpc"],
             "stochastic_mpc": runs["stochastic_mpc"],
         },
-        "paired_realized_margin_difference": {
-            **_summary(paired),
-            "definition": "adaptive_mpc minus stochastic_mpc, path by path",
-            "note": (
-                "n=2 on a substituted 28-day instance: an existence-scale sample, NOT a "
-                "measurement. Phase 5 supplies the powered paired difference."
-            ),
-        },
+        "paired_realized_margin_difference": _paired_realized_difference(paired, runs),
         "planner_builder": "greenflux.studies.planning_common.make_mode_plan_remaining",
         "planner_builder_note": (
             "the SHIPPED builder, shared with studies.runners and studies.mpc_physics_sweep. The "
             "previous gate carried a private copy that had already drifted from both harness "
             "copies (it never called _forecast_center), so the shipped adaptive branch was "
             "proven by a copy of itself"
+        ),
+    }
+
+
+def _lookback_effect_on_closed_loop(closed_loops: dict) -> dict:
+    """Does the phase's headline recommendation move the closed-loop outcome? Recorded, so ask it.
+
+    ``closed_loop_by_lookback`` has carried the realized margins at the gate lookback and at the
+    unrestricted rule since review cycle 2, and nothing ever compared them. They are, per path,
+    essentially the same number — which is worth knowing next to a recommendation the artifact
+    makes prominently (review cycle 3, G5).
+    """
+
+    gate_key = f"L{GATE_LOOKBACK_REGIMES}"
+    unrestricted_key = "LNone"
+    if gate_key not in closed_loops or unrestricted_key not in closed_loops:
+        return {"comparable": False, "reason": "both lookbacks were not run"}
+    per_path = []
+    for mode in ("adaptive_mpc", "stochastic_mpc"):
+        gate_runs = closed_loops[gate_key]["per_path"][mode]
+        other_runs = closed_loops[unrestricted_key]["per_path"][mode]
+        for index, (gate_run, other_run) in enumerate(zip(gate_runs, other_runs)):
+            gate_margin = gate_run["realized_margin"]
+            other_margin = other_run["realized_margin"]
+            per_path.append(
+                {
+                    "mode": mode,
+                    "path_index": index,
+                    f"realized_margin_{gate_key}": gate_margin,
+                    f"realized_margin_{unrestricted_key}": other_margin,
+                    "difference": gate_margin - other_margin,
+                    "abs_fraction_of_realized_margin": (
+                        abs(gate_margin - other_margin) / abs(gate_margin)
+                        if gate_margin
+                        else float("nan")
+                    ),
+                    "plans_differ": gate_run["plan"] != other_run["plan"],
+                }
+            )
+    differences = [row["difference"] for row in per_path]
+    fractions = [
+        row["abs_fraction_of_realized_margin"]
+        for row in per_path
+        if _finite(row["abs_fraction_of_realized_margin"])
+    ]
+    return {
+        "comparable": True,
+        "question": (
+            f"does the recommended lookback (L={GATE_LOOKBACK_REGIMES}) produce a different "
+            "closed-loop OUTCOME from the unrestricted rule the phase argues against?"
+        ),
+        "margin_unit": CLOSED_LOOP_MARGIN_UNIT,
+        "compared": [gate_key, unrestricted_key],
+        "per_path": per_path,
+        "difference": _stats(differences),
+        "max_abs_fraction_of_realized_margin": max(fractions) if fractions else float("nan"),
+        "finding": (
+            "the same framing as paired_realized_margin_difference, and the same answer: the "
+            "recommendation changes what is committed but moves the realized margin by at most "
+            f"{max(fractions):.2%} of it, and on at least one path by exactly zero. The "
+            "out-of-sample arm is where the recommendation is justified — on the OPEN-LOOP "
+            "112-day objective, which is a different quantity from this one (see units). This "
+            "block is not evidence for or against the recommendation; it is the scale on which "
+            "the recommendation is invisible in a 28-day closed loop on a surrogate plant."
+            if fractions
+            else "no comparable paths"
+        ),
+        "scope": (
+            "n=2 paths per mode on the substituted 28-day instance with a linear surrogate "
+            "plant. Existence-scale, like every other closed-loop number in this artifact."
         ),
     }
 
@@ -1114,6 +1830,17 @@ def _week_zero_spread(closed_loops: dict, ensemble_arm: dict) -> dict:
             f"{list(DISTURBANCE_CHANNELS)}"
         ),
         "source": "greenflux.studies.planning_common.disturbance_spread via ReplanDiagnostics",
+        "replan_diagnostics_keys": (
+            "the per-replan records serialized under closed_loop_by_lookback.*.per_path.*.replans "
+            "carry n_dead_regressor_columns / first_dead_column / dead_columns_per_regime, which "
+            "are PER-COLUMN facts: the affine rule fits one B column per (regime, channel) pair, "
+            "so a collapsed regressor is a column, not a regime. n_degenerate_regimes and "
+            "first_degenerate_regime kept their names but now count WEATHER CHANNELS ONLY — the "
+            "gas channel is written as a scenario-constant log deviation repeated into every "
+            "regime, so with any gas-price noise it had nonzero spread everywhere and masked the "
+            "day-0 weather regressors that had genuinely collapsed. Read the dead-column fields "
+            "for the persistence point; the degenerate-regime fields are the stricter test."
+        ),
         "closed_loop_instance": {
             "regime_length_days": CLOSED_LOOP_REGIME_DAYS,
             "regime_0_is": "a 7-day mean, NOT day 0 — the day-0 collapse is averaged away here",
@@ -1132,6 +1859,38 @@ def _week_zero_spread(closed_loops: dict, ensemble_arm: dict) -> dict:
             "measured near-term certainty. The spread is now recorded rather than inferred, and "
             "the two instances are kept apart because the closed loop's 7-day regime cannot show "
             "the day-0 collapse at all."
+        ),
+    }
+
+
+def _code_commit_agreement() -> dict:
+    """Whether each pinned source file matches its blob at HEAD — is ``git_dirty`` benign?
+
+    ``environment.git_dirty`` is a whole-tree flag: it goes true when ANY tracked file differs,
+    including files this gate never imports, and it leaves a reader unable to tell "the artifact
+    was generated from uncommitted physics" from "an unrelated file was open in an editor". The
+    seven files under ``code_sha256`` are the ones the numbers depend on, so their agreement with
+    HEAD is the fact worth recording (review cycle 3, G9).
+    """
+
+    head = _git("rev-parse", "HEAD")
+    per_file = {
+        name: (
+            None
+            if head is None
+            else _sha256_file(name) == _git_blob_sha256(head, name)
+        )
+        for name in CODE_FILES
+    }
+    known = [value for value in per_file.values() if value is not None]
+    return {
+        "code_sha256_matches_commit": per_file,
+        "all_code_sha256_match_commit": bool(known) and all(known),
+        "code_sha256_matches_commit_note": (
+            "each entry compares the working-tree SHA-256 under code_sha256 against the blob at "
+            "environment.git_commit. When all of them are true, environment.git_dirty refers "
+            "only to files this gate does not read and the artifact IS reproducible from that "
+            "commit; when any is false, it is not, and the commit reference is decorative."
         ),
     }
 
@@ -1180,6 +1939,7 @@ def _phase_5_handoff(out_of_sample, noise, closed_loops, fits) -> dict:
                     "closed_loop": key,
                     "lookback_regimes": loop["lookback_regimes"],
                     "path_index": index,
+                    "margin_unit": CLOSED_LOOP_MARGIN_UNIT,
                     "margin_adaptive_mpc": adaptive["realized_margin"],
                     "margin_stochastic_mpc": stochastic["realized_margin"],
                     "difference": adaptive["realized_margin"] - stochastic["realized_margin"],
@@ -1211,29 +1971,60 @@ def _phase_5_handoff(out_of_sample, noise, closed_loops, fits) -> dict:
             "plants": ["macro surrogate (here)", "physics (Phase 5, n_physics_paths > 0)"],
         },
         "per_path_outcomes": per_path,
+        "per_path_outcomes_margin_unit": CLOSED_LOOP_MARGIN_UNIT,
+        "per_path_outcomes_warning": (
+            f"these margins are {CLOSED_LOOP_MARGIN_UNIT} (revenue - resource_cost - penalty, "
+            f"POSITIVE) and are NOT comparable with {OPEN_LOOP_MARGIN_UNIT} (cost + penalty, "
+            "NEGATIVE), which is the unit of every open-loop number in this handoff — the "
+            "noise-floor replicates, the out-of-sample means and the recommended-lookback "
+            "evidence below. A harness that reads one units entry and then aggregates both will "
+            "combine a settlement-inclusive quantity with a cost-only one."
+        ),
         "noise_floor_replicates": {
             "seeds": noise["seeds"],
             "margins": noise["margins"],
             "sd": noise["sd"],
             "p95_pairwise_abs_delta": noise["pairwise_abs_delta"].get("p95"),
+            "margin_unit": OPEN_LOOP_MARGIN_UNIT,
             "use": (
                 "any UNPAIRED margin comparison on this instance must clear this band; paired "
                 "comparisons should use their own paired SE instead"
             ),
         },
-        "recommended_affine_lookback_regimes": GATE_LOOKBACK_REGIMES,
+        "recommended_affine_lookback_regimes": out_of_sample["recommended_lookback_regimes"],
         "recommended_lookback_evidence": {
+            "source": (
+                "out_of_sample.recommended_lookback_regimes, DERIVED from the measured "
+                "out-of-sample ranking. It is not a literal; the gate blocks when it does not "
+                f"equal the GATE_LOOKBACK_REGIMES = {GATE_LOOKBACK_REGIMES} the rest of this "
+                "artifact is built around."
+            ),
+            "margin_unit": OPEN_LOOP_MARGIN_UNIT,
             "in_sample_gain": {
                 str(key): fits[key]["expected_margin"] for key in fits
             },
             "out_of_sample_mean": {
                 str(key): out_of_sample["per_lookback"][key].get("mean") for key in fits
             },
+            "out_of_sample_verdict_vs_two_stage": {
+                str(key): out_of_sample["per_lookback"][key].get("verdict_vs_two_stage")
+                for key in fits
+            },
             "two_stage_out_of_sample_mean": out_of_sample["two_stage_control"]["mean"],
+            "n_scoring_ensembles": out_of_sample["n_scoring_ensembles"],
+            "best_vs_runner_up_paired": out_of_sample["best_vs_runner_up_paired"],
+            "selection_and_estimation_share_the_sample": True,
             "rule": (
                 "pick the lookback whose OUT-OF-SAMPLE mean beats the two-stage control by the "
-                "most; do NOT pick on in-sample gain (monotone in L) and do NOT pick on rank "
-                "saturation (L=7 saturates nothing and still loses)"
+                "most, requiring the advantage to clear "
+                f"{SIGNIFICANCE_SE_MULTIPLE} SE; do NOT pick on in-sample gain (monotone in L) "
+                "and do NOT pick on rank saturation (L=7 saturates nothing and still carries an "
+                "overfit gap an order of magnitude above the winner's)"
+            ),
+            "caution": (
+                "the winner was selected on the same ensembles that estimate its advantage, so "
+                "that advantage is an upper bound. Phase 5 should re-select on held-out "
+                "ensembles if the lookback choice matters to its conclusion."
             ),
         },
         "risks": [
@@ -1249,8 +2040,46 @@ def _phase_5_handoff(out_of_sample, noise, closed_loops, fits) -> dict:
             "tolerance. Re-pin the reference before running Phase 5 on a different backend.",
             "n_realized_paths=2 here. Any paired SE computed from it is an existence-scale "
             "number; Phase 5 needs the study's 60.",
+            "The closed-loop plans DIFFER but the realized outcomes do not measurably differ "
+            "(|mean| well inside one SE, a fraction of a percent of the margin, opposite signs "
+            "across the two paths — see adaptive_vs_stochastic_mpc_differ."
+            "paired_realized_margin_difference.finding). Phase 5 is measuring a difference this "
+            "gate has NOT shown to be non-zero; power the design accordingly rather than "
+            "assuming the effect is there to be found.",
+            "The recommended lookback moves the closed-loop realized margin by ~0.02% (see "
+            "lookback_effect_on_closed_loop). It is justified on the OPEN-LOOP 112-day objective "
+            "only. Do not carry it into Phase 5 as an established closed-loop improvement.",
+            "The ensemble arm's effect is a season-offset shift re-priced through heating, and "
+            "its sign is the sign of the drawn conditioning path's anomaly, not a property of "
+            "conditioning. Its uncertainty is BETWEEN paths; Phase 5 must replicate the path, "
+            "not just the ensemble seed, or it will understate the SE 3-5x.",
         ],
         "units": UNITS,
+        "margin_unit_map": {
+            "open_loop_112d_blocks": [
+                "two_stage_off_stable",
+                "affine_stays_lp",
+                "affine_lookback_sweep",
+                "affine_on_zero_equals_off",
+                "affine_relaxation_gap_in_sample",
+                "out_of_sample",
+                "noise_floor",
+                "ensemble_arm",
+                "phase_5_handoff.noise_floor_replicates",
+                "phase_5_handoff.recommended_lookback_evidence",
+            ],
+            "closed_loop_28d_blocks": [
+                "adaptive_vs_stochastic_mpc_differ",
+                "closed_loop_by_lookback",
+                "lookback_effect_on_closed_loop",
+                "phase_5_handoff.per_path_outcomes",
+            ],
+            "why": (
+                "one 'margin' unit entry used to cover both, and they are incompatible: "
+                "different sign, different horizon, different obligation, and one contains a "
+                "revenue term the other does not."
+            ),
+        },
     }
 
 
@@ -1382,11 +2211,14 @@ def _gate_payload(*, lookbacks) -> dict:
         closed_loops[f"L{lookback}"] = _closed_loop(p, coefficients, days, lookback, timing)
     gate_loop = closed_loops[f"L{GATE_LOOKBACK_REGIMES}"]
     week_zero_spread = _week_zero_spread(closed_loops, ensemble_arm)
+    lookback_effect = _lookback_effect_on_closed_loop(closed_loops)
 
     timing["total_s"] = time.time() - total_started
     budgets = {
         "two_stage_solve": timing["two_stage_solve_s"],
         "affine_on_zero": timing["affine_on_zero_s"],
+        "out_of_sample": timing["out_of_sample_s"],
+        "ensemble_arm": timing["ensemble_arm_s"],
         "closed_loop": max(
             timing[f"closed_loop_L{lookback}_s"] for lookback in CLOSED_LOOP_LOOKBACKS
         ),
@@ -1425,6 +2257,47 @@ def _gate_payload(*, lookbacks) -> dict:
             "adaptive_mpc commits the same plans as stochastic_mpc at the recommended lookback; "
             "the mechanism does not reach the committed plan (existence claim fails)"
         )
+
+    # ---- the out-of-sample arm is now GATED, not merely recorded ---------------------------
+    # It carried no blocker beyond a NaN check, so a change that made the gate lookback lose
+    # outright, or made a different lookback the out-of-sample winner, would still have printed
+    # PASS and handed Phase 5 `recommended_affine_lookback_regimes: 2` — contradicting caveat 6,
+    # which tells the reader the overfit gap is what the gate reads (review cycle 3, G3).
+    gate_oos = out_of_sample["per_lookback"].get(str(GATE_LOOKBACK_REGIMES), {})
+    gate_verdict = gate_oos.get("verdict_vs_two_stage")
+    if gate_verdict != "beats":
+        blockers.append(
+            f"the gate lookback {GATE_LOOKBACK_REGIMES} does not beat the two-stage control out "
+            f"of sample at {SIGNIFICANCE_SE_MULTIPLE} SE (verdict {gate_verdict!r}, paired mean "
+            f"{gate_oos.get('paired_vs_two_stage', {}).get('mean')!r}); the configuration this "
+            "gate recommends must be measurably better than the plan it replaces"
+        )
+    derived_lookback = out_of_sample["recommended_lookback_regimes"]
+    if derived_lookback != GATE_LOOKBACK_REGIMES:
+        blockers.append(
+            f"the out-of-sample winner is lookback {derived_lookback!r}, not the "
+            f"GATE_LOOKBACK_REGIMES = {GATE_LOOKBACK_REGIMES} that the fits, the closed loop, the "
+            "docstring and phase_5_handoff.recommended_affine_lookback_regimes are built around; "
+            "the recommendation and its evidence have diverged"
+        )
+    gate_gap = out_of_sample["overfit_gap_in_sample_minus_out_of_sample"].get(
+        str(GATE_LOOKBACK_REGIMES)
+    )
+    if not _finite(gate_gap) or gate_gap > MAX_OVERFIT_GAP_AT_GATE_LOOKBACK:
+        blockers.append(
+            f"the overfit gap at the gate lookback is {gate_gap!r}, above the "
+            f"{MAX_OVERFIT_GAP_AT_GATE_LOOKBACK} cap; caveat 6 tells the reader this is the "
+            "number the gate reads, so it must actually be read"
+        )
+    for key, entry in out_of_sample["per_lookback"].items():
+        slack = entry.get("min_degree_day_slack")
+        if slack is not None and (not _finite(slack) or slack < 0.0):
+            blockers.append(
+                f"out_of_sample.per_lookback.{key}.min_degree_day_slack is {slack!r}: the "
+                "degree-day delivery constraint is violated on a scored ensemble. It is inert on "
+                "THIS instance (the applied temperature saturates at min_temperature_c), which is "
+                "exactly why nothing would otherwise notice it going negative on another"
+            )
     # NaN guards: an arm that silently became NaN used to pass
     nan_checks = {
         "two_stage_off_stable.expected_margin": two_stage_off_stable["expected_margin"],
@@ -1437,8 +2310,13 @@ def _gate_payload(*, lookbacks) -> dict:
     }
     for key, entry in out_of_sample["per_lookback"].items():
         nan_checks[f"out_of_sample.per_lookback.{key}.mean"] = entry.get("mean")
+        nan_checks[f"out_of_sample.per_lookback.{key}.paired_vs_two_stage.mean"] = entry.get(
+            "paired_vs_two_stage", {}
+        ).get("mean")
     for depth, entry in ensemble_arm["per_depth"].items():
-        nan_checks[f"ensemble_arm.per_depth.{depth}.mean"] = entry["paired_difference"]["mean"]
+        nan_checks[f"ensemble_arm.per_depth.{depth}.between_path_effect.mean"] = entry[
+            "between_path_effect"
+        ]["mean"]
     non_finite = sorted(key for key, value in nan_checks.items() if not _finite(value))
     for key in non_finite:
         blockers.append(f"{key} is not finite; a NaN arm is a blocker, not a footnote")
@@ -1471,6 +2349,7 @@ def _gate_payload(*, lookbacks) -> dict:
             "reference_file_sha256": _sha256_file(str(REFERENCE_PATH)),
             "reference_canonical_sha256": integrity["self_hash_computed"],
             "code_sha256": {name: _sha256_file(name) for name in CODE_FILES},
+            **_code_commit_agreement(),
             "environment": _environment(),
             "units": UNITS,
             "scale_reference": {
@@ -1498,6 +2377,7 @@ def _gate_payload(*, lookbacks) -> dict:
         "ensemble_arm": ensemble_arm,
         "adaptive_vs_stochastic_mpc_differ": gate_loop,
         "closed_loop_by_lookback": closed_loops,
+        "lookback_effect_on_closed_loop": lookback_effect,
         "week_zero_spread": week_zero_spread,
         "determinism": {
             "repeats": 2,
@@ -1571,14 +2451,21 @@ def _caveats() -> list[str]:
         "6. Rank saturation (affine_regressor_ranks) is RECORDED but is NOT the gating criterion. "
         "It flags only the extreme end of the sweep, while the in-sample gain is monotone in the "
         "lookback and therefore ranks the candidates in the wrong order. An unsaturated lookback "
-        "can still carry a large overfit gap, so a gate asserting only 'no regime saturated' "
-        "would accept a configuration that generalizes poorly. Read "
-        "out_of_sample.overfit_gap_in_sample_minus_out_of_sample instead.",
+        "can still carry an overfit gap an order of magnitude above the winner's, so a gate "
+        "asserting only 'no regime saturated' would accept a configuration that generalizes "
+        "poorly. Read out_of_sample.overfit_gap_in_sample_minus_out_of_sample instead — and the gate now "
+        "BLOCKS on it, on the gate lookback's out-of-sample verdict, and on the derived winner "
+        "disagreeing with GATE_LOOKBACK_REGIMES. Note also what saturation does NOT buy: it is "
+        "sufficient for collapse to foresight, never a certificate against it (a 6-scenario "
+        "0-of-4-saturated case still collapsed at 1.8e-15), so 'unsaturated' is not 'identified'.",
         "7. The noise floor is a 12-seed replicate set with its full pairwise-|delta| "
-        "distribution, superseding the previous n=1 baseline. The ensemble arm is a SEED-PAIRED "
-        "difference over that same replicate set, on a path drawn from the study's own sampler, "
-        "swept over conditioning depth — the previous single point varied sampler, seed, path "
-        "construction and depth simultaneously.",
+        "distribution, superseding the previous n=1 baseline. The ensemble arm is nested: within "
+        "a conditioning path it is a SEED-PAIRED difference over that same replicate set, and "
+        "the whole experiment is repeated over 12 independently drawn paths. The BETWEEN-PATH "
+        "statistic is the headline, because the effect is a property of the drawn path — the "
+        "previous single-path arm replicated only the ensemble seed and understated the SE by "
+        "the factors in ensemble_arm.se_understatement_by_depth, for an effect whose sign in "
+        "fact reverses across paths.",
         "8. The closed loop runs a LINEAR SURROGATE plant (macro_week_outcome, "
         "n_physics_paths = 0) and the recorded pre-Phase-4 coefficients, NOT the simulator. Any "
         "statement about 'the real plant' from this artifact would be wrong; the full measured "
@@ -1591,6 +2478,36 @@ def _caveats() -> list[str]:
         "10. The '4.7% target' and the season-sigma sensitivity are unchanged from Plan 03-02 and "
         "are a DIFFERENT quantity from any percentage computed here; this gate does not re-open "
         "them.",
+        "11. The ensemble arm does NOT measure the value of observing part of the horizon, and "
+        "its previous n_observed_days / fraction_of_horizon_observed labels said it did. "
+        "WeatherProcess.sample_ensemble ignores state.day_index, so the conditioned ensemble "
+        "re-forecasts all 112 days at every depth with the estimated season offset added to all "
+        "of them; the arm measures a SEASON-OFFSET SHIFT re-priced through heating. The sign of "
+        "each effect is the sign of the drawn path's anomaly, which is why the previous "
+        "artifact's single path reversed sign across the depth sweep (+0.313 -> -1.943) — a "
+        "WITHIN-PATH fact it recorded and never mentioned, and which a single-path design cannot "
+        "distinguish from a depth effect. Across 12 paths the mean does not reverse; what depth "
+        "adds is spread, not mean. Depth 0 is the one-factor control and reproduces the incumbent "
+        "margin exactly on all 12 replicate seeds. See ensemble_arm.mechanism, .interpretation, "
+        ".what_depth_actually_changes and .sign_reversal_note.",
+        "12. The closed-loop arm shows the committed plans DIFFER while the realized outcomes do "
+        "NOT measurably differ (|mean| inside one SE, a fraction of a percent of the margin, "
+        "opposite signs on the two paths). The recommended lookback likewise moves the realized "
+        "margin by a comparable fraction (lookback_effect_on_closed_loop). Both are "
+        "MECHANISM-REACH results; neither is an outcome effect, and the recommendation is "
+        "justified on the open-loop 112-day objective alone.",
+        "13. 'margin' is TWO incompatible quantities in this artifact and they must never be "
+        "aggregated: margin_open_loop_112d is cost + penalty with no revenue term and is "
+        "negative; margin_closed_loop_28d is revenue - resource_cost - penalty on the "
+        "substituted 28-day instance and is positive. Every block reporting a margin carries a "
+        "margin_unit key, and phase_5_handoff.margin_unit_map lists which is which.",
+        "14. Out-of-sample verdicts are three-way. A lookback is called a winner or a loser only "
+        f"when its paired |mean| clears {SIGNIFICANCE_SE_MULTIPLE} SE; otherwise it is reported "
+        "as INDISTINGUISHABLE from the two-stage control. The previous arm classified on the "
+        "bare sign of a three-sample mean and named a lookback a loser on -0.20 +/- 0.22. The "
+        "winner is also SELECTED on the same twelve ensembles that estimate its advantage, so "
+        "that advantage is selection-inflated; best_vs_runner_up_paired reports whether the "
+        "winner is separated from the lookback it was chosen over.",
     ]
 
 
@@ -1607,49 +2524,114 @@ def _docstring_claims(payload: dict) -> dict[str, str]:
     both "PASS" and "BLOCKED" are string literals in this file. These claims are not — each is a
     ``key=<repr of the artifact value>`` token, so changing any quoted number in the artifact
     makes the corresponding token absent from the docstring and the check fails.
+
+    Missing keys are resolved to a sentinel rather than raising. ``--self-check-only`` is pointed
+    at arbitrary files, and an artifact written by an OLDER schema used to abort with a KeyError
+    traceback and exit 1 — which is the "artifact is not PASS" code, so a caller branching on the
+    exit status mis-read a schema mismatch as a failed gate. It is now reported as a plain
+    mismatch and exits 2 with the rest of them.
     """
 
     def token(key: str, value) -> str:
         return f"{key}={value!r}"
 
-    two_stage = payload["two_stage_off_stable"]
-    affine = payload["affine_stays_lp"]
-    oos = payload["out_of_sample"]
+    def dig(*path, default="<MISSING FROM ARTIFACT>"):
+        node = payload
+        for step in path:
+            if not isinstance(node, dict) or step not in node:
+                return default
+            node = node[step]
+        return node
+
+    oos = payload.get("out_of_sample", {})
     gate_key = str(GATE_LOOKBACK_REGIMES)
     claims = {
-        "status": token("status", payload["status"]),
+        "status": token("status", dig("status")),
         "two_stage_expected_margin": token(
-            "two_stage_expected_margin", two_stage["expected_margin"]
+            "two_stage_expected_margin", dig("two_stage_off_stable", "expected_margin")
         ),
         "two_stage_max_plan_delta": token(
-            "two_stage_max_plan_delta", two_stage["max_plan_delta_vs_reference"]
+            "two_stage_max_plan_delta",
+            dig("two_stage_off_stable", "max_plan_delta_vs_reference"),
         ),
         "affine_on_zero_max_deviation": token(
             "affine_on_zero_max_deviation",
-            payload["affine_on_zero_equals_off"]["max_deviation_vs_off"],
+            dig("affine_on_zero_equals_off", "max_deviation_vs_off"),
         ),
         "gate_lookback_regimes": token("gate_lookback_regimes", GATE_LOOKBACK_REGIMES),
         "affine_gate_in_sample_margin": token(
-            "affine_gate_in_sample_margin", affine["expected_margin"]
+            "affine_gate_in_sample_margin", dig("affine_stays_lp", "expected_margin")
         ),
         "affine_gate_lever_spread_max_abs": token(
-            "affine_gate_lever_spread_max_abs", affine["lever_spread_max_abs"]
+            "affine_gate_lever_spread_max_abs", dig("affine_stays_lp", "lever_spread_max_abs")
         ),
         "two_stage_out_of_sample_mean": token(
-            "two_stage_out_of_sample_mean", oos["two_stage_control"]["mean"]
+            "two_stage_out_of_sample_mean", dig("out_of_sample", "two_stage_control", "mean")
         ),
         "affine_gate_out_of_sample_mean": token(
-            "affine_gate_out_of_sample_mean", oos["per_lookback"][gate_key]["mean"]
+            "affine_gate_out_of_sample_mean",
+            dig("out_of_sample", "per_lookback", gate_key, "mean"),
         ),
-        "noise_floor_sd": token("noise_floor_sd", payload["noise_floor"]["sd"]),
+        "noise_floor_sd": token("noise_floor_sd", dig("noise_floor", "sd")),
         "adaptive_vs_stochastic_mpc_differ": token(
             "adaptive_vs_stochastic_mpc_differ",
-            payload["adaptive_vs_stochastic_mpc_differ"]["differ"],
+            dig("adaptive_vs_stochastic_mpc_differ", "differ"),
+        ),
+        # review cycle 3 pinned the STATISTICS too, not only the point estimates: every claim the
+        # last cycle had to retract was a point estimate quoted without the interval or the
+        # replication unit that governs it.
+        "affine_gate_paired_vs_two_stage": token(
+            "affine_gate_paired_vs_two_stage",
+            dig("out_of_sample", "per_lookback", gate_key, "paired_vs_two_stage", "mean"),
+        ),
+        "affine_gate_paired_ci95_low": token(
+            "affine_gate_paired_ci95_low",
+            dig("out_of_sample", "per_lookback", gate_key, "paired_vs_two_stage", "ci95_low"),
+        ),
+        "out_of_sample_n_ensembles": token(
+            "out_of_sample_n_ensembles", dig("out_of_sample", "n_scoring_ensembles")
+        ),
+        "recommended_lookback_regimes_derived": token(
+            "recommended_lookback_regimes_derived",
+            dig("out_of_sample", "recommended_lookback_regimes"),
+        ),
+        "lookbacks_indistinguishable_from_two_stage": token(
+            "lookbacks_indistinguishable_from_two_stage",
+            dig("out_of_sample", "lookbacks_indistinguishable_from_two_stage"),
+        ),
+        "ensemble_arm_n_conditioning_paths": token(
+            "ensemble_arm_n_conditioning_paths",
+            len(dig("ensemble_arm", "conditioning_path_seeds", default=())),
+        ),
+        "ensemble_depth1_between_path_mean": token(
+            "ensemble_depth1_between_path_mean",
+            dig("ensemble_arm", "per_depth", "1", "between_path_effect", "mean"),
+        ),
+        "ensemble_depth28_between_path_mean": token(
+            "ensemble_depth28_between_path_mean",
+            dig("ensemble_arm", "per_depth", "28", "between_path_effect", "mean"),
+        ),
+        "ensemble_depth28_between_path_se": token(
+            "ensemble_depth28_between_path_se",
+            dig("ensemble_arm", "per_depth", "28", "between_path_effect", "se"),
+        ),
+        "ensemble_paths_reversing_sign_across_depths": token(
+            "ensemble_paths_reversing_sign_across_depths",
+            dig("ensemble_arm", "paths_whose_sign_reverses_across_depths"),
+        ),
+        "closed_loop_paired_abs_mean_over_se": token(
+            "closed_loop_paired_abs_mean_over_se",
+            dig(
+                "adaptive_vs_stochastic_mpc_differ",
+                "paired_realized_margin_difference",
+                "abs_mean_over_se",
+            ),
         ),
     }
-    if "None" in oos["per_lookback"]:
+    if "None" in (oos.get("per_lookback") or {}):
         claims["affine_unrestricted_out_of_sample_mean"] = token(
-            "affine_unrestricted_out_of_sample_mean", oos["per_lookback"]["None"]["mean"]
+            "affine_unrestricted_out_of_sample_mean",
+            dig("out_of_sample", "per_lookback", "None", "mean"),
         )
     return claims
 
@@ -1677,22 +2659,52 @@ def _print_report(payload: dict) -> None:
         f"  affine_stays_lp            : optimal={payload['affine_stays_lp']['optimal']} "
         f"deterministic={payload['affine_stays_lp']['deterministic']}"
     )
+    gate_paired = oos["per_lookback"][gate_key]["paired_vs_two_stage"]
     print(
-        f"  out_of_sample (L={GATE_LOOKBACK_REGIMES})       : "
+        f"  out_of_sample (L={GATE_LOOKBACK_REGIMES}, n={oos['n_scoring_ensembles']}) : "
         f"{oos['per_lookback'][gate_key]['mean']!r} vs two-stage "
-        f"{oos['two_stage_control']['mean']!r} "
-        f"(beats={oos['per_lookback'][gate_key]['beats_two_stage_out_of_sample']})"
+        f"{oos['two_stage_control']['mean']!r}"
+    )
+    print(
+        f"    paired vs two-stage      : {gate_paired['mean']:+.6f} "
+        f"[{gate_paired['ci95_low']:+.6f}, {gate_paired['ci95_high']:+.6f}] "
+        f"t={gate_paired['t']:.3f} p={gate_paired['p_two_sided']:.3g} "
+        f"-> {oos['per_lookback'][gate_key]['verdict_vs_two_stage']}"
     )
     if "None" in oos["per_lookback"]:
         print(
             "  out_of_sample (L=None)     : "
             f"{oos['per_lookback']['None']['mean']!r} "
-            f"(beats={oos['per_lookback']['None']['beats_two_stage_out_of_sample']})"
+            f"-> {oos['per_lookback']['None']['verdict_vs_two_stage']}"
         )
+    print(
+        f"  recommended lookback       : {oos['recommended_lookback_regimes']!r} "
+        f"(derived; gate constant {GATE_LOOKBACK_REGIMES})"
+    )
+    print(
+        f"  indistinguishable from 2S  : {oos['lookbacks_indistinguishable_from_two_stage']}"
+    )
     print(
         f"  noise_floor                : n={payload['noise_floor']['n_replicates']} "
         f"sd={payload['noise_floor']['sd']!r} "
         f"p95|d|={payload['noise_floor']['pairwise_abs_delta']['p95']!r}"
+    )
+    arm = payload["ensemble_arm"]
+    print(
+        f"  ensemble_arm               : {len(arm['conditioning_path_seeds'])} paths x "
+        f"{len(arm['baseline_seeds'])} seeds, between-path effect by depth:"
+    )
+    for depth, entry in arm["per_depth"].items():
+        between = entry["between_path_effect"]
+        print(
+            f"    depth {depth:>3s} days          : {between['mean']:+.6f} "
+            f"(sd {between['sd']:.6f}, se {between['se']:.6f}) -> {entry['verdict']}"
+        )
+    closed = payload["adaptive_vs_stochastic_mpc_differ"]["paired_realized_margin_difference"]
+    print(
+        f"  closed-loop paired outcome : {closed['mean']:+.6f} "
+        f"({closed['abs_mean_over_se']:.2f} SE, "
+        f"{closed['abs_mean_as_fraction_of_realized_margin']:.2%} of margin)"
     )
     print(
         "  adaptive_vs_stochastic_mpc : "
@@ -1728,7 +2740,9 @@ def main() -> int:
         for mismatch in mismatches:
             print(f"  DOCSTRING MISMATCH: {mismatch}")
         print(f"  docstring_self_check: {'OK' if not mismatches else 'FAILED'}")
-        return 0 if not mismatches else 1
+        # 2, not 1: the docstring promises "fails the run with exit code 2" for a stale claim and
+        # this path returned 1, so a caller branching on the documented code mis-classified it.
+        return 0 if not mismatches else 2
 
     lookbacks = tuple(
         None if token.strip() in ("None", "none") else int(token)

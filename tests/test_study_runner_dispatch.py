@@ -1,6 +1,7 @@
 import unittest
 from unittest import mock
 
+from greenflux.analysis.receding_horizon import MODES
 from greenflux.studies.runners import run_study
 from greenflux.studies.schema import StudyDefinition
 
@@ -122,6 +123,126 @@ class RealStochasticMpcDispatchTest(unittest.TestCase):
                 run_study(self._study(affine_lookback_regimes=0),
                           projects_root="projects", data_root="data/raw")
         weather.assert_not_called()
+
+
+class SurrogateBiasTest(unittest.TestCase):
+    """``surrogate_bias`` = macro mean minus physics mean, per mode.
+
+    With ``options_off`` (``affine_rule`` and ``use_weather_process`` both false — the shipped
+    default of every study that runs a physics sweep) the physics worker briefly skipped
+    ``adaptive_mpc`` while the macro sweep still ran it. Indexing the physics dict by the macro
+    key set then raised ``KeyError: 'adaptive_mpc'`` AFTER the hour-long parallel sweep had
+    finished, discarding all 16-24 paths. Nothing in the suite covered a partial payload.
+    """
+
+    def _result(self, macro_modes):
+        return {"monte_carlo": {"per_mode_mean": dict(macro_modes)}}
+
+    def test_the_common_modes_are_differenced(self):
+        from greenflux.studies.runners import _attach_surrogate_bias
+
+        result = self._result({"open_loop": 1.0, "stochastic_mpc": 3.0})
+        _attach_surrogate_bias(
+            result, {"per_mode_mean": {"open_loop": 0.5, "stochastic_mpc": 1.0}}
+        )
+        self.assertEqual(result["surrogate_bias"], {"open_loop": 0.5, "stochastic_mpc": 2.0})
+        self.assertNotIn("surrogate_bias_skipped_modes", result)
+
+    def test_a_mode_the_physics_sweep_did_not_measure_does_not_raise(self):
+        from greenflux.studies.runners import _attach_surrogate_bias
+
+        result = self._result(
+            {"open_loop": 1.0, "stochastic_mpc": 3.0, "adaptive_mpc": 3.0}
+        )
+        _attach_surrogate_bias(
+            result,
+            {
+                "per_mode_mean": {"open_loop": 0.5, "stochastic_mpc": 1.0},
+                "skipped_modes": {"adaptive_mpc": "skipped_options_off"},
+            },
+        )
+        self.assertEqual(result["surrogate_bias"], {"open_loop": 0.5, "stochastic_mpc": 2.0})
+        self.assertEqual(
+            result["surrogate_bias_skipped_modes"], {"adaptive_mpc": "skipped_options_off"}
+        )
+
+    def test_an_unexplained_omission_is_still_named(self):
+        """A silently shorter dict is the other half of the trap: the omission is stated even
+        when the sweep recorded no reason for it."""
+
+        from greenflux.studies.runners import _attach_surrogate_bias
+
+        result = self._result({"open_loop": 1.0, "adaptive_mpc": 3.0})
+        _attach_surrogate_bias(result, {"per_mode_mean": {"open_loop": 0.5}})
+        self.assertEqual(list(result["surrogate_bias"]), ["open_loop"])
+        self.assertIn("adaptive_mpc", result["surrogate_bias_skipped_modes"])
+        self.assertIn("no reason", result["surrogate_bias_skipped_modes"]["adaptive_mpc"])
+
+
+class OptionsOffPhysicsSweepTest(unittest.TestCase):
+    """The exact H1 trigger, end to end through ``run_stochastic_mpc_study``.
+
+    ``n_realized_paths > 1 and n_physics_paths > 0 and not (affine_rule or
+    use_weather_process)`` — the configuration all three tracked studies ship. Only the parallel
+    sweep itself is stubbed (it costs a full-physics season per path); everything that consumes
+    its payload is real.
+    """
+
+    def _run(self, physics_payload, **params_over):
+        from greenflux.studies.planning_common import _resolve_project
+        from greenflux.studies.runners import run_stochastic_mpc_study
+
+        project = _resolve_project(
+            "greenlight_led_bleiswijk", projects_root="projects"
+        )
+        # the smallest configuration that still hits the trigger: >1 realized path, >0 physics
+        # paths, both option toggles off. One 7-day regime keeps the real forward simulation to
+        # one week per mode.
+        params = _mpc_params(
+            horizon_days=7, regime_length_days=7, cdd_required=30.0,
+            calibration_window_days=2.0, calibration_dt_s=3600.0, calibration_windows=1,
+            n_realized_paths=3, n_physics_paths=2, n_scenarios=3,
+            contracts=[{"quantity_kg_m2": 0.01, "due_day": 7, "price_per_kg": 80.0,
+                        "shortfall_penalty_per_kg": 95.0}],
+            **params_over,
+        )
+        with mock.patch(
+            "greenflux.studies.mpc_physics_sweep.run_physics_sweep",
+            return_value=physics_payload,
+        ):
+            return run_stochastic_mpc_study(
+                project, params, data_root="data/raw",
+                project_id="greenlight_led_bleiswijk", projects_root="projects",
+            )
+
+    def test_the_four_mode_payload_yields_a_four_mode_bias(self):
+        payload = {
+            "n_paths": 2,
+            "per_mode_mean": {
+                "open_loop": 0.0, "stochastic_mpc": 0.0,
+                "deterministic_mpc": 0.0, "adaptive_mpc": 0.0,
+            },
+        }
+        result = self._run(payload)
+        self.assertEqual(sorted(result["surrogate_bias"]), sorted(MODES))
+        self.assertNotIn("surrogate_bias_skipped_modes", result)
+
+    def test_a_three_mode_payload_no_longer_kills_the_run(self):
+        payload = {
+            "n_paths": 2,
+            "per_mode_mean": {
+                "open_loop": 0.0, "stochastic_mpc": 0.0, "deterministic_mpc": 0.0,
+            },
+            "skipped_modes": {"adaptive_mpc": "skipped_options_off"},
+        }
+        result = self._run(payload)
+        self.assertNotIn("adaptive_mpc", result["surrogate_bias"])
+        self.assertEqual(
+            result["surrogate_bias_skipped_modes"], {"adaptive_mpc": "skipped_options_off"}
+        )
+        # the rest of the study is intact — the sweep's work is not discarded
+        self.assertIn("physics_monte_carlo", result)
+        self.assertEqual(len(result["surrogate_bias"]), 3)
 
 
 if __name__ == "__main__":

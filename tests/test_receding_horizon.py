@@ -24,12 +24,23 @@ class _StubConfiguration:
     def __init__(self, mode, **facts):
         self.mode = mode
         self.facts = facts
+        self.replans = []
 
     def signature(self):
         return (self.mode,) + tuple(sorted(self.facts.items()))
 
     def static_mapping(self):
         return {"mode": self.mode, **self.facts}
+
+
+class _StubDiagnostics:
+    """A per-replan record: only ``to_mapping()`` is part of the duck-typed contract."""
+
+    def __init__(self, week):
+        self.week = week
+
+    def to_mapping(self):
+        return {"week": self.week}
 
 
 def _economics():
@@ -185,6 +196,47 @@ class MonteCarloModesTest(unittest.TestCase):
         # open_loop never invokes a planner, so it has no planner configuration
         self.assertNotIn("open_loop", res.per_mode_configuration)
 
+    def test_the_first_paths_replan_diagnostics_are_carried(self):
+        """The macro arm is the one most studies report (`n_physics_paths` is 0 in half the
+        shipped configs), and it was the ONLY arm where the per-replan diagnostics — the day-0
+        disturbance-spread collapse among them — were dropped on the floor. The physics sweep
+        keeps ``replans_first_path`` and the parity gate keeps the channel spread; this makes
+        the three agree."""
+
+        seen = []
+
+        def make_plan_remaining(mode, path=None):
+            configuration = _StubConfiguration(mode, affine_active=mode == "adaptive_mpc")
+            seen.append(configuration)
+
+            def plan_remaining(week, b, dd):
+                # the planner appends as the season runs, so the log is only complete AFTER
+                # run_closed_loop returns — recording the mapping before it captured nothing
+                configuration.replans.append(_StubDiagnostics(week))
+                return WeekSetpoints(16.0, 40.0, 0.0)
+
+            return plan_remaining, configuration
+
+        res = monte_carlo_modes(
+            realized_paths=[[0.6, 0.6], [0.4, 0.4]],
+            make_step_week=lambda path: (lambda s, sp, w: StepOutcome(None, path[w], 0.0, 6.0)),
+            make_plan_remaining=make_plan_remaining,
+            plan_open_loop=lambda: (WeekSetpoints(16.0, 40.0, 0.0),) * 2,
+            economics_for_path=lambda path: _economics(),
+            n_weeks=2, initial_state=None)
+        adaptive = res.per_mode_configuration["adaptive_mpc"]
+        self.assertEqual(adaptive["replans_first_path"], [{"week": 0}, {"week": 1}])
+        # FIRST path only: the diagnostics are path-specific, so they must not accumulate
+        self.assertEqual(len(adaptive["replans_first_path"]), 2)
+
+    def test_a_configuration_without_a_replan_log_is_still_reported(self):
+        """``replans`` is optional in the duck-typed contract — ``analysis`` must not require
+        a ``studies`` type."""
+
+        res = self._run([[0.6, 0.6]])
+        self.assertNotIn("replans_first_path", res.per_mode_configuration["adaptive_mpc"])
+        self.assertTrue(res.per_mode_configuration["adaptive_mpc"]["affine_active"])
+
     def test_a_mode_configured_differently_across_paths_is_refused(self):
         """Paired paths must compare like with like, or the difference measures configuration."""
 
@@ -314,6 +366,59 @@ class AdaptiveModeReportingTest(unittest.TestCase):
         )
         self.assertIsNone(divergence["adaptive_vs_stochastic_mpc_differ"])
         self.assertIn("by construction", divergence["adaptive_vs_stochastic_mpc_reason"])
+
+    def test_a_degenerate_adaptive_pair_is_absent_from_plans_differ_too(self):
+        """The same trap, one key over.
+
+        ``adaptive_vs_stochastic_mpc_differ`` was fixed to ``null`` while the unconditional
+        pairwise sweep next to it still published ``adaptive_mpc__vs__stochastic_mpc: false``
+        for the identical comparison — and ``all_modes_identical`` reduced over it. A reader or
+        a downstream aggregator would take the ``false`` at face value.
+        """
+
+        from greenflux.studies.runners import _mode_divergence
+
+        divergence = _mode_divergence(
+            self._raw([40.0, 40.0, 40.0]),
+            adaptive_configuration={
+                "affine_active": False,
+                "adaptive_state": "affine_off_identical_to_stochastic_mpc",
+            },
+        )
+        self.assertNotIn("adaptive_mpc__vs__stochastic_mpc", divergence["plans_differ"])
+        # every other pair is still compared, including the adaptive/deterministic one
+        self.assertIn("adaptive_mpc__vs__deterministic_mpc", divergence["plans_differ"])
+        self.assertIn("stochastic_mpc__vs__open_loop", divergence["plans_differ"])
+
+    def test_all_modes_identical_does_not_reduce_over_the_degenerate_pair(self):
+        """With the structural pair excluded, ``all_modes_identical`` must be decided by the
+        comparisons that could have gone either way."""
+
+        from greenflux.studies.runners import _mode_divergence
+
+        off = {"affine_active": False, "adaptive_state": "affine_off_identical_to_stochastic_mpc"}
+        # every arm commits the same plan -> genuinely identical, and the excluded pair cannot
+        # be what made it so
+        same = self._result("x", [40.0, 40.0, 40.0])
+        divergence = _mode_divergence(
+            {m: same for m in
+             ("open_loop", "stochastic_mpc", "deterministic_mpc", "adaptive_mpc")},
+            adaptive_configuration=off,
+        )
+        self.assertTrue(divergence["all_modes_identical"])
+        self.assertNotIn("adaptive_mpc__vs__stochastic_mpc", divergence["plans_differ"])
+        # and a real disagreement elsewhere still flips it
+        divergence = _mode_divergence(self._raw([40.0, 40.0, 40.0]), adaptive_configuration=off)
+        self.assertFalse(divergence["all_modes_identical"])
+
+    def test_the_pair_is_still_compared_when_the_affine_rule_is_active(self):
+        from greenflux.studies.runners import _mode_divergence
+
+        divergence = _mode_divergence(
+            self._raw([50.0, 20.0, 10.0]),
+            adaptive_configuration={"affine_active": True, "adaptive_state": "x"},
+        )
+        self.assertTrue(divergence["plans_differ"]["adaptive_mpc__vs__stochastic_mpc"])
 
     def test_a_missing_adaptive_arm_reports_null_not_false(self):
         from greenflux.studies.runners import _mode_divergence

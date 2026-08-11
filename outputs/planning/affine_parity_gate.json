@@ -39,18 +39,32 @@
     ],
     "informative_weeks_note": "week 0 is committed before any realized day has been observed, so it is identical across both paths within each mode. The two paths therefore supply independent_weeks_per_path independent weeks each, not n_weeks each \u2014 the evidence base is smaller than the plan tables make it look.",
     "lookback_regimes": 2,
+    "margin_unit": "margin_closed_loop_28d",
     "n_weeks": 4,
     "noise_control_reason": "an exact deterministic tuple inequality between runs that share paths, seeds, ensembles and planner and differ in exactly one factor (affine_rule), so n=2 is adequate for an existence claim. It is a boolean plan inequality on the 28-day instance and is dimensionally incomparable with any currency/m^2 noise floor on the 112-day instance; the previous caveat asserting that comparison is withdrawn.",
     "noise_control_required": false,
     "paired_realized_margin_difference": {
+      "abs_mean_as_fraction_of_realized_margin": 0.0012189444852655513,
+      "abs_mean_over_se": 0.491004592063616,
+      "ci95_high": 0.1473919602771707,
+      "ci95_low": -0.13642447047999104,
       "definition": "adaptive_mpc minus stochastic_mpc, path by path",
+      "degenerate_sample": false,
+      "df": 1,
+      "finding": "THE COMMITTED PLANS DIFFER WHILE THE REALIZED OUTCOMES DO NOT MEASURABLY DIFFER. |mean| is 0.49 SE and 0.12% of the realized margin, and the per-path differences have opposite signs. This arm establishes MECHANISM REACH \u2014 that the adaptive branch changes what gets committed \u2014 and NOT an outcome effect. Nothing here supports a statement that the adaptive mode earns more.",
+      "margin_unit": "margin_closed_loop_28d",
       "max": 0.01665216366131972,
       "mean": 0.005483744898589826,
+      "mean_abs_realized_margin": 4.498765091336521,
       "min": -0.005684673864140066,
       "n": 2,
-      "note": "n=2 on a substituted 28-day instance: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference.",
+      "note": "n=2 on a substituted 28-day instance running a linear surrogate plant: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference on the physics plant and the study's own contracts.",
+      "p_two_sided": 0.7094305522771128,
+      "per_path_signs_disagree": true,
       "sd": 0.015794529284514757,
       "se": 0.011168418762729893,
+      "significant_at_2se": false,
+      "t": 0.491004592063616,
       "values": [
         -0.005684673864140066,
         0.01665216366131972
@@ -139,12 +153,20 @@
             {
               "affine_active": true,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.8664011047611255,
                 1.4256949159216001,
                 0.25062242773671006
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 4,
               "n_scenarios": 20,
@@ -153,12 +175,19 @@
             {
               "affine_active": true,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.9071297792052121,
                 1.2912691252689763,
                 0.3966358156583986
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 3,
               "n_scenarios": 20,
@@ -167,12 +196,18 @@
             {
               "affine_active": true,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.7762901248197615,
                 0.6281741645890289,
                 0.3129587208752993
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 2,
               "n_scenarios": 20,
@@ -181,12 +216,17 @@
             {
               "affine_active": true,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.8145226788228452,
                 0.8069849121024203,
                 0.2851440604053751
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 1,
               "n_scenarios": 20,
@@ -276,12 +316,20 @@
             {
               "affine_active": true,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.8664011047611255,
                 1.4256949159216001,
                 0.25062242773671006
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 4,
               "n_scenarios": 20,
@@ -290,12 +338,19 @@
             {
               "affine_active": true,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.9071297792052119,
                 1.291975638529256,
                 0.3966358156583986
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 3,
               "n_scenarios": 20,
@@ -304,12 +359,18 @@
             {
               "affine_active": true,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.7762901248197617,
                 0.6477633581751564,
                 0.3129587208752993
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 2,
               "n_scenarios": 20,
@@ -318,12 +379,17 @@
             {
               "affine_active": true,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.814522678822846,
                 0.8815569077688309,
                 0.2851440604053751
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 1,
               "n_scenarios": 20,
@@ -415,12 +481,20 @@
             {
               "affine_active": false,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.8664011047611255,
                 1.4256949159216001,
                 0.25062242773671006
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 4,
               "n_scenarios": 20,
@@ -429,12 +503,19 @@
             {
               "affine_active": false,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.9071297792052121,
                 1.2912691252689763,
                 0.3966358156583986
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 3,
               "n_scenarios": 20,
@@ -443,12 +524,18 @@
             {
               "affine_active": false,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.7762901248197615,
                 0.6281741645890289,
                 0.3129587208752993
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 2,
               "n_scenarios": 20,
@@ -457,12 +544,17 @@
             {
               "affine_active": false,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.8145226788228452,
                 0.8069849121024203,
                 0.2851440604053751
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 1,
               "n_scenarios": 20,
@@ -552,12 +644,20 @@
             {
               "affine_active": false,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.8664011047611255,
                 1.4256949159216001,
                 0.25062242773671006
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 4,
               "n_scenarios": 20,
@@ -566,12 +666,19 @@
             {
               "affine_active": false,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.9071297792052119,
                 1.291975638529256,
                 0.3966358156583986
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 3,
               "n_scenarios": 20,
@@ -580,12 +687,18 @@
             {
               "affine_active": false,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0,
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.7762901248197617,
                 0.6477633581751564,
                 0.3129587208752993
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 2,
               "n_scenarios": 20,
@@ -594,12 +707,17 @@
             {
               "affine_active": false,
               "conditioned": true,
+              "dead_columns_per_regime": [
+                0
+              ],
+              "first_dead_column": null,
               "first_degenerate_regime": null,
               "min_channel_spread": [
                 0.814522678822846,
                 0.8815569077688309,
                 0.2851440604053751
               ],
+              "n_dead_regressor_columns": 0,
               "n_degenerate_regimes": 0,
               "n_regimes": 1,
               "n_scenarios": 20,
@@ -725,11 +843,15 @@
     "3. The day-0 persistence point (Phase 3) bounds the adaptive mode's near-term hedging. The week-0 cross-scenario spread is now RECORDED under week_zero_spread rather than asserted \u2014 on both instances, because the closed loop's 7-day regime 0 is a weekly mean in which the day-0 collapse is invisible; the daily-regime instance is where it shows.",
     "4. The two-stage reference is the recorded pre-Phase-4 baseline. It now carries a self-hash over its canonical serialization, the capture commit, the weather-series hash and the coefficient-fit inputs, and the gate verifies all of them (plus the pinned pre-Phase-4 stochastic_planning.py blob) BEFORE reading the coefficients it then asserts the margin against. Regenerate it only with examples/capture_two_stage_reference.py.",
     "5. affine_relaxation_gap_in_sample is NON-NEGATIVE BY CONSTRUCTION (B=0 is feasible), so its sign carries no information and it is deliberately NOT compared against the RNG noise floor \u2014 that comparison is a category error and the previous artifact's caveat asserting it is withdrawn. It upper-bounds the IN-SAMPLE value of the rule and values a policy the closed loop does not run (only a_0 is committed). The out_of_sample arm is the headline: the unrestricted rule LOSES to the two-stage plan out of sample.",
-    "6. Rank saturation (affine_regressor_ranks) is RECORDED but is NOT the gating criterion. It flags only the extreme end of the sweep, while the in-sample gain is monotone in the lookback and therefore ranks the candidates in the wrong order. An unsaturated lookback can still carry a large overfit gap, so a gate asserting only 'no regime saturated' would accept a configuration that generalizes poorly. Read out_of_sample.overfit_gap_in_sample_minus_out_of_sample instead.",
-    "7. The noise floor is a 12-seed replicate set with its full pairwise-|delta| distribution, superseding the previous n=1 baseline. The ensemble arm is a SEED-PAIRED difference over that same replicate set, on a path drawn from the study's own sampler, swept over conditioning depth \u2014 the previous single point varied sampler, seed, path construction and depth simultaneously.",
+    "6. Rank saturation (affine_regressor_ranks) is RECORDED but is NOT the gating criterion. It flags only the extreme end of the sweep, while the in-sample gain is monotone in the lookback and therefore ranks the candidates in the wrong order. An unsaturated lookback can still carry an overfit gap an order of magnitude above the winner's, so a gate asserting only 'no regime saturated' would accept a configuration that generalizes poorly. Read out_of_sample.overfit_gap_in_sample_minus_out_of_sample instead \u2014 and the gate now BLOCKS on it, on the gate lookback's out-of-sample verdict, and on the derived winner disagreeing with GATE_LOOKBACK_REGIMES. Note also what saturation does NOT buy: it is sufficient for collapse to foresight, never a certificate against it (a 6-scenario 0-of-4-saturated case still collapsed at 1.8e-15), so 'unsaturated' is not 'identified'.",
+    "7. The noise floor is a 12-seed replicate set with its full pairwise-|delta| distribution, superseding the previous n=1 baseline. The ensemble arm is nested: within a conditioning path it is a SEED-PAIRED difference over that same replicate set, and the whole experiment is repeated over 12 independently drawn paths. The BETWEEN-PATH statistic is the headline, because the effect is a property of the drawn path \u2014 the previous single-path arm replicated only the ensemble seed and understated the SE by the factors in ensemble_arm.se_understatement_by_depth, for an effect whose sign in fact reverses across paths.",
     "8. The closed loop runs a LINEAR SURROGATE plant (macro_week_outcome, n_physics_paths = 0) and the recorded pre-Phase-4 coefficients, NOT the simulator. Any statement about 'the real plant' from this artifact would be wrong; the full measured yield response is Phase 5's configuration.",
     "9. Determinism: every solver field is reproducible across runs on THIS solver build and host; all wall-clock content lives under the top-level 'timing_s' key, which the byte-identity check removes. The claim is not backend-portable: the observed cross-solver objective spread is 1.9e-06, which exceeds REFERENCE_TOLERANCE = 1e-06.",
-    "10. The '4.7% target' and the season-sigma sensitivity are unchanged from Plan 03-02 and are a DIFFERENT quantity from any percentage computed here; this gate does not re-open them."
+    "10. The '4.7% target' and the season-sigma sensitivity are unchanged from Plan 03-02 and are a DIFFERENT quantity from any percentage computed here; this gate does not re-open them.",
+    "11. The ensemble arm does NOT measure the value of observing part of the horizon, and its previous n_observed_days / fraction_of_horizon_observed labels said it did. WeatherProcess.sample_ensemble ignores state.day_index, so the conditioned ensemble re-forecasts all 112 days at every depth with the estimated season offset added to all of them; the arm measures a SEASON-OFFSET SHIFT re-priced through heating. The sign of each effect is the sign of the drawn path's anomaly, which is why the previous artifact's single path reversed sign across the depth sweep (+0.313 -> -1.943) \u2014 a WITHIN-PATH fact it recorded and never mentioned, and which a single-path design cannot distinguish from a depth effect. Across 12 paths the mean does not reverse; what depth adds is spread, not mean. Depth 0 is the one-factor control and reproduces the incumbent margin exactly on all 12 replicate seeds. See ensemble_arm.mechanism, .interpretation, .what_depth_actually_changes and .sign_reversal_note.",
+    "12. The closed-loop arm shows the committed plans DIFFER while the realized outcomes do NOT measurably differ (|mean| inside one SE, a fraction of a percent of the margin, opposite signs on the two paths). The recommended lookback likewise moves the realized margin by a comparable fraction (lookback_effect_on_closed_loop). Both are MECHANISM-REACH results; neither is an outcome effect, and the recommendation is justified on the open-loop 112-day objective alone.",
+    "13. 'margin' is TWO incompatible quantities in this artifact and they must never be aggregated: margin_open_loop_112d is cost + penalty with no revenue term and is negative; margin_closed_loop_28d is revenue - resource_cost - penalty on the substituted 28-day instance and is positive. Every block reporting a margin carries a margin_unit key, and phase_5_handoff.margin_unit_map lists which is which.",
+    "14. Out-of-sample verdicts are three-way. A lookback is called a winner or a loser only when its paired |mean| clears 2.0 SE; otherwise it is reported as INDISTINGUISHABLE from the two-stage control. The previous arm classified on the bare sign of a three-sample mean and named a lookback a loser on -0.20 +/- 0.22. The winner is also SELECTED on the same twelve ensembles that estimate its advantage, so that advantage is selection-inflated; best_vs_runner_up_paired reports whether the winner is separated from the lookback it was chosen over."
   ],
   "closed_loop_by_lookback": {
     "L2": {
@@ -772,18 +894,32 @@
       ],
       "informative_weeks_note": "week 0 is committed before any realized day has been observed, so it is identical across both paths within each mode. The two paths therefore supply independent_weeks_per_path independent weeks each, not n_weeks each \u2014 the evidence base is smaller than the plan tables make it look.",
       "lookback_regimes": 2,
+      "margin_unit": "margin_closed_loop_28d",
       "n_weeks": 4,
       "noise_control_reason": "an exact deterministic tuple inequality between runs that share paths, seeds, ensembles and planner and differ in exactly one factor (affine_rule), so n=2 is adequate for an existence claim. It is a boolean plan inequality on the 28-day instance and is dimensionally incomparable with any currency/m^2 noise floor on the 112-day instance; the previous caveat asserting that comparison is withdrawn.",
       "noise_control_required": false,
       "paired_realized_margin_difference": {
+        "abs_mean_as_fraction_of_realized_margin": 0.0012189444852655513,
+        "abs_mean_over_se": 0.491004592063616,
+        "ci95_high": 0.1473919602771707,
+        "ci95_low": -0.13642447047999104,
         "definition": "adaptive_mpc minus stochastic_mpc, path by path",
+        "degenerate_sample": false,
+        "df": 1,
+        "finding": "THE COMMITTED PLANS DIFFER WHILE THE REALIZED OUTCOMES DO NOT MEASURABLY DIFFER. |mean| is 0.49 SE and 0.12% of the realized margin, and the per-path differences have opposite signs. This arm establishes MECHANISM REACH \u2014 that the adaptive branch changes what gets committed \u2014 and NOT an outcome effect. Nothing here supports a statement that the adaptive mode earns more.",
+        "margin_unit": "margin_closed_loop_28d",
         "max": 0.01665216366131972,
         "mean": 0.005483744898589826,
+        "mean_abs_realized_margin": 4.498765091336521,
         "min": -0.005684673864140066,
         "n": 2,
-        "note": "n=2 on a substituted 28-day instance: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference.",
+        "note": "n=2 on a substituted 28-day instance running a linear surrogate plant: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference on the physics plant and the study's own contracts.",
+        "p_two_sided": 0.7094305522771128,
+        "per_path_signs_disagree": true,
         "sd": 0.015794529284514757,
         "se": 0.011168418762729893,
+        "significant_at_2se": false,
+        "t": 0.491004592063616,
         "values": [
           -0.005684673864140066,
           0.01665216366131972
@@ -872,12 +1008,20 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8664011047611255,
                   1.4256949159216001,
                   0.25062242773671006
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
@@ -886,12 +1030,19 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.9071297792052121,
                   1.2912691252689763,
                   0.3966358156583986
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
@@ -900,12 +1051,18 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.7762901248197615,
                   0.6281741645890289,
                   0.3129587208752993
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
@@ -914,12 +1071,17 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8145226788228452,
                   0.8069849121024203,
                   0.2851440604053751
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
@@ -1009,12 +1171,20 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8664011047611255,
                   1.4256949159216001,
                   0.25062242773671006
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
@@ -1023,12 +1193,19 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.9071297792052119,
                   1.291975638529256,
                   0.3966358156583986
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
@@ -1037,12 +1214,18 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.7762901248197617,
                   0.6477633581751564,
                   0.3129587208752993
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
@@ -1051,12 +1234,17 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.814522678822846,
                   0.8815569077688309,
                   0.2851440604053751
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
@@ -1148,12 +1336,20 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8664011047611255,
                   1.4256949159216001,
                   0.25062242773671006
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
@@ -1162,12 +1358,19 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.9071297792052121,
                   1.2912691252689763,
                   0.3966358156583986
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
@@ -1176,12 +1379,18 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.7762901248197615,
                   0.6281741645890289,
                   0.3129587208752993
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
@@ -1190,12 +1399,17 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8145226788228452,
                   0.8069849121024203,
                   0.2851440604053751
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
@@ -1285,12 +1499,20 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8664011047611255,
                   1.4256949159216001,
                   0.25062242773671006
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
@@ -1299,12 +1521,19 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.9071297792052119,
                   1.291975638529256,
                   0.3966358156583986
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
@@ -1313,12 +1542,18 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.7762901248197617,
                   0.6477633581751564,
                   0.3129587208752993
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
@@ -1327,12 +1562,17 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.814522678822846,
                   0.8815569077688309,
                   0.2851440604053751
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
@@ -1394,18 +1634,32 @@
       ],
       "informative_weeks_note": "week 0 is committed before any realized day has been observed, so it is identical across both paths within each mode. The two paths therefore supply independent_weeks_per_path independent weeks each, not n_weeks each \u2014 the evidence base is smaller than the plan tables make it look.",
       "lookback_regimes": null,
+      "margin_unit": "margin_closed_loop_28d",
       "n_weeks": 4,
       "noise_control_reason": "an exact deterministic tuple inequality between runs that share paths, seeds, ensembles and planner and differ in exactly one factor (affine_rule), so n=2 is adequate for an existence claim. It is a boolean plan inequality on the 28-day instance and is dimensionally incomparable with any currency/m^2 noise floor on the 112-day instance; the previous caveat asserting that comparison is withdrawn.",
       "noise_control_required": false,
       "paired_realized_margin_difference": {
+        "abs_mean_as_fraction_of_realized_margin": 0.0011320955851399576,
+        "abs_mean_over_se": 0.47254168895304194,
+        "ci95_high": 0.14203373763577562,
+        "ci95_low": -0.13184811601356247,
         "definition": "adaptive_mpc minus stochastic_mpc, path by path",
+        "degenerate_sample": false,
+        "df": 1,
+        "finding": "THE COMMITTED PLANS DIFFER WHILE THE REALIZED OUTCOMES DO NOT MEASURABLY DIFFER. |mean| is 0.47 SE and 0.11% of the realized margin, and the per-path differences have opposite signs. This arm establishes MECHANISM REACH \u2014 that the adaptive branch changes what gets committed \u2014 and NOT an outcome effect. Nothing here supports a statement that the adaptive mode earns more.",
+        "margin_unit": "margin_closed_loop_28d",
         "max": 0.015870295486353214,
         "mean": 0.005092810811106574,
+        "mean_abs_realized_margin": 4.49856962429278,
         "min": -0.005684673864140066,
         "n": 2,
-        "note": "n=2 on a substituted 28-day instance: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference.",
+        "note": "n=2 on a substituted 28-day instance running a linear surrogate plant: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference on the physics plant and the study's own contracts.",
+        "p_two_sided": 0.7189701442369902,
+        "per_path_signs_disagree": true,
         "sd": 0.015241664996001991,
         "se": 0.01077748467524664,
+        "significant_at_2se": false,
+        "t": 0.47254168895304194,
         "values": [
           -0.005684673864140066,
           0.015870295486353214
@@ -1494,12 +1748,20 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8664011047611255,
                   1.4256949159216001,
                   0.25062242773671006
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
@@ -1508,12 +1770,19 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.9071297792052121,
                   1.2912691252689763,
                   0.3966358156583986
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
@@ -1522,12 +1791,18 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.7762901248197615,
                   0.6281741645890289,
                   0.3129587208752993
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
@@ -1536,12 +1811,17 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8145226788228452,
                   0.8069849121024203,
                   0.2851440604053751
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
@@ -1631,12 +1911,20 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8664011047611255,
                   1.4256949159216001,
                   0.25062242773671006
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
@@ -1645,12 +1933,19 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.9071297792052119,
                   1.291975638529256,
                   0.3966358156583986
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
@@ -1659,12 +1954,18 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.7762901248197617,
                   0.6477633581751564,
                   0.3129587208752993
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
@@ -1673,12 +1974,17 @@
               {
                 "affine_active": true,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.814522678822846,
                   0.8815569077688309,
                   0.2851440604053751
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
@@ -1770,12 +2076,20 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8664011047611255,
                   1.4256949159216001,
                   0.25062242773671006
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
@@ -1784,12 +2098,19 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.9071297792052121,
                   1.2912691252689763,
                   0.3966358156583986
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
@@ -1798,12 +2119,18 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.7762901248197615,
                   0.6281741645890289,
                   0.3129587208752993
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
@@ -1812,12 +2139,17 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8145226788228452,
                   0.8069849121024203,
                   0.2851440604053751
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
@@ -1907,12 +2239,20 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.8664011047611255,
                   1.4256949159216001,
                   0.25062242773671006
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
@@ -1921,12 +2261,19 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.9071297792052119,
                   1.291975638529256,
                   0.3966358156583986
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
@@ -1935,12 +2282,18 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0,
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.7762901248197617,
                   0.6477633581751564,
                   0.3129587208752993
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
@@ -1949,12 +2302,17 @@
               {
                 "affine_active": false,
                 "conditioned": true,
+                "dead_columns_per_regime": [
+                  0
+                ],
+                "first_dead_column": null,
                 "first_degenerate_regime": null,
                 "min_channel_spread": [
                   0.814522678822846,
                   0.8815569077688309,
                   0.2851440604053751
                 ],
+                "n_dead_regressor_columns": 0,
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
@@ -1995,6 +2353,7 @@
     "tolerance": 1e-06
   },
   "ensemble_arm": {
+    "baseline_margins_source": "noise_floor.margins (the same 12 incumbent-sampler solves)",
     "baseline_seeds": [
       7,
       1006,
@@ -2009,10 +2368,37 @@
       10,
       11
     ],
+    "between_path_effect_by_depth": {
+      "0": 0.0,
+      "1": 0.48496874623250336,
+      "28": 0.6432714230797457,
+      "56": 0.46486249687704967
+    },
+    "between_path_sd_by_depth": {
+      "0": 0.0,
+      "1": 0.43305686493847684,
+      "28": 1.7258760363708079,
+      "56": 2.064007364370686
+    },
     "conditioning_depths_days": [
+      0,
       1,
       28,
       56
+    ],
+    "conditioning_path_seeds": [
+      424242,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
     ],
     "day_zero_spread": {
       "channels": [
@@ -2021,6 +2407,11 @@
         "gas_price_log"
       ],
       "conditioned_process_by_depth": {
+        "0": [
+          0.8973717148915077,
+          8.480905098193567,
+          0.3356288193096172
+        ],
         "1": [
           0.0,
           9.007984969093185,
@@ -2043,146 +2434,1813 @@
         8.480905098193567,
         0.3356288193096172
       ],
+      "probe_conditioning_path_seed": 424242,
       "probe_seed": 7
     },
-    "design": "seed-paired: for each replicate seed the incumbent-sampler solve and the conditioned-process solve share the seed, the planner, the LP instance and the 112-day horizon; only the sampler and the conditioning depth differ",
-    "note": "the paired design cancels most sampler noise, so the paired SE \u2014 not the unpaired pairwise-|delta| p95 \u2014 is the appropriate control; both are reported",
-    "path_source": "one scenario drawn from the study's own sampler (_sample_planning_scenarios, seed=424242); NOT the previous synthetic 'mean_outdoor_temperature_c + 1.5' construction, whose magic constant the result was a function of",
+    "depth_1_note": "depth 1 is the one non-zero depth whose between-path mean clears 2.0 SE. That is a genuine result and it is NOT the conditioning-on-a-quarter-of-the-horizon story the arm used to tell: at one day advanced the resolved season anomaly is still small, so the effect is dominated by the path-independent component (the offset regression's intercept), which is why it is consistent across paths. At depths 28 and 56 the anomaly term dominates, its sign follows each path's own draw, and the mean is no longer separable from zero. A six-path replication put depth 1 at t=1.86; at twelve paths it is t~3.9. The cheap summary \u2014 'shallow conditioning has a small consistent value, deep conditioning has a large path-dependent one' \u2014 is as far as n=12 paths on one instance licenses.",
+    "design": "two nested replications. WITHIN a path: for each replicate seed the incumbent-sampler solve and the conditioned-process solve share the seed, the planner, the LP instance and the 112-day horizon, so only the sampler and the state depth differ \u2014 and depth 0 verifies that the sampler swap alone contributes exactly zero, making it a genuine one-factor sweep. BETWEEN paths: the whole within-path experiment is repeated on independently drawn conditioning paths, because the effect is a property of the path.",
+    "difference_definition": "conditioned-process margin minus noise_floor.margins[seed], per replicate seed. The treatment margins are recoverable as difference + baseline and are not duplicated.",
+    "incumbent_path_trajectory": {
+      "1": 0.3132581493662728,
+      "28": -1.943198425612098,
+      "56": -1.8653821609042236
+    },
+    "interpretation": "read each depth's effect as 'shift the ensemble mean temperature by this path's estimated season anomaly and re-price heating', NOT as 'condition on this fraction of the horizon'. The SIGN of the effect is the sign of the drawn path's anomaly, so it is a property of the draw and not a depth effect: sign_reverses_across_paths is true at every non-zero depth, and effect_vs_season_offset_shift records a correlation of ~0.79-0.89 with a slope near one margin-unit per degree Celsius. What the depth sweep changes is the SPREAD rather than the mean \u2014 see what_depth_actually_changes \u2014 so the deeper points are LESS precisely estimated, not more strongly positive. Only depth 1 separates from zero across paths, and it does so on the path-independent intercept, not on the anomaly term.",
+    "mean_abs_effect_by_depth": {
+      "0": 0.0,
+      "1": 0.5340047731501033,
+      "28": 1.258816094265141,
+      "56": 1.5621567456309566
+    },
+    "measures": "the margin effect of replacing the incumbent sampler with the Phase-3 weather process conditioned on a realized path, at several state depths, on the SAME 112-day LP. It does NOT measure the value of observing part of the horizon: the ensemble always re-forecasts all 112 days (see mechanism).",
+    "mechanism": "WeatherProcess.sample_ensemble ignores state.day_index. sample_conditioned_ensemble is called with the FULL 112 base days at every depth, so the conditioned ensemble re-forecasts days 0..111 \u2014 including the days nominally observed \u2014 with state.temperature_season_offset_c added to all 112. Advancing the state therefore changes the ensemble only through that offset estimate (and the carried AR(1) deviation), which is why the effect saturates between depth 28 and depth 56 exactly as the offset estimate does.",
+    "note": "THREE controls, and only one of them governs the claim. (1) The WITHIN-PATH paired SE measures how precisely one path's effect is estimated once ensemble-seed noise is cancelled; it is the smallest of the three and it answers a question nobody asked. (2) The BETWEEN-PATH SE \u2014 the headline, in between_path_effect \u2014 measures the uncertainty of the effect itself, because the effect is a property of the drawn path; on this replication it is 2.5-3.7x larger than the single-path SE the previous arm published (see se_understatement_by_depth), and it is what any statement of the form 'conditioning is worth X' must clear. (3) The UNPAIRED noise floor p95 is a valid but conservative bound for comparisons that are not paired at all; this arm is paired, so it is reported for reference only. Use (2).",
+    "offset_regression_intercept_by_depth": {
+      "0": null,
+      "1": 0.5723353734011889,
+      "28": 1.2609647257615915,
+      "56": 1.1377759421327964
+    },
+    "path_source": "one scenario per path seed, drawn from the study's own sampler (_sample_planning_scenarios at n_scenarios=1, seeds [424242, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); NOT the synthetic 'mean_outdoor_temperature_c + 1.5' construction of two revisions ago, whose magic constant the result was a function of",
+    "paths_whose_sign_reverses_across_depths": [
+      "10",
+      "2",
+      "3",
+      "424242",
+      "7",
+      "8",
+      "9"
+    ],
     "per_depth": {
-      "1": {
-        "above_paired_noise_2se": true,
+      "0": {
+        "above_between_path_noise_2se": false,
         "above_unpaired_noise_p95": false,
-        "abs_mean_over_paired_se": 9.38995945250165,
         "all_optimal": true,
-        "fraction_of_horizon_observed": 0.008928571428571428,
-        "n_observed_days": 1,
-        "paired_difference": {
-          "max": 0.5344915292718184,
-          "mean": 0.3132581493662728,
-          "min": 0.14568571223091453,
-          "n": 12,
-          "sd": 0.11556578776127348,
-          "se": 0.0333609693365412,
+        "between_path_effect": {
+          "ci95_high": NaN,
+          "ci95_low": NaN,
+          "degenerate_sample": true,
+          "df": 1,
+          "max": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "n": 2,
+          "p_two_sided": NaN,
+          "sd": 0.0,
+          "se": 0.0,
+          "significant_at_2se": false,
+          "t": NaN,
           "values": [
-            0.2671202358781848,
-            0.5344915292718184,
-            0.3182152887581964,
-            0.3311037484547086,
-            0.41328574716075295,
-            0.2557773357891868,
-            0.2506708936386559,
-            0.25706847282583567,
-            0.5006113337787639,
-            0.21151454231635114,
-            0.14568571223091453,
-            0.27355295229190446
+            0.0,
+            0.0
           ]
         },
-        "treatment_margins": {
-          "1": -22.463072584338253,
-          "10": -22.362777279031015,
-          "1006": -23.097238588099295,
-          "11": -21.943768725141584,
-          "2": -21.970755653459697,
-          "3": -22.61935011710694,
-          "4": -22.05326667028695,
-          "5": -21.243040124198128,
-          "6": -22.48848310158807,
-          "7": -22.553382601872737,
-          "8": -23.059504619084716,
-          "9": -22.436226017911725
+        "between_path_effect_is_the_headline": true,
+        "between_path_se_over_incumbent_within_path_se": NaN,
+        "control_role": "ONE-FACTOR CONTROL. At the prior state the conditioned sampler must reproduce the incumbent sampler's margin exactly on every replicate seed; it does (all 12 differences are identically zero, verified path-invariant across 2 paths). That is what makes the depth sweep a one-factor sweep: the sampler swap on its own contributes nothing, so everything the deeper points show is the state advance. The arm's design string used to ASSERT this; here it is measured. Between-path sd is 0 by construction at this depth, so its t/p/CI are NaN rather than infinite.",
+        "effect_sign_by_path": {
+          "1": 0,
+          "424242": 0
+        },
+        "effect_vs_season_offset_shift": {
+          "correlation": NaN,
+          "n": 2,
+          "slope": NaN
+        },
+        "margin_unit": "margin_open_loop_112d",
+        "n_conditioning_paths": 2,
+        "n_days_advanced": 0,
+        "n_replicate_seeds_per_path": 12,
+        "path_invariant": true,
+        "per_path": [
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 424242,
+            "season_offset_shift_c": 0.0,
+            "within_path_paired_difference": {
+              "ci95_high": NaN,
+              "ci95_low": NaN,
+              "degenerate_sample": true,
+              "df": 11,
+              "max": 0.0,
+              "mean": 0.0,
+              "min": 0.0,
+              "n": 12,
+              "p_two_sided": NaN,
+              "sd": 0.0,
+              "se": 0.0,
+              "significant_at_2se": false,
+              "t": NaN,
+              "values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 1,
+            "season_offset_shift_c": 0.0,
+            "within_path_paired_difference": {
+              "ci95_high": NaN,
+              "ci95_low": NaN,
+              "degenerate_sample": true,
+              "df": 11,
+              "max": 0.0,
+              "mean": 0.0,
+              "min": 0.0,
+              "n": 12,
+              "p_two_sided": NaN,
+              "sd": 0.0,
+              "se": 0.0,
+              "significant_at_2se": false,
+              "t": NaN,
+              "values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "reproduces_incumbent_exactly": true,
+        "season_offset_shift_c": {
+          "definition": "state.temperature_season_offset_c after advancing the process through 0 realized days of this path \u2014 the shrinkage estimate of the path's season anomaly, which the sampler then adds to ALL 112 forecast days",
+          "max": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "per_path": {
+            "1": 0.0,
+            "424242": 0.0
+          }
+        },
+        "sign_reverses_across_paths": false,
+        "verdict": "indistinguishable",
+        "within_path_paired_se_range": {
+          "incumbent_path_se": 0.0,
+          "max": 0.0,
+          "min": 0.0,
+          "role": "DIAGNOSTIC ONLY \u2014 it is the precision of one path's estimate, i.e. how well the ensemble-seed pairing cancels sampler noise. It is NOT the uncertainty of the effect, which lives between paths. The previous artifact reported abs_mean_over_paired_se (9.4 / 9.6 / 8.6) as if it were; that field is deleted. incumbent_path_se is the SE the previous single-path arm published for this depth, reproduced here so the understatement can be read directly."
+        }
+      },
+      "1": {
+        "above_between_path_noise_2se": true,
+        "above_unpaired_noise_p95": false,
+        "all_optimal": true,
+        "between_path_effect": {
+          "ci95_high": 0.7601199511048504,
+          "ci95_low": 0.20981754136015623,
+          "degenerate_sample": false,
+          "df": 11,
+          "max": 1.293439259437384,
+          "mean": 0.48496874623250336,
+          "min": -0.26836131495023885,
+          "n": 12,
+          "p_two_sided": 0.002566217796094135,
+          "sd": 0.43305686493847684,
+          "se": 0.12501274877332252,
+          "significant_at_2se": true,
+          "t": 3.8793543137897526,
+          "values": [
+            0.3132581493662728,
+            0.6564942319134875,
+            0.6979831416295118,
+            -0.26836131495023885,
+            0.3485546587867298,
+            -0.025854846555360744,
+            1.293439259437384,
+            0.5548819213828745,
+            0.4598737368938582,
+            1.0712080655809286,
+            0.16277491632555088,
+            0.5553730349790419
+          ]
+        },
+        "between_path_effect_is_the_headline": true,
+        "between_path_se_over_incumbent_within_path_se": 3.7472756715253044,
+        "effect_sign_by_path": {
+          "1": 1,
+          "10": 1,
+          "11": 1,
+          "2": 1,
+          "3": -1,
+          "4": 1,
+          "424242": 1,
+          "5": -1,
+          "6": 1,
+          "7": 1,
+          "8": 1,
+          "9": 1
+        },
+        "effect_vs_season_offset_shift": {
+          "correlation": 0.7912340816989826,
+          "intercept": 0.5723353734011889,
+          "n": 12,
+          "slope": 1.0806013822762124
+        },
+        "margin_unit": "margin_open_loop_112d",
+        "n_conditioning_paths": 12,
+        "n_days_advanced": 1,
+        "n_replicate_seeds_per_path": 12,
+        "per_path": [
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 424242,
+            "season_offset_shift_c": -0.4523740120896054,
+            "within_path_paired_difference": {
+              "ci95_high": 0.38668514780227214,
+              "ci95_low": 0.23983115093027338,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.5344915292718184,
+              "mean": 0.3132581493662728,
+              "min": 0.14568571223091453,
+              "n": 12,
+              "p_two_sided": 1.381546200483149e-06,
+              "sd": 0.11556578776127348,
+              "se": 0.0333609693365412,
+              "significant_at_2se": true,
+              "t": 9.38995945250165,
+              "values": [
+                0.2671202358781848,
+                0.5344915292718184,
+                0.3182152887581964,
+                0.3311037484547086,
+                0.41328574716075295,
+                0.2557773357891868,
+                0.2506708936386559,
+                0.25706847282583567,
+                0.5006113337787639,
+                0.21151454231635114,
+                0.14568571223091453,
+                0.27355295229190446
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 1,
+            "season_offset_shift_c": 0.19883830880952114,
+            "within_path_paired_difference": {
+              "ci95_high": 0.7471666279948221,
+              "ci95_low": 0.565821835832153,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.9642978114210337,
+              "mean": 0.6564942319134875,
+              "min": 0.5174131492711282,
+              "n": 12,
+              "p_two_sided": 6.017668215743125e-09,
+              "sd": 0.142708092452874,
+              "se": 0.041196277796602405,
+              "significant_at_2se": true,
+              "t": 15.935765729971624,
+              "values": [
+                0.5972527398024674,
+                0.9642978114210337,
+                0.7173541931446685,
+                0.6052402189253421,
+                0.7611811001446114,
+                0.5865476919152606,
+                0.5174131492711282,
+                0.5917353248215349,
+                0.8745453535527119,
+                0.5610461626828958,
+                0.528410540275253,
+                0.5729064970049436
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 2,
+            "season_offset_shift_c": -0.12650939716826995,
+            "within_path_paired_difference": {
+              "ci95_high": 0.7487058784127752,
+              "ci95_low": 0.6472604048462484,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.8546429630968468,
+              "mean": 0.6979831416295118,
+              "min": 0.5789055036064497,
+              "n": 12,
+              "p_two_sided": 6.0104830739390025e-12,
+              "sd": 0.07983184875621534,
+              "se": 0.023045469684653208,
+              "significant_at_2se": true,
+              "t": 30.28721701837665,
+              "values": [
+                0.6530572507402361,
+                0.8546429630968468,
+                0.6681717825749551,
+                0.7064716415881414,
+                0.7625916623119444,
+                0.6426113741483874,
+                0.6650390536076678,
+                0.6841881207418972,
+                0.8244185540843816,
+                0.6355572789236383,
+                0.5789055036064497,
+                0.7001425141295954
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 3,
+            "season_offset_shift_c": -0.6184918343510598,
+            "within_path_paired_difference": {
+              "ci95_high": -0.1290946561968583,
+              "ci95_low": -0.40762797370361936,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.16356403594830127,
+              "mean": -0.26836131495023885,
+              "min": -0.4981855829333739,
+              "n": 12,
+              "p_two_sided": 0.001386050397108793,
+              "sd": 0.21918996378073616,
+              "se": 0.06327469229623617,
+              "significant_at_2se": true,
+              "t": -4.241210904572065,
+              "values": [
+                -0.32213786094301256,
+                0.16356403594830127,
+                -0.14483472625477845,
+                -0.3085095262711661,
+                -0.08779156325090653,
+                -0.36361650583678795,
+                -0.45816082109964995,
+                -0.42018039533764906,
+                0.0748879872659387,
+                -0.4292720913307626,
+                -0.4981855829333739,
+                -0.42609872935901905
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 4,
+            "season_offset_shift_c": -0.04228301334461375,
+            "within_path_paired_difference": {
+              "ci95_high": 0.4587803392784032,
+              "ci95_low": 0.23832897829505642,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.7091615941470479,
+              "mean": 0.3485546587867298,
+              "min": 0.18325943410087575,
+              "n": 12,
+              "p_two_sided": 2.3916488279294682e-05,
+              "sd": 0.1734827497905375,
+              "se": 0.05008015614566166,
+              "significant_at_2se": true,
+              "t": 6.959935543590041,
+              "values": [
+                0.288830517493313,
+                0.7091615941470479,
+                0.43905195837666255,
+                0.29491529966772845,
+                0.4798800149286002,
+                0.2672626256785513,
+                0.18325943410087575,
+                0.2524135862585233,
+                0.6177566526226173,
+                0.231459919102889,
+                0.18674269914962238,
+                0.23192160391432637
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 5,
+            "season_offset_shift_c": -0.32050570575916815,
+            "within_path_paired_difference": {
+              "ci95_high": 0.10802661910645098,
+              "ci95_low": -0.15973631221717247,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.39938289790338644,
+              "mean": -0.025854846555360744,
+              "min": -0.22910779509307844,
+              "n": 12,
+              "p_two_sided": 0.6789967980415513,
+              "sd": 0.21071427915342336,
+              "se": 0.06082797289566347,
+              "significant_at_2se": false,
+              "t": -0.4250486301706757,
+              "values": [
+                -0.08019234469902159,
+                0.39938289790338644,
+                0.09715849156640743,
+                -0.08796552434996485,
+                0.13991718263910968,
+                -0.11853792664606289,
+                -0.22229245138272802,
+                -0.15897863972639925,
+                0.3013996516941688,
+                -0.17059275703351062,
+                -0.22910779509307844,
+                -0.18044894353663565
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 6,
+            "season_offset_shift_c": 0.42992542126754313,
+            "within_path_paired_difference": {
+              "ci95_high": 1.3241651475499685,
+              "ci95_low": 1.2627133713247995,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 1.3636888879735274,
+              "mean": 1.293439259437384,
+              "min": 1.209306961883268,
+              "n": 12,
+              "p_two_sided": 2.8891982793608704e-17,
+              "sd": 0.04835907145912517,
+              "se": 0.013960061462343134,
+              "significant_at_2se": true,
+              "t": 92.65283415308733,
+              "values": [
+                1.253536646108067,
+                1.3636888879735274,
+                1.209306961883268,
+                1.284739232831484,
+                1.307862768149434,
+                1.242525045856059,
+                1.3029739870944326,
+                1.343732845783748,
+                1.3372956573681662,
+                1.2828498744406716,
+                1.248578063463306,
+                1.3441811422964456
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 7,
+            "season_offset_shift_c": 0.07229886281411188,
+            "within_path_paired_difference": {
+              "ci95_high": 0.6480656008871309,
+              "ci95_low": 0.4616982418786181,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.8668144210122897,
+              "mean": 0.5548819213828745,
+              "min": 0.4153456748465878,
+              "n": 12,
+              "p_two_sided": 4.676138722206538e-08,
+              "sd": 0.14666056842551983,
+              "se": 0.042337259329988705,
+              "significant_at_2se": true,
+              "t": 13.106231488863418,
+              "values": [
+                0.4961228826434869,
+                0.8668144210122897,
+                0.6184376404336973,
+                0.5107226782677898,
+                0.6670917310204487,
+                0.48244161270380204,
+                0.41787299129031297,
+                0.48047508055849164,
+                0.7800827085906334,
+                0.45387854835585983,
+                0.4153456748465878,
+                0.4692970868710944
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 8,
+            "season_offset_shift_c": -0.32347848520727834,
+            "within_path_paired_difference": {
+              "ci95_high": 0.5249324419400152,
+              "ci95_low": 0.39481503184770117,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.6589649462531675,
+              "mean": 0.4598737368938582,
+              "min": 0.3102952651972686,
+              "n": 12,
+              "p_two_sided": 7.754946095720232e-09,
+              "sd": 0.10239504078245577,
+              "se": 0.029558902179716778,
+              "significant_at_2se": true,
+              "t": 15.557876070560633,
+              "values": [
+                0.4135081104069904,
+                0.6589649462531675,
+                0.45376011343099876,
+                0.4733088197346156,
+                0.5464504340243685,
+                0.4032278357787469,
+                0.4061576800527398,
+                0.4189249230196914,
+                0.6256640266884119,
+                0.3726335874218982,
+                0.3102952651972686,
+                0.43558910071740087
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 9,
+            "season_offset_shift_c": 0.05877166321129322,
+            "within_path_paired_difference": {
+              "ci95_high": 1.108920904830658,
+              "ci95_low": 1.0334952263311992,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 1.1407546813043936,
+              "mean": 1.0712080655809286,
+              "min": 0.9443444064243245,
+              "n": 12,
+              "p_two_sided": 2.1718552828866872e-15,
+              "sd": 0.059355742021894815,
+              "se": 0.017134526817145477,
+              "significant_at_2se": true,
+              "t": 62.51751665000962,
+              "values": [
+                1.0354390045192794,
+                1.1001788243862052,
+                0.9443444064243245,
+                1.1007416054924555,
+                1.0845991752508901,
+                1.0191569842677026,
+                1.1326309975633961,
+                1.1407546813043936,
+                1.0862319586328155,
+                1.055452863103536,
+                1.015766231010378,
+                1.1392000550157668
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 10,
+            "season_offset_shift_c": -0.17546189121033287,
+            "within_path_paired_difference": {
+              "ci95_high": 0.2850713691067308,
+              "ci95_low": 0.040478463544370985,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.5572375480517842,
+              "mean": 0.16277491632555088,
+              "min": -0.020205828197362052,
+              "n": 12,
+              "p_two_sided": 0.013703123506878528,
+              "sd": 0.19248077964654003,
+              "se": 0.05556441497137947,
+              "significant_at_2se": true,
+              "t": 2.9294813309812437,
+              "values": [
+                0.10506581200568021,
+                0.5572375480517842,
+                0.2697711757602441,
+                0.103952727065316,
+                0.31082725154932334,
+                0.07569780817210159,
+                -0.020205828197362052,
+                0.04780066768544344,
+                0.46159174474600917,
+                0.03360357112227064,
+                -0.01931938304120351,
+                0.02727590098700361
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 11,
+            "season_offset_shift_c": 0.3290700229318363,
+            "within_path_paired_difference": {
+              "ci95_high": 0.6683296659198747,
+              "ci95_low": 0.44241640403820903,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.9376981037766683,
+              "mean": 0.5553730349790419,
+              "min": 0.36689356814644114,
+              "n": 12,
+              "p_two_sided": 3.3405040782531444e-07,
+              "sd": 0.17778095680861689,
+              "se": 0.051320941635122096,
+              "significant_at_2se": true,
+              "t": 10.82156751775119,
+              "values": [
+                0.5003911977681916,
+                0.9376981037766683,
+                0.6491772760222965,
+                0.46749233380699806,
+                0.6741928892917528,
+                0.4807832078489618,
+                0.36689356814644114,
+                0.48259211445634875,
+                0.8233236416166676,
+                0.4444679014677,
+                0.4169020106660355,
+                0.4205621748804411
+              ]
+            }
+          }
+        ],
+        "season_offset_shift_c": {
+          "definition": "state.temperature_season_offset_c after advancing the process through 1 realized days of this path \u2014 the shrinkage estimate of the path's season anomaly, which the sampler then adds to ALL 112 forecast days",
+          "max": 0.42992542126754313,
+          "mean": -0.0808500050080019,
+          "min": -0.6184918343510598,
+          "per_path": {
+            "1": 0.19883830880952114,
+            "10": -0.17546189121033287,
+            "11": 0.3290700229318363,
+            "2": -0.12650939716826995,
+            "3": -0.6184918343510598,
+            "4": -0.04228301334461375,
+            "424242": -0.4523740120896054,
+            "5": -0.32050570575916815,
+            "6": 0.42992542126754313,
+            "7": 0.07229886281411188,
+            "8": -0.32347848520727834,
+            "9": 0.05877166321129322
+          }
+        },
+        "sign_reverses_across_paths": true,
+        "verdict": "beats",
+        "within_path_paired_se_range": {
+          "incumbent_path_se": 0.0333609693365412,
+          "max": 0.06327469229623617,
+          "min": 0.013960061462343134,
+          "role": "DIAGNOSTIC ONLY \u2014 it is the precision of one path's estimate, i.e. how well the ensemble-seed pairing cancels sampler noise. It is NOT the uncertainty of the effect, which lives between paths. The previous artifact reported abs_mean_over_paired_se (9.4 / 9.6 / 8.6) as if it were; that field is deleted. incumbent_path_se is the SE the previous single-path arm published for this depth, reproduced here so the understatement can be read directly."
         }
       },
       "28": {
-        "above_paired_noise_2se": true,
-        "above_unpaired_noise_p95": true,
-        "abs_mean_over_paired_se": 9.631604583102511,
+        "above_between_path_noise_2se": false,
+        "above_unpaired_noise_p95": false,
         "all_optimal": true,
-        "fraction_of_horizon_observed": 0.25,
-        "n_observed_days": 28,
-        "paired_difference": {
-          "max": -0.7570258070714395,
-          "mean": -1.943198425612098,
-          "min": -2.9665692463901614,
+        "between_path_effect": {
+          "ci95_high": 1.7398407406801097,
+          "ci95_low": -0.4532978945206182,
+          "degenerate_sample": false,
+          "df": 11,
+          "max": 4.3798303909540754,
+          "mean": 0.6432714230797457,
+          "min": -1.943198425612098,
           "n": 12,
-          "sd": 0.69889048565236,
-          "se": 0.20175230501272917,
+          "p_two_sided": 0.22312691325329667,
+          "sd": 1.7258760363708079,
+          "se": 0.49821749709330515,
+          "significant_at_2se": false,
+          "t": 1.2911457884010749,
           "values": [
-            -1.8039087777611158,
-            -0.8341717882953574,
-            -1.8304459054447442,
-            -1.7781705572108422,
-            -1.3378188091837728,
-            -2.2303088059612577,
-            -2.488784494075208,
-            -2.1296793190778978,
-            -0.7570258070714395,
-            -2.4483713115544283,
-            -2.9665692463901614,
-            -2.7131262853189497
+            -1.943198425612098,
+            1.85224940929775,
+            0.18619488251037275,
+            2.6095134667318614,
+            1.1097317418372228,
+            -0.08263832734430683,
+            4.3798303909540754,
+            -0.10499033134405227,
+            -1.2774628374456578,
+            0.036913053840430976,
+            -0.2849781053662568,
+            1.2380921588976073
           ]
         },
-        "treatment_margins": {
-          "1": -24.611733778541193,
-          "10": -25.47503223765209,
-          "1006": -24.46590190566647,
-          "11": -24.93044796275244,
-          "2": -24.08002995912525,
-          "3": -24.370454673451466,
-          "4": -24.539352812037393,
-          "5": -23.982495511911992,
-          "6": -24.875230893491803,
-          "7": -24.624411615512038,
-          "8": -24.31714175993492,
-          "9": -25.096111871782504
+        "between_path_effect_is_the_headline": true,
+        "between_path_se_over_incumbent_within_path_se": 2.4694513257822313,
+        "effect_sign_by_path": {
+          "1": 1,
+          "10": -1,
+          "11": 1,
+          "2": 1,
+          "3": 1,
+          "4": 1,
+          "424242": -1,
+          "5": -1,
+          "6": 1,
+          "7": -1,
+          "8": -1,
+          "9": 1
+        },
+        "effect_vs_season_offset_shift": {
+          "correlation": 0.8943744653101675,
+          "intercept": 1.2609647257615915,
+          "n": 12,
+          "slope": 0.9158278874262
+        },
+        "margin_unit": "margin_open_loop_112d",
+        "n_conditioning_paths": 12,
+        "n_days_advanced": 28,
+        "n_replicate_seeds_per_path": 12,
+        "per_path": [
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 424242,
+            "season_offset_shift_c": -3.8330672657321867,
+            "within_path_paired_difference": {
+              "ci95_high": -1.4991445962647991,
+              "ci95_low": -2.387252254959397,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": -0.7570258070714395,
+              "mean": -1.943198425612098,
+              "min": -2.9665692463901614,
+              "n": 12,
+              "p_two_sided": 1.074352880099683e-06,
+              "sd": 0.69889048565236,
+              "se": 0.20175230501272917,
+              "significant_at_2se": true,
+              "t": -9.631604583102511,
+              "values": [
+                -1.8039087777611158,
+                -0.8341717882953574,
+                -1.8304459054447442,
+                -1.7781705572108422,
+                -1.3378188091837728,
+                -2.2303088059612577,
+                -2.488784494075208,
+                -2.1296793190778978,
+                -0.7570258070714395,
+                -2.4483713115544283,
+                -2.9665692463901614,
+                -2.7131262853189497
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 1,
+            "season_offset_shift_c": 0.20338058015813576,
+            "within_path_paired_difference": {
+              "ci95_high": 2.1805488564800704,
+              "ci95_low": 1.5239499621154295,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 2.78093452687985,
+              "mean": 1.85224940929775,
+              "min": 1.2061911639261247,
+              "n": 12,
+              "p_two_sided": 8.176251185508163e-08,
+              "sd": 0.5167061849638992,
+              "se": 0.1491602274904259,
+              "significant_at_2se": true,
+              "t": 12.41785052531272,
+              "values": [
+                1.8609410232295538,
+                2.78093452687985,
+                1.9764900943240953,
+                1.6950598600891453,
+                2.2867907364875393,
+                1.5836081442374557,
+                1.2061911639261247,
+                1.7900930202900405,
+                2.72945828774575,
+                1.641042815477352,
+                1.2700052144418912,
+                1.4063780244442015
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 2,
+            "season_offset_shift_c": 0.25153913084000934,
+            "within_path_paired_difference": {
+              "ci95_high": 0.5417258212980648,
+              "ci95_low": -0.1693360562773193,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 1.2321368176130854,
+              "mean": 0.18619488251037275,
+              "min": -0.6388394576160152,
+              "n": 12,
+              "p_two_sided": 0.27347722180028355,
+              "sd": 0.559565471688418,
+              "se": 0.16153263785426403,
+              "significant_at_2se": false,
+              "t": 1.1526765425471426,
+              "values": [
+                0.217489575795895,
+                1.2321368176130854,
+                0.28731115840437127,
+                -0.032207707777825334,
+                0.6180788693573547,
+                -0.0822793990807753,
+                -0.6388394576160152,
+                0.1458396878540995,
+                1.1018033578208843,
+                -0.017816184080949427,
+                -0.2836251267699055,
+                -0.3135530013957464
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 3,
+            "season_offset_shift_c": 2.184934486728262,
+            "within_path_paired_difference": {
+              "ci95_high": 2.9180724969514085,
+              "ci95_low": 2.3009544365123142,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 3.5370884354225645,
+              "mean": 2.6095134667318614,
+              "min": 1.8640743323103628,
+              "n": 12,
+              "p_two_sided": 1.1531901941275697e-09,
+              "sd": 0.4856370021615092,
+              "se": 0.1401913269631951,
+              "significant_at_2se": true,
+              "t": 18.61394369579614,
+              "values": [
+                2.620055380694655,
+                3.5370884354225645,
+                2.7013289090627595,
+                2.3443102741573085,
+                2.9589770356837306,
+                2.3836308143706972,
+                1.8640743323103628,
+                2.644282294265718,
+                3.3799864667261943,
+                2.438619846032239,
+                2.2280741725687605,
+                2.2137336394873444
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 4,
+            "season_offset_shift_c": -0.9099844872635107,
+            "within_path_paired_difference": {
+              "ci95_high": 1.4595673174124015,
+              "ci95_low": 0.7598961662620439,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 2.059404075337593,
+              "mean": 1.1097317418372228,
+              "min": 0.40397004665955905,
+              "n": 12,
+              "p_two_sided": 2.32400917299098e-05,
+              "sd": 0.550601614384427,
+              "se": 0.15894499514054575,
+              "significant_at_2se": true,
+              "t": 6.98186023948695,
+              "values": [
+                1.154454494352965,
+                2.059404075337593,
+                1.2351249558071054,
+                1.0387359052803902,
+                1.58888206590985,
+                0.8218273630734778,
+                0.5172411982072624,
+                1.0203063573234985,
+                2.055590960218538,
+                0.8274533627938894,
+                0.40397004665955905,
+                0.5937901170825448
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 5,
+            "season_offset_shift_c": -1.4136944923282666,
+            "within_path_paired_difference": {
+              "ci95_high": 0.29331957900072636,
+              "ci95_low": -0.45859623368934,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.9517633158946417,
+              "mean": -0.08263832734430683,
+              "min": -0.789463617398269,
+              "n": 12,
+              "p_two_sided": 0.6380202860117777,
+              "sd": 0.5917152074480202,
+              "se": 0.17081346715185486,
+              "significant_at_2se": false,
+              "t": -0.48379281049801853,
+              "values": [
+                -0.019681285921322456,
+                0.9517633158946417,
+                0.047016188535799586,
+                -0.1482781304495333,
+                0.4321415106914763,
+                -0.36778487657969094,
+                -0.7589969051587069,
+                -0.20883564234579666,
+                0.9208097457725799,
+                -0.38652923599573796,
+                -0.789463617398269,
+                -0.6638209951771223
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 6,
+            "season_offset_shift_c": 1.7077232810339216,
+            "within_path_paired_difference": {
+              "ci95_high": 4.650600240930423,
+              "ci95_low": 4.109060540977728,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 5.144378962758633,
+              "mean": 4.3798303909540754,
+              "min": 3.867912860959887,
+              "n": 12,
+              "p_two_sided": 1.0322340007332702e-12,
+              "sd": 0.4261611080533682,
+              "se": 0.12302211522638067,
+              "significant_at_2se": true,
+              "t": 35.60197597720114,
+              "values": [
+                4.3838107696457875,
+                5.144378962758633,
+                4.482510883324299,
+                4.15295900244195,
+                4.70991304238747,
+                4.0764441111097796,
+                3.8884385971742894,
+                4.3912723018708455,
+                5.121322979129044,
+                4.2336848870528385,
+                3.867912860959887,
+                4.1053162935940755
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 7,
+            "season_offset_shift_c": -1.2631807619878586,
+            "within_path_paired_difference": {
+              "ci95_high": 0.26866049179881757,
+              "ci95_low": -0.4786411544869221,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.9332335079771106,
+              "mean": -0.10499033134405227,
+              "min": -0.8088205073441763,
+              "n": 12,
+              "p_two_sided": 0.5488743268470322,
+              "sd": 0.5880841195189501,
+              "se": 0.16976526235520495,
+              "significant_at_2se": false,
+              "t": -0.6184441380261755,
+              "values": [
+                -0.048204929646409767,
+                0.9332335079771106,
+                0.026513811040587143,
+                -0.19415131134619656,
+                0.40066404573022396,
+                -0.38765047132047314,
+                -0.8088205073441763,
+                -0.2263386268287988,
+                0.8912794665722998,
+                -0.39543088671728555,
+                -0.7767918747196809,
+                -0.6741861995258276
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 8,
+            "season_offset_shift_c": -2.1734126819812603,
+            "within_path_paired_difference": {
+              "ci95_high": -0.8769144271828566,
+              "ci95_low": -1.678011247708459,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": -0.18839471445621214,
+              "mean": -1.2774628374456578,
+              "min": -2.0310603282887882,
+              "n": 12,
+              "p_two_sided": 2.2124306784540277e-05,
+              "sd": 0.6304178783624595,
+              "se": 0.1819859658872594,
+              "significant_at_2se": true,
+              "t": -7.019567861826489,
+              "values": [
+                -1.185953402021699,
+                -0.18839471445621214,
+                -1.143351172506101,
+                -1.3093541367348749,
+                -0.7309961801930598,
+                -1.5727843049721457,
+                -1.9842929074553162,
+                -1.424725612325986,
+                -0.2075014298085769,
+                -1.6303738995445336,
+                -2.0310603282887882,
+                -1.9207659610406012
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 9,
+            "season_offset_shift_c": -0.4303806600997668,
+            "within_path_paired_difference": {
+              "ci95_high": 0.400396995727185,
+              "ci95_low": -0.32657088804632306,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 1.0886972591076045,
+              "mean": 0.036913053840430976,
+              "min": -0.7465684753181243,
+              "n": 12,
+              "p_two_sided": 0.827229460259451,
+              "sd": 0.5720825987368844,
+              "se": 0.16514602118972044,
+              "significant_at_2se": false,
+              "t": 0.22351766984458624,
+              "values": [
+                0.07152465854231949,
+                1.0886972591076045,
+                0.15124404614569187,
+                -0.13574913650912634,
+                0.49909728459489244,
+                -0.23791798152372579,
+                -0.7465684753181243,
+                -0.03601081630595715,
+                0.9892753189611163,
+                -0.1988413443235224,
+                -0.5145104112880219,
+                -0.487283755997975
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 10,
+            "season_offset_shift_c": -2.2002835843451862,
+            "within_path_paired_difference": {
+              "ci95_high": 0.10368868402130832,
+              "ci95_low": -0.6736448947538218,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.7629773417837598,
+              "mean": -0.2849781053662568,
+              "min": -1.1084161171918723,
+              "n": 12,
+              "p_two_sided": 0.13486491010368223,
+              "sd": 0.611717551431293,
+              "se": 0.1765876464934379,
+              "significant_at_2se": false,
+              "t": -1.6138054446342416,
+              "values": [
+                -0.20449484995372558,
+                0.7391242808424394,
+                -0.16424810705094828,
+                -0.2611581955364599,
+                0.2516516901324195,
+                -0.5744598290065923,
+                -0.87915958972021,
+                -0.41849611499143435,
+                0.7629773417837598,
+                -0.6516451294314649,
+                -1.1084161171918723,
+                -0.9114126442709924
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 11,
+            "season_offset_shift_c": -0.2171462937331751,
+            "within_path_paired_difference": {
+              "ci95_high": 1.5813031936296276,
+              "ci95_low": 0.894881124165587,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 2.2002878497839298,
+              "mean": 1.2380921588976073,
+              "min": 0.5747734647615879,
+              "n": 12,
+              "p_two_sided": 7.018217791306331e-06,
+              "sd": 0.5401753366200753,
+              "se": 0.15593518800359862,
+              "significant_at_2se": true,
+              "t": 7.939786873948137,
+              "values": [
+                1.263280091586811,
+                2.2002878497839298,
+                1.3644459283769699,
+                1.107322311785019,
+                1.7014540518883052,
+                0.9630975737213383,
+                0.5747734647615879,
+                1.1540108568658844,
+                2.1541818180178858,
+                1.0023875866100234,
+                0.6217584776312535,
+                0.7501058957422799
+              ]
+            }
+          }
+        ],
+        "season_offset_shift_c": {
+          "definition": "state.temperature_season_offset_c after advancing the process through 28 realized days of this path \u2014 the shrinkage estimate of the path's season anomaly, which the sampler then adds to ALL 112 forecast days",
+          "max": 2.184934486728262,
+          "mean": -0.6744643957259068,
+          "min": -3.8330672657321867,
+          "per_path": {
+            "1": 0.20338058015813576,
+            "10": -2.2002835843451862,
+            "11": -0.2171462937331751,
+            "2": 0.25153913084000934,
+            "3": 2.184934486728262,
+            "4": -0.9099844872635107,
+            "424242": -3.8330672657321867,
+            "5": -1.4136944923282666,
+            "6": 1.7077232810339216,
+            "7": -1.2631807619878586,
+            "8": -2.1734126819812603,
+            "9": -0.4303806600997668
+          }
+        },
+        "sign_reverses_across_paths": true,
+        "verdict": "indistinguishable",
+        "within_path_paired_se_range": {
+          "incumbent_path_se": 0.20175230501272917,
+          "max": 0.20175230501272917,
+          "min": 0.12302211522638067,
+          "role": "DIAGNOSTIC ONLY \u2014 it is the precision of one path's estimate, i.e. how well the ensemble-seed pairing cancels sampler noise. It is NOT the uncertainty of the effect, which lives between paths. The previous artifact reported abs_mean_over_paired_se (9.4 / 9.6 / 8.6) as if it were; that field is deleted. incumbent_path_se is the SE the previous single-path arm published for this depth, reproduced here so the understatement can be read directly."
         }
       },
       "56": {
-        "above_paired_noise_2se": true,
-        "above_unpaired_noise_p95": true,
-        "abs_mean_over_paired_se": 8.631819120605188,
+        "above_between_path_noise_2se": false,
+        "above_unpaired_noise_p95": false,
         "all_optimal": true,
-        "fraction_of_horizon_observed": 0.5,
-        "n_observed_days": 56,
-        "paired_difference": {
-          "max": -0.5869022547424514,
-          "mean": -1.8653821609042236,
-          "min": -2.9847685635398378,
+        "between_path_effect": {
+          "ci95_high": 1.7762702106253903,
+          "ci95_low": -0.846545216871291,
+          "degenerate_sample": false,
+          "df": 11,
+          "max": 4.763096553216763,
+          "mean": 0.46486249687704967,
+          "min": -2.361259089579123,
           "n": 12,
-          "sd": 0.7486108392855694,
-          "se": 0.21610533478989757,
+          "p_two_sided": 0.45173725354395744,
+          "sd": 2.064007364370686,
+          "se": 0.5958276037143929,
+          "significant_at_2se": false,
+          "t": 0.7801963084272935,
           "values": [
-            -1.6693163488662037,
-            -0.7282061515340814,
-            -1.7564494909704322,
-            -1.665850655841247,
-            -1.224359584424743,
-            -2.180973312048316,
-            -2.4401672813685096,
-            -2.019680223200904,
-            -0.5869022547424514,
-            -2.401062496996701,
-            -2.9847685635398378,
-            -2.726849567317256
+            -1.8653821609042236,
+            2.4769709067781256,
+            -0.24189534751509623,
+            2.651140675531381,
+            0.5584121525855048,
+            -0.9353368167464012,
+            4.763096553216763,
+            0.2360798839554814,
+            -2.361259089579123,
+            -1.0209562248423474,
+            -0.15893585293624982,
+            1.4764152829807815
           ]
         },
-        "treatment_margins": {
-          "1": -24.53773736406688,
-          "10": -25.493231554801767,
-          "1006": -24.359936268905194,
-          "11": -24.944171244750745,
-          "2": -23.967710057755653,
-          "3": -24.256995448692436,
-          "4": -24.49001731812445,
-          "5": -23.933878299205293,
-          "6": -24.76523179761481,
-          "7": -24.489819186617126,
-          "8": -24.14701820760593,
-          "9": -25.048803057224777
+        "between_path_effect_is_the_headline": true,
+        "between_path_se_over_incumbent_within_path_se": 2.7571165898966346,
+        "effect_sign_by_path": {
+          "1": 1,
+          "10": -1,
+          "11": 1,
+          "2": -1,
+          "3": 1,
+          "4": 1,
+          "424242": -1,
+          "5": -1,
+          "6": 1,
+          "7": 1,
+          "8": -1,
+          "9": -1
+        },
+        "effect_vs_season_offset_shift": {
+          "correlation": 0.8673759136270586,
+          "intercept": 1.1377759421327964,
+          "n": 12,
+          "slope": 0.8568638814740261
+        },
+        "margin_unit": "margin_open_loop_112d",
+        "n_conditioning_paths": 12,
+        "n_days_advanced": 56,
+        "n_replicate_seeds_per_path": 12,
+        "per_path": [
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 424242,
+            "season_offset_shift_c": -4.142603805582722,
+            "within_path_paired_difference": {
+              "ci95_high": -1.3897375260150238,
+              "ci95_low": -2.3410267957934234,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": -0.5869022547424514,
+              "mean": -1.8653821609042236,
+              "min": -2.9847685635398378,
+              "n": 12,
+              "p_two_sided": 3.1483558896076633e-06,
+              "sd": 0.7486108392855694,
+              "se": 0.21610533478989757,
+              "significant_at_2se": true,
+              "t": -8.631819120605188,
+              "values": [
+                -1.6693163488662037,
+                -0.7282061515340814,
+                -1.7564494909704322,
+                -1.665850655841247,
+                -1.224359584424743,
+                -2.180973312048316,
+                -2.4401672813685096,
+                -2.019680223200904,
+                -0.5869022547424514,
+                -2.401062496996701,
+                -2.9847685635398378,
+                -2.726849567317256
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 1,
+            "season_offset_shift_c": 0.4039874651873884,
+            "within_path_paired_difference": {
+              "ci95_high": 2.820941913069308,
+              "ci95_low": 2.132999900486943,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 3.4122194147630545,
+              "mean": 2.4769709067781256,
+              "min": 1.7910717308123978,
+              "n": 12,
+              "p_two_sided": 6.3731389110630624e-09,
+              "sd": 0.5413714458684645,
+              "se": 0.15628047500186745,
+              "significant_at_2se": true,
+              "t": 15.849522512319773,
+              "values": [
+                2.5222974800741262,
+                3.4122194147630545,
+                2.611224614909215,
+                2.307212728677243,
+                2.931272911868895,
+                2.178972814960918,
+                1.7910717308123978,
+                2.4521973462044997,
+                3.4058240665944908,
+                2.2715123343521846,
+                1.8548230589570593,
+                1.985022379163425
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 2,
+            "season_offset_shift_c": 0.46734976209018164,
+            "within_path_paired_difference": {
+              "ci95_high": 0.1268123169222648,
+              "ci95_low": -0.6106030119524573,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.8057738106209271,
+              "mean": -0.24189534751509623,
+              "min": -1.1597172109249918,
+              "n": 12,
+              "p_two_sided": 0.17661542425362403,
+              "sd": 0.580304147002042,
+              "se": 0.16751937774174258,
+              "significant_at_2se": false,
+              "t": -1.443984276780301,
+              "values": [
+                -0.1411797144605984,
+                0.8057738106209271,
+                -0.15259525155436648,
+                -0.4859740785467501,
+                0.19212838581260172,
+                -0.5315935293917491,
+                -1.1597172109249918,
+                -0.2451768771351972,
+                0.7036704937953324,
+                -0.42241610865861645,
+                -0.6801579077833964,
+                -0.7855061819543501
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 3,
+            "season_offset_shift_c": 3.0646794511104765,
+            "within_path_paired_difference": {
+              "ci95_high": 2.9768943352547415,
+              "ci95_low": 2.3253870158080203,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 3.594883257031846,
+              "mean": 2.651140675531381,
+              "min": 1.8180241942174398,
+              "n": 12,
+              "p_two_sided": 1.7375826753356694e-09,
+              "sd": 0.5126994035424322,
+              "se": 0.1480035693242919,
+              "significant_at_2se": true,
+              "t": 17.912680671385996,
+              "values": [
+                2.712263822078686,
+                3.594883257031846,
+                2.7439788689530786,
+                2.3419554640971043,
+                3.0075193202092088,
+                2.370994780474689,
+                1.8180241942174398,
+                2.7124389332398025,
+                3.4702173225835544,
+                2.5073115437433415,
+                2.3052257044879916,
+                2.2288748952598283
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 4,
+            "season_offset_shift_c": -1.299167180122636,
+            "within_path_paired_difference": {
+              "ci95_high": 0.9475223185305929,
+              "ci95_low": 0.16930198664041674,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 1.6163253765557464,
+              "mean": 0.5584121525855048,
+              "min": -0.21020107314351577,
+              "n": 12,
+              "p_two_sided": 0.009101052293208215,
+              "sd": 0.6124153759677227,
+              "se": 0.1767890910854153,
+              "significant_at_2se": true,
+              "t": 3.158634671161407,
+              "values": [
+                0.6627282965861951,
+                1.5755368471432547,
+                0.681484311330756,
+                0.507941888629027,
+                1.0909569031676938,
+                0.23926036540728646,
+                -0.12886820151554446,
+                0.48245679432108446,
+                1.6163253765557464,
+                0.25478320336221927,
+                -0.21020107314351577,
+                -0.07145888081814533
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 5,
+            "season_offset_shift_c": -2.1834649433943745,
+            "within_path_paired_difference": {
+              "ci95_high": -0.5239691814980382,
+              "ci95_low": -1.3467044519947642,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.18190117188268573,
+              "mean": -0.9353368167464012,
+              "min": -1.7228656433509038,
+              "n": 12,
+              "p_two_sided": 0.00039972515177125,
+              "sd": 0.6474461143663149,
+              "se": 0.1869015942075846,
+              "significant_at_2se": true,
+              "t": -5.004434663663477,
+              "values": [
+                -0.8008578426020954,
+                0.1393993204361692,
+                -0.8233858909538441,
+                -0.9584530525923718,
+                -0.37784265205988277,
+                -1.2586969414322056,
+                -1.6679243286972714,
+                -1.0288947234039973,
+                0.18190117188268573,
+                -1.2811154495661583,
+                -1.7228656433509038,
+                -1.6253057686169399
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 6,
+            "season_offset_shift_c": 2.0784654880564313,
+            "within_path_paired_difference": {
+              "ci95_high": 5.063688709330924,
+              "ci95_low": 4.462504397102602,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 5.580647805431468,
+              "mean": 4.763096553216763,
+              "min": 4.168711772875973,
+              "n": 12,
+              "p_two_sided": 1.292344066258192e-12,
+              "sd": 0.4730980437184995,
+              "se": 0.13657164144698053,
+              "significant_at_2se": true,
+              "t": 34.87617563025249,
+              "values": [
+                4.7902858278433165,
+                5.580647805431468,
+                4.90072815225329,
+                4.512016661764132,
+                5.142891459822568,
+                4.459836951012402,
+                4.168711772875973,
+                4.802599438649974,
+                5.575364242606899,
+                4.6191748123523055,
+                4.215903646329902,
+                4.388997867658926
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 7,
+            "season_offset_shift_c": -0.8601590984036285,
+            "within_path_paired_difference": {
+              "ci95_high": 0.6153533833673194,
+              "ci95_low": -0.14319361545635656,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 1.2690902261098067,
+              "mean": 0.2360798839554814,
+              "min": -0.5370564521754453,
+              "n": 12,
+              "p_two_sided": 0.1979975332333521,
+              "sd": 0.5969335757978458,
+              "se": 0.1723198803376061,
+              "significant_at_2se": false,
+              "t": 1.3700095629880769,
+              "values": [
+                0.3240442723261765,
+                1.2690902261098067,
+                0.3477336235746691,
+                0.10649650332860361,
+                0.731253476941454,
+                -0.07091059133713173,
+                -0.5370564521754453,
+                0.1809002460684468,
+                1.2606588801805572,
+                -0.019844354196496994,
+                -0.40849192854910044,
+                -0.35091529480576256
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 8,
+            "season_offset_shift_c": -3.1414447626751576,
+            "within_path_paired_difference": {
+              "ci95_high": -1.9250301559608805,
+              "ci95_low": -2.7974880231973653,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": -1.164417759943209,
+              "mean": -2.361259089579123,
+              "min": -3.206505891027902,
+              "n": 12,
+              "p_two_sided": 1.2528361862047574e-07,
+              "sd": 0.6865749851097844,
+              "se": 0.1981971262359987,
+              "significant_at_2se": true,
+              "t": -11.913689842139828,
+              "values": [
+                -2.1967240406144057,
+                -1.2491008978341291,
+                -2.2536660928902776,
+                -2.3302397305784375,
+                -1.7740665112176437,
+                -2.689053650274733,
+                -3.1090080902490698,
+                -2.4796599809168605,
+                -1.164417759943209,
+                -2.7631532628869806,
+                -3.206505891027902,
+                -3.119513166515823
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 9,
+            "season_offset_shift_c": -1.4159751566387957,
+            "within_path_paired_difference": {
+              "ci95_high": -0.6267898731122091,
+              "ci95_low": -1.4151225765724855,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.05562034280369588,
+              "mean": -1.0209562248423474,
+              "min": -1.8363778885767843,
+              "n": 12,
+              "p_two_sided": 0.00013800411087210864,
+              "sd": 0.6203732403195658,
+              "se": 0.17908632864827084,
+              "significant_at_2se": true,
+              "t": -5.700916605686445,
+              "values": [
+                -0.9172001203191726,
+                0.04121368774467982,
+                -0.9135666583243207,
+                -1.1361536595329227,
+                -0.5120609972677777,
+                -1.3300287289976538,
+                -1.8363778885767843,
+                -1.0932157055957425,
+                0.05562034280369588,
+                -1.294056057701681,
+                -1.6697053101468384,
+                -1.6459436021936504
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 10,
+            "season_offset_shift_c": -2.2526952423764337,
+            "within_path_paired_difference": {
+              "ci95_high": 0.25817735884805504,
+              "ci95_low": -0.5760490647205546,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 0.9741388038803187,
+              "mean": -0.15893585293624982,
+              "min": -1.0638337348190916,
+              "n": 12,
+              "p_two_sided": 0.4195126904465445,
+              "sd": 0.6564890017600785,
+              "se": 0.18951205094310503,
+              "significant_at_2se": false,
+              "t": -0.8386582918886001,
+              "values": [
+                -0.025515035158619526,
+                0.8941967661185046,
+                -0.04058535203330749,
+                -0.11270501824422041,
+                0.4124082967902183,
+                -0.47736005935699666,
+                -0.7928264642551639,
+                -0.2591177693088902,
+                0.9741388038803187,
+                -0.5462043335736091,
+                -1.0638337348190916,
+                -0.8698263352741407
+              ]
+            }
+          },
+          {
+            "all_optimal": true,
+            "conditioning_path_seed": 11,
+            "season_offset_shift_c": -0.14282740826498616,
+            "within_path_paired_difference": {
+              "ci95_high": 1.837380935244831,
+              "ci95_low": 1.115449630716732,
+              "degenerate_sample": false,
+              "df": 11,
+              "max": 2.4619738398251982,
+              "mean": 1.4764152829807815,
+              "min": 0.7434746199034947,
+              "n": 12,
+              "p_two_sided": 2.0906279958693e-06,
+              "sd": 0.5681190957984853,
+              "se": 0.16400185644551116,
+              "significant_at_2se": true,
+              "t": 9.002430307679557,
+              "values": [
+                1.538075997181302,
+                2.4619738398251982,
+                1.6008043489128454,
+                1.3265700220747938,
+                1.9504474490657842,
+                1.1771876104495824,
+                0.7434746199034947,
+                1.432343394108731,
+                2.449930053571226,
+                1.2501302172678805,
+                0.8467565886490895,
+                0.9392892547594514
+              ]
+            }
+          }
+        ],
+        "season_offset_shift_c": {
+          "definition": "state.temperature_season_offset_c after advancing the process through 56 realized days of this path \u2014 the shrinkage estimate of the path's season anomaly, which the sampler then adds to ALL 112 forecast days",
+          "max": 3.0646794511104765,
+          "mean": -0.7853212859178548,
+          "min": -4.142603805582722,
+          "per_path": {
+            "1": 0.4039874651873884,
+            "10": -2.2526952423764337,
+            "11": -0.14282740826498616,
+            "2": 0.46734976209018164,
+            "3": 3.0646794511104765,
+            "4": -1.299167180122636,
+            "424242": -4.142603805582722,
+            "5": -2.1834649433943745,
+            "6": 2.0784654880564313,
+            "7": -0.8601590984036285,
+            "8": -3.1414447626751576,
+            "9": -1.4159751566387957
+          }
+        },
+        "sign_reverses_across_paths": true,
+        "verdict": "indistinguishable",
+        "within_path_paired_se_range": {
+          "incumbent_path_se": 0.21610533478989757,
+          "max": 0.21610533478989757,
+          "min": 0.13657164144698053,
+          "role": "DIAGNOSTIC ONLY \u2014 it is the precision of one path's estimate, i.e. how well the ensemble-seed pairing cancels sampler noise. It is NOT the uncertainty of the effect, which lives between paths. The previous artifact reported abs_mean_over_paired_se (9.4 / 9.6 / 8.6) as if it were; that field is deleted. incumbent_path_se is the SE the previous single-path arm published for this depth, reproduced here so the understatement can be read directly."
         }
       }
     },
-    "supersedes": "conditioned_vs_incumbent_same_planner_margin_delta = 0.3126 in the previous artifact, an unpaired single point that also moved the seed from 7 to 8 (worth more, on its own, than the effect it reported)"
+    "per_path_depth_trajectories": {
+      "1": {
+        "1": 0.6564942319134875,
+        "28": 1.85224940929775,
+        "56": 2.4769709067781256
+      },
+      "10": {
+        "1": 0.16277491632555088,
+        "28": -0.2849781053662568,
+        "56": -0.15893585293624982
+      },
+      "11": {
+        "1": 0.5553730349790419,
+        "28": 1.2380921588976073,
+        "56": 1.4764152829807815
+      },
+      "2": {
+        "1": 0.6979831416295118,
+        "28": 0.18619488251037275,
+        "56": -0.24189534751509623
+      },
+      "3": {
+        "1": -0.26836131495023885,
+        "28": 2.6095134667318614,
+        "56": 2.651140675531381
+      },
+      "4": {
+        "1": 0.3485546587867298,
+        "28": 1.1097317418372228,
+        "56": 0.5584121525855048
+      },
+      "424242": {
+        "1": 0.3132581493662728,
+        "28": -1.943198425612098,
+        "56": -1.8653821609042236
+      },
+      "5": {
+        "1": -0.025854846555360744,
+        "28": -0.08263832734430683,
+        "56": -0.9353368167464012
+      },
+      "6": {
+        "1": 1.293439259437384,
+        "28": 4.3798303909540754,
+        "56": 4.763096553216763
+      },
+      "7": {
+        "1": 0.5548819213828745,
+        "28": -0.10499033134405227,
+        "56": 0.2360798839554814
+      },
+      "8": {
+        "1": 0.4598737368938582,
+        "28": -1.2774628374456578,
+        "56": -2.361259089579123
+      },
+      "9": {
+        "1": 1.0712080655809286,
+        "28": 0.036913053840430976,
+        "56": -1.0209562248423474
+      }
+    },
+    "se_understatement_by_depth": {
+      "0": NaN,
+      "1": 3.7472756715253044,
+      "28": 2.4694513257822313,
+      "56": 2.7571165898966346
+    },
+    "se_understatement_definition": "between-path SE divided by the incumbent path's within-path paired SE \u2014 i.e. the factor by which the previous single-path arm understated the uncertainty of its own reported effect. NaN at depth 0, where both are exactly zero. The factor SHRINKS as conditioning paths are added (the between-path SE falls with sqrt(n_paths) while the within-path SE does not move), so it is a property of this replication size, not a constant: a 6-path replication put it at 3.3-4.6x.",
+    "sign_reversal_note": "THE SIGN REVERSAL IS WITHIN A PATH, NOT BETWEEN DEPTHS ON AVERAGE. The previous artifact ran one conditioning path (seed 424242) and reported +0.313 at depth 1, -1.943 at depth 28 and -1.865 at depth 56 \u2014 a striking reversal it stated nowhere, not in the arm, not in the caveats, not in the handoff. This arm reproduces that path exactly ({'1': 0.313, '28': -1.943, '56': -1.865}), and shows what it was: that path drew a COLD season anomaly, so as the estimator resolved it the effect went negative. 7 of 12 paths reverse sign across the depth sweep (['10', '2', '3', '424242', '7', '8', '9']), in both directions, and the sign at any depth is the sign of that path's anomaly. Across paths the mean does NOT reverse (sign_reverses_across_depths_between_path_mean=False); reading the single-path reversal as a depth effect \u2014 'conditioning helps early and hurts later' \u2014 would have been exactly the wrong conclusion, and the single-path design could not have told the difference.",
+    "sign_reverses_across_depths_between_path_mean": false,
+    "supersedes": "the single-path arm of review cycle 2, which held its conditioning path fixed at seed 424242 and replicated only the ensemble seed. Its reported SEs (0.0334 / 0.2018 / 0.2161 at depths 1 / 28 / 56) are the within-path diagnostic \u2014 this arm reproduces them exactly as that path's row \u2014 and its abs_mean_over_paired_se (9.4 / 9.6 / 8.6) described ensemble-seed replication rather than the effect's uncertainty. Its depth-28 and depth-56 points, presented at 9.6 and 8.6 SE, are NOT separable from zero once the path is replicated.",
+    "what_depth_actually_changes": "NOT the mean effect: the between-path mean is roughly flat across the sweep ({'0': 0.0, '1': 0.485, '28': 0.643, '56': 0.465}). What depth changes is the SPREAD \u2014 the between-path sd runs {'0': 0.0, '1': 0.433, '28': 1.726, '56': 2.064} and the mean |effect| runs {'0': 0.0, '1': 0.534, '28': 1.259, '56': 1.562}. Deeper conditioning resolves more of each path's season anomaly, so each path's effect gets LARGER in magnitude while its sign continues to follow that path's own anomaly; averaged over paths those larger effects cancel. Read against the offset regression, the effect decomposes into a path-independent intercept ({'0': None, '1': 0.572, '28': 1.261, '56': 1.138}) plus a term proportional to the resolved anomaly, and it is the second term that grows with depth and destroys the precision of the mean."
+  },
+  "lookback_effect_on_closed_loop": {
+    "comparable": true,
+    "compared": [
+      "L2",
+      "LNone"
+    ],
+    "difference": {
+      "ci95_high": 0.0008175304149018932,
+      "ci95_low": -0.0004265963274186409,
+      "degenerate_sample": false,
+      "df": 3,
+      "max": 0.0007818681749665046,
+      "mean": 0.00019546704374162616,
+      "min": 0.0,
+      "n": 4,
+      "p_two_sided": 0.3910022189557705,
+      "sd": 0.0003909340874832523,
+      "se": 0.00019546704374162616,
+      "significant_at_2se": false,
+      "t": 1.0,
+      "values": [
+        0.0,
+        0.0007818681749665046,
+        0.0,
+        0.0
+      ]
+    },
+    "finding": "the same framing as paired_realized_margin_difference, and the same answer: the recommendation changes what is committed but moves the realized margin by at most 0.02% of it, and on at least one path by exactly zero. The out-of-sample arm is where the recommendation is justified \u2014 on the OPEN-LOOP 112-day objective, which is a different quantity from this one (see units). This block is not evidence for or against the recommendation; it is the scale on which the recommendation is invisible in a 28-day closed loop on a surrogate plant.",
+    "margin_unit": "margin_closed_loop_28d",
+    "max_abs_fraction_of_realized_margin": 0.00016822247977370426,
+    "per_path": [
+      {
+        "abs_fraction_of_realized_margin": 0.0,
+        "difference": 0.0,
+        "mode": "adaptive_mpc",
+        "path_index": 0,
+        "plans_differ": true,
+        "realized_margin_L2": 4.355191733901162,
+        "realized_margin_LNone": 4.355191733901162
+      },
+      {
+        "abs_fraction_of_realized_margin": 0.00016822247977370426,
+        "difference": 0.0007818681749665046,
+        "mode": "adaptive_mpc",
+        "path_index": 1,
+        "plans_differ": true,
+        "realized_margin_L2": 4.647822193670471,
+        "realized_margin_LNone": 4.647040325495505
+      },
+      {
+        "abs_fraction_of_realized_margin": 0.0,
+        "difference": 0.0,
+        "mode": "stochastic_mpc",
+        "path_index": 0,
+        "plans_differ": false,
+        "realized_margin_L2": 4.360876407765302,
+        "realized_margin_LNone": 4.360876407765302
+      },
+      {
+        "abs_fraction_of_realized_margin": 0.0,
+        "difference": 0.0,
+        "mode": "stochastic_mpc",
+        "path_index": 1,
+        "plans_differ": false,
+        "realized_margin_L2": 4.631170030009152,
+        "realized_margin_LNone": 4.631170030009152
+      }
+    ],
+    "question": "does the recommended lookback (L=2) produce a different closed-loop OUTCOME from the unrestricted rule the phase argues against?",
+    "scope": "n=2 paths per mode on the substituted 28-day instance with a linear surrogate plant. Existence-scale, like every other closed-loop number in this artifact."
   },
   "noise_floor": {
     "all_optimal": true,
@@ -2232,309 +4290,861 @@
   },
   "out_of_sample": {
     "best_lookback_by_out_of_sample_mean": "2",
-    "design": "fit on the study seed, pin (a, B) with evaluate_affine_policy, score on fresh ensembles drawn at OUT_OF_SAMPLE_SEEDS; the control is the two-stage plan scored on the SAME three ensembles with evaluate_fixed_plan",
-    "finding": "the largest in-sample gain is the worst out-of-sample rule. The lookbacks that lose outright to the two-stage plan out of sample are ['14', 'None']; the in-sample gain is monotone in the lookback, so it ranks them in exactly the wrong order. Rank saturation is not the discriminating criterion either: it flags only the extreme end, and an unsaturated lookback can still carry a large overfit gap (see overfit_gap_in_sample_minus_out_of_sample). The out-of-sample arm is what separates them.",
-    "finding_scope": "three fresh ensembles, one fitting seed, one instance. It establishes the DIRECTION of the overfit and the ORDERING of the lookbacks, not a powered estimate of either.",
+    "best_vs_runner_up_paired": {
+      "ci95_high": 0.26309505050617465,
+      "ci95_low": 0.09124126929384231,
+      "degenerate_sample": false,
+      "df": 11,
+      "max": 0.4409409007504621,
+      "mean": 0.17716815990000848,
+      "min": -0.0387225060229639,
+      "n": 12,
+      "p_two_sided": 0.0008465054549204727,
+      "sd": 0.13523920375737208,
+      "se": 0.039040195347154714,
+      "significant_at_2se": true,
+      "t": 4.538096142311456,
+      "values": [
+        0.14236873127620342,
+        0.1783115306741898,
+        -0.0387225060229639,
+        0.3079592730808187,
+        0.16343714252864316,
+        0.4409409007504621,
+        0.320637870193611,
+        0.09277167087241978,
+        0.03617928177718355,
+        0.07443804204338278,
+        0.14497197828164943,
+        0.26272400334450197
+      ]
+    },
+    "cdd_constraint": {
+      "binding": false,
+      "constant_across_the_sweep": true,
+      "min_degree_day_slack": 36.0,
+      "why_constant": "the applied temperature saturates at min_temperature_c = 16 degC against a base_temperature_c of 10, so every admissible plan accrues 6 degree-days/day and reaches 336 by day 56 against cdd_required = 300. The constraint is verifiably INERT on this instance, which is why the slack does not move with the lookback. It is still blockered: nothing would have noticed it going negative on another instance."
+    },
+    "design": "fit on the study seed, pin (a, B) with evaluate_affine_policy, score on fresh ensembles drawn at OUT_OF_SAMPLE_SEEDS; the control is the two-stage plan scored on the SAME 12 ensembles with evaluate_fixed_plan. Both scorers carry the same tie_break_weight ramp, so the two sides are on ONE scale \u2014 they were not in the previous artifact, which shifted every affine number by -0.005819.",
+    "finding": "the largest in-sample gain is the worst out-of-sample rule. Against the two-stage control, at 2.0 SE the lookbacks that LOSE are ['None'], those that BEAT it are ['1', '2', '7'], and ['14'] are NOT SEPARATED from it in either direction. The in-sample gain is monotone in the lookback, so it ranks them in exactly the wrong order. Rank saturation is not the discriminating criterion either: it flags only the extreme end, and an unsaturated lookback can still carry a large overfit gap (see overfit_gap_in_sample_minus_out_of_sample). The out-of-sample arm is what separates them, and overfit_mechanism names how: lever clipping on the fresh draw.",
+    "finding_scope": "12 fresh ensembles, ONE fitting seed, ONE instance, and one linear surrogate. It establishes the DIRECTION of the overfit and the ordering of the pairs it actually separates \u2014 which is stated per lookback in verdict_vs_two_stage and, for the winner against its runner-up, in best_vs_runner_up_paired. It does NOT establish a total ordering of the sweep: pairs whose CIs overlap are not ranked by this arm. It is also not a powered estimate of any effect size, and because L was selected on these same ensembles the winner's advantage is selection-inflated (see selection_note).",
     "fit_seed": 7,
+    "lookbacks_beating_two_stage_out_of_sample": [
+      "1",
+      "2",
+      "7"
+    ],
+    "lookbacks_indistinguishable_from_two_stage": [
+      "14"
+    ],
     "lookbacks_losing_to_two_stage_out_of_sample": [
-      "14",
       "None"
     ],
+    "margin_unit": "margin_open_loop_112d",
+    "n_scoring_ensembles": 12,
     "overfit_gap_in_sample_minus_out_of_sample": {
-      "1": 0.027960336849265133,
-      "14": 1.477353303973775,
-      "2": 0.05131511022482016,
-      "7": 1.0576822848605651,
-      "None": 1.7609256499626298
+      "1": 0.1834950292501638,
+      "14": 1.6769329629867862,
+      "2": 0.12363107099442061,
+      "7": 1.0328993958926524,
+      "None": 2.014590463132947
+    },
+    "overfit_mechanism": {
+      "clipping_vs_overfit_gap": {
+        "correlation": 0.9633171280887152,
+        "intercept": 0.18764534358834262,
+        "n": 5,
+        "slope": 0.0006257434275193866
+      },
+      "definition": "probability-weighted clipping is how much of the affine rule's commanded lever movement the box constraints had to discard on the scoring ensembles",
+      "lookbacks_clipping_temperature": [
+        "14"
+      ],
+      "mean_light_clipping_w_m2_by_lookback": {
+        "1": 157.62465649923837,
+        "14": 2726.51823184495,
+        "2": 134.76683747971651,
+        "7": 811.3197234508608,
+        "None": 2711.305026831957
+      },
+      "mean_temperature_clipping_c_by_lookback": {
+        "1": 0.0,
+        "14": 6.931184247970559,
+        "2": 0.0,
+        "7": 0.0,
+        "None": 0.0
+      },
+      "reading": "the mean light clipping is a near-monotone predictor of the overfit gap across the sweep (r ~ 0.96 over the five sweep points), and the long lookbacks are the only ones that clip temperature at all. That is the mechanism the finding text gestures at: a long lookback buys its in-sample gain by commanding lever movements that only the FITTING ensemble's disturbances justify, and on a fresh draw the box constraints throw them away \u2014 so the commanded policy and the realized one diverge exactly where the gain was supposed to come from. Five sweep points is descriptive, not a fitted model, and clipping is a mechanism for the gap rather than an independent criterion: it is a function of the same fit."
     },
     "per_lookback": {
       "1": {
         "beats_two_stage_out_of_sample": true,
-        "in_sample_minus_out_of_sample": 0.027960336849265133,
+        "beats_two_stage_out_of_sample_note": "a BARE SIGN comparison of two means, kept for continuity. It carries no significance requirement \u2014 read verdict_vs_two_stage, which does.",
+        "cdd_constraint_binding": false,
+        "in_sample_minus_out_of_sample": 0.1834950292501638,
         "lookback_regimes": 1,
+        "margin_unit": "margin_open_loop_112d",
         "margins": {
-          "10007": -21.29430782125763,
-          "20007": -21.45042501570936,
-          "30007": -21.2582675262876
+          "100007": -22.098548773110867,
+          "10007": -21.300165608714988,
+          "110007": -21.016851346405698,
+          "120007": -21.36865147656157,
+          "20007": -21.456287158382594,
+          "30007": -21.264114353153534,
+          "40007": -21.527686304513587,
+          "50007": -21.054476028668994,
+          "60007": -21.80445805594184,
+          "70007": -21.9076731364678,
+          "80007": -21.64652973906673,
+          "90007": -21.43297578084094
         },
-        "mean": -21.334333454418196,
-        "min_degree_day_slack": {
-          "10007": 36.0,
-          "20007": 36.0,
-          "30007": 36.0
-        },
+        "mean": -21.489868146819095,
+        "min_degree_day_slack": 36.0,
+        "min_degree_day_slack_note": "the MINIMUM over the scored ensembles. The previous artifact recorded this per seed per lookback \u2014 15 identical copies of the same constant, compared zero times. See out_of_sample.cdd_constraint for why it is constant here.",
         "paired_vs_two_stage": {
-          "max": 1.5050427397681894,
-          "mean": 1.085509269634669,
-          "min": 0.7825588180111431,
-          "n": 3,
-          "sd": 0.3750859294255607,
-          "se": 0.21655596232308844,
+          "ci95_high": 1.3946160425271807,
+          "ci95_low": 1.0278281489567755,
+          "degenerate_sample": false,
+          "df": 11,
+          "max": 1.769755305779988,
+          "mean": 1.2112220957419781,
+          "min": 0.7767010305537845,
+          "n": 12,
+          "p_two_sided": 1.58529554532779e-08,
+          "sd": 0.2886413224333857,
+          "se": 0.0833235726030824,
+          "significant_at_2se": true,
+          "t": 14.53636777567998,
           "values": [
-            0.7825588180111431,
-            1.5050427397681894,
-            0.9689262511246746
+            0.7767010305537845,
+            1.4991805970949557,
+            0.9630794242587406,
+            1.095304471060043,
+            1.2510289331337496,
+            1.1029432533778767,
+            1.1379498441154254,
+            1.1812377175399007,
+            1.1867641388285293,
+            1.769755305779988,
+            1.62194926079043,
+            0.9487711723703143
           ]
         },
         "probability_weighted_clipping": {
-          "10007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 104.56576591006343,
-            "temperature_c": 0.0
+          "co2_ppm": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           },
-          "20007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 213.26170859653715,
-            "temperature_c": 0.0
+          "light_w_m2": {
+            "max": 257.5629242993637,
+            "mean": 157.62465649923837,
+            "min": 94.66259315940852,
+            "n": 12,
+            "sd": 54.08727958766489,
+            "se": 15.613652714836437,
+            "values": [
+              104.56576591006343,
+              213.26170859653715,
+              94.66259315940852,
+              191.7727913364767,
+              129.36099468034874,
+              235.6026348684224,
+              257.5629242993637,
+              110.31301449782259,
+              118.97063330210513,
+              152.03767848895862,
+              142.0591865732936,
+              141.32595227805982
+            ]
           },
-          "30007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 94.66259315940852,
-            "temperature_c": 0.0
+          "temperature_c": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           }
         },
-        "sd": 0.10214041153063114,
-        "se": 0.058970794092349045,
+        "sd": 0.3288152169994712,
+        "se": 0.09492077702414496,
+        "significantly_beats_two_stage_out_of_sample": true,
         "statuses": {
+          "100007": "optimal",
           "10007": "optimal",
+          "110007": "optimal",
+          "120007": "optimal",
           "20007": "optimal",
-          "30007": "optimal"
-        }
+          "30007": "optimal",
+          "40007": "optimal",
+          "50007": "optimal",
+          "60007": "optimal",
+          "70007": "optimal",
+          "80007": "optimal",
+          "90007": "optimal"
+        },
+        "verdict_vs_two_stage": "beats"
       },
       "14": {
         "beats_two_stage_out_of_sample": false,
-        "in_sample_minus_out_of_sample": 1.477353303973775,
+        "beats_two_stage_out_of_sample_note": "a BARE SIGN comparison of two means, kept for continuity. It carries no significance requirement \u2014 read verdict_vs_two_stage, which does.",
+        "cdd_constraint_binding": false,
+        "in_sample_minus_out_of_sample": 1.6769329629867862,
         "lookback_regimes": 14,
+        "margin_unit": "margin_open_loop_112d",
         "margins": {
-          "10007": -22.600337144471688,
-          "20007": -22.731060569366836,
-          "30007": -22.542390687176614
+          "100007": -23.55143449749409,
+          "10007": -22.60610804922909,
+          "110007": -22.29123774547401,
+          "120007": -22.601502984817326,
+          "20007": -22.73679467206851,
+          "30007": -22.548105293737734,
+          "40007": -23.325733335793913,
+          "50007": -22.570343574013048,
+          "60007": -23.410239086022127,
+          "70007": -22.81938219800498,
+          "80007": -23.037399736751006,
+          "90007": -22.39182833881085
         },
-        "mean": -22.624596133671712,
-        "min_degree_day_slack": {
-          "10007": 36.0,
-          "20007": 36.0,
-          "30007": 36.0
-        },
+        "mean": -22.824175792684724,
+        "min_degree_day_slack": 36.0,
+        "min_degree_day_slack_note": "the MINIMUM over the scored ensembles. The previous artifact recorded this per seed per lookback \u2014 15 identical copies of the same constant, compared zero times. See out_of_sample.cdd_constraint for why it is constant here.",
         "paired_vs_two_stage": {
-          "max": 0.22440718611071375,
-          "mean": -0.2047534096188469,
-          "min": -0.5234705052029156,
-          "n": 3,
-          "sd": 0.38597744148387936,
-          "se": 0.2228441797418408,
+          "ci95_high": 0.11270366297567488,
+          "ci95_low": -0.3588747632229755,
+          "degenerate_sample": false,
+          "df": 11,
+          "max": 0.3475628617221176,
+          "mean": -0.1230855501236503,
+          "min": -0.7027425602202833,
+          "n": 12,
+          "p_two_sided": 0.2749475957768184,
+          "sd": 0.37110554343556995,
+          "se": 0.10712894270014434,
+          "significant_at_2se": false,
+          "t": -1.1489476795096238,
           "values": [
-            -0.5234705052029156,
-            0.22440718611071375,
-            -0.3151969097643388
+            -0.5292414099603171,
+            0.21867308340904046,
+            -0.32091151632545944,
+            -0.7027425602202833,
+            -0.2648386122103048,
+            -0.5028377767024104,
+            0.22624078257824465,
+            -0.20963228014437618,
+            0.2279115808586205,
+            0.3168695813967659,
+            0.3475628617221176,
+            -0.28408033588544157
           ]
         },
         "probability_weighted_clipping": {
-          "10007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 2814.7842318118524,
-            "temperature_c": 5.70466118843378
+          "co2_ppm": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           },
-          "20007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 3355.466543127296,
-            "temperature_c": 5.5564819589797505
+          "light_w_m2": {
+            "max": 3355.466543127296,
+            "mean": 2726.51823184495,
+            "min": 2297.6452706279883,
+            "n": 12,
+            "sd": 323.6062463869422,
+            "se": 93.41707673147272,
+            "values": [
+              2814.7842318118524,
+              3355.466543127296,
+              2744.1782250976817,
+              3036.166870236867,
+              2614.3312417380243,
+              2528.5270242191405,
+              3157.845314018805,
+              2696.3262481955508,
+              2297.6452706279883,
+              2314.66943924057,
+              2487.935149913898,
+              2670.3432239117283
+            ]
           },
-          "30007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 2744.1782250976817,
-            "temperature_c": 5.645921828913985
+          "temperature_c": {
+            "max": 8.89990348707579,
+            "mean": 6.931184247970559,
+            "min": 5.5564819589797505,
+            "n": 12,
+            "sd": 1.1700437967003625,
+            "se": 0.33776255049430304,
+            "values": [
+              5.70466118843378,
+              5.5564819589797505,
+              5.645921828913985,
+              7.31099022367422,
+              7.832880020817422,
+              7.7979620217778525,
+              6.67116785574297,
+              7.891921119859894,
+              6.279330432407148,
+              5.572083169193437,
+              8.89990348707579,
+              8.01090766877045
+            ]
           }
         },
-        "sd": 0.0966460295572108,
-        "se": 0.055798611180964186,
+        "sd": 0.4140474264053119,
+        "se": 0.1195251965461893,
+        "significantly_beats_two_stage_out_of_sample": false,
         "statuses": {
+          "100007": "optimal",
           "10007": "optimal",
+          "110007": "optimal",
+          "120007": "optimal",
           "20007": "optimal",
-          "30007": "optimal"
-        }
+          "30007": "optimal",
+          "40007": "optimal",
+          "50007": "optimal",
+          "60007": "optimal",
+          "70007": "optimal",
+          "80007": "optimal",
+          "90007": "optimal"
+        },
+        "verdict_vs_two_stage": "indistinguishable"
       },
       "2": {
         "beats_two_stage_out_of_sample": true,
-        "in_sample_minus_out_of_sample": 0.05131511022482016,
+        "beats_two_stage_out_of_sample_note": "a BARE SIGN comparison of two means, kept for continuity. It carries no significance requirement \u2014 read verdict_vs_two_stage, which does.",
+        "cdd_constraint_binding": false,
+        "in_sample_minus_out_of_sample": 0.12363107099442061,
         "lookback_regimes": 2,
+        "margin_unit": "margin_open_loop_112d",
         "margins": {
-          "10007": -21.15197414489542,
-          "20007": -21.272152751967916,
-          "30007": -21.297025181585116
+          "100007": -22.024110731067484,
+          "10007": -21.157796877438784,
+          "110007": -20.87187936812405,
+          "120007": -21.10592747321707,
+          "20007": -21.277975627708404,
+          "30007": -21.302836859176498,
+          "40007": -21.219727031432768,
+          "50007": -20.89103888614035,
+          "60007": -21.363517155191378,
+          "70007": -21.58703526627419,
+          "80007": -21.55375806819431,
+          "90007": -21.396796499063758
         },
-        "mean": -21.240384026149485,
-        "min_degree_day_slack": {
-          "10007": 36.0,
-          "20007": 36.0,
-          "30007": 36.0
-        },
+        "mean": -21.312699986919085,
+        "min_degree_day_slack": 36.0,
+        "min_degree_day_slack_note": "the MINIMUM over the scored ensembles. The previous artifact recorded this per seed per lookback \u2014 15 identical copies of the same constant, compared zero times. See out_of_sample.cdd_constraint for why it is constant here.",
         "paired_vs_two_stage": {
-          "max": 1.6833150035096338,
-          "mean": 1.1794586979033816,
-          "min": 0.9248924943733527,
-          "n": 3,
-          "sd": 0.4363603348564388,
-          "se": 0.2519327567930402,
+          "ci95_high": 1.577257028097629,
+          "ci95_low": 1.1995234831863444,
+          "degenerate_sample": false,
+          "df": 11,
+          "max": 1.8441933478233707,
+          "mean": 1.3883902556419867,
+          "min": 0.9190697618299879,
+          "n": 12,
+          "p_two_sided": 5.123535130293851e-09,
+          "sd": 0.29725493082479737,
+          "se": 0.08581010716482018,
+          "significant_at_2se": true,
+          "t": 16.17979864510866,
           "values": [
-            0.9248924943733527,
-            1.6833150035096338,
-            0.9301685958271584
+            0.9190697618299879,
+            1.6774921277691455,
+            0.9243569182357767,
+            1.4032637441408617,
+            1.4144660756623928,
+            1.5438841541283388,
+            1.4585877143090364,
+            1.2740093884123205,
+            1.2229434206057128,
+            1.8441933478233707,
+            1.7669212390720794,
+            1.2114951757148162
           ]
         },
         "probability_weighted_clipping": {
-          "10007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 94.31895700927288,
-            "temperature_c": 0.0
+          "co2_ppm": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           },
-          "20007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 176.9172751584334,
-            "temperature_c": 0.0
+          "light_w_m2": {
+            "max": 206.78532208295178,
+            "mean": 134.76683747971651,
+            "min": 83.30854840586305,
+            "n": 12,
+            "sd": 41.45991360785758,
+            "se": 11.968446141037601,
+            "values": [
+              94.31895700927288,
+              176.9172751584334,
+              83.60392536249843,
+              147.1473053267706,
+              118.63289032235463,
+              193.33802581003732,
+              206.78532208295178,
+              100.98455535577008,
+              83.30854840586305,
+              134.34137000251752,
+              142.3226192518008,
+              135.50125566832764
+            ]
           },
-          "30007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 83.60392536249843,
-            "temperature_c": 0.0
+          "temperature_c": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           }
         },
-        "sd": 0.07756861328065617,
-        "se": 0.04478425975825282,
+        "sd": 0.31593245528985486,
+        "se": 0.09120184405366856,
+        "significantly_beats_two_stage_out_of_sample": true,
         "statuses": {
+          "100007": "optimal",
           "10007": "optimal",
+          "110007": "optimal",
+          "120007": "optimal",
           "20007": "optimal",
-          "30007": "optimal"
-        }
+          "30007": "optimal",
+          "40007": "optimal",
+          "50007": "optimal",
+          "60007": "optimal",
+          "70007": "optimal",
+          "80007": "optimal",
+          "90007": "optimal"
+        },
+        "verdict_vs_two_stage": "beats"
       },
       "7": {
         "beats_two_stage_out_of_sample": true,
-        "in_sample_minus_out_of_sample": 1.0576822848605651,
+        "beats_two_stage_out_of_sample_note": "a BARE SIGN comparison of two means, kept for continuity. It carries no significance requirement \u2014 read verdict_vs_two_stage, which does.",
+        "cdd_constraint_binding": false,
+        "in_sample_minus_out_of_sample": 1.0328993958926524,
         "lookback_regimes": 7,
+        "margin_unit": "margin_open_loop_112d",
         "margins": {
-          "10007": -22.181527743109946,
-          "20007": -22.567667969515288,
-          "30007": -21.865731119370004
+          "100007": -22.566578388115428,
+          "10007": -22.187291760039336,
+          "110007": -21.35345540410079,
+          "120007": -21.924307021180432,
+          "20007": -22.573426361790727,
+          "30007": -21.871471642269498,
+          "40007": -22.337799241153686,
+          "50007": -21.594033406897275,
+          "60007": -22.328354042966566,
+          "70007": -22.660731655191725,
+          "80007": -22.53320773506779,
+          "90007": -22.231656001592693
         },
-        "mean": -22.204975610665077,
-        "min_degree_day_slack": {
-          "10007": 36.0,
-          "20007": 36.0,
-          "30007": 36.0
-        },
+        "mean": -22.180192721697164,
+        "min_degree_day_slack": 36.0,
+        "min_degree_day_slack_note": "the MINIMUM over the scored ensembles. The previous artifact recorded this per seed per lookback \u2014 15 identical copies of the same constant, compared zero times. See out_of_sample.cdd_constraint for why it is constant here.",
         "paired_vs_two_stage": {
-          "max": 0.3877997859622617,
-          "mean": 0.2148671133877862,
-          "min": -0.104661103841174,
-          "n": 3,
-          "sd": 0.277032709767108,
-          "se": 0.15994490955837126,
+          "ci95_high": 0.7806270816602058,
+          "ci95_low": 0.26116796006761656,
+          "degenerate_sample": false,
+          "df": 11,
+          "max": 1.3017256907754273,
+          "mean": 0.5208975208639112,
+          "min": -0.11042512077056443,
+          "n": 12,
+          "p_two_sided": 0.0010385188572590014,
+          "sd": 0.4087849420193288,
+          "se": 0.11800604815776253,
+          "significant_at_2se": true,
+          "t": 4.414159519752091,
           "values": [
-            -0.104661103841174,
-            0.3877997859622617,
-            0.36146265804227085
+            -0.11042512077056443,
+            0.38204139368682277,
+            0.35572213514277706,
+            0.28519153441994405,
+            0.7114715549054687,
+            0.5790472663531503,
+            0.38489132539150006,
+            0.2945597215388389,
+            0.3880839180767772,
+            1.3017256907754273,
+            1.2853452030953392,
+            0.3931156277514525
           ]
         },
         "probability_weighted_clipping": {
-          "10007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 667.821274275306,
-            "temperature_c": 0.0
+          "co2_ppm": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           },
-          "20007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 930.6166858430344,
-            "temperature_c": 0.0
+          "light_w_m2": {
+            "max": 1056.5848104679135,
+            "mean": 811.3197234508608,
+            "min": 639.9212378276329,
+            "n": 12,
+            "sd": 128.8502956929877,
+            "se": 37.195876451754664,
+            "values": [
+              667.821274275306,
+              930.6166858430344,
+              640.1016651375622,
+              828.1747126881934,
+              793.692517977496,
+              865.7596610143313,
+              1056.5848104679135,
+              775.1345220716812,
+              639.9212378276329,
+              962.8406491703649,
+              788.7208913685441,
+              786.4680535682709
+            ]
           },
-          "30007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 640.1016651375622,
-            "temperature_c": 0.0
+          "temperature_c": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           }
         },
-        "sd": 0.3515553829308164,
-        "se": 0.20297059497016884,
+        "sd": 0.4152565290436749,
+        "se": 0.11987423441305768,
+        "significantly_beats_two_stage_out_of_sample": true,
         "statuses": {
+          "100007": "optimal",
           "10007": "optimal",
+          "110007": "optimal",
+          "120007": "optimal",
           "20007": "optimal",
-          "30007": "optimal"
-        }
+          "30007": "optimal",
+          "40007": "optimal",
+          "50007": "optimal",
+          "60007": "optimal",
+          "70007": "optimal",
+          "80007": "optimal",
+          "90007": "optimal"
+        },
+        "verdict_vs_two_stage": "beats"
       },
       "None": {
         "beats_two_stage_out_of_sample": false,
-        "in_sample_minus_out_of_sample": 1.7609256499626298,
+        "beats_two_stage_out_of_sample_note": "a BARE SIGN comparison of two means, kept for continuity. It carries no significance requirement \u2014 read verdict_vs_two_stage, which does.",
+        "cdd_constraint_binding": false,
+        "in_sample_minus_out_of_sample": 2.014590463132947,
         "lookback_regimes": null,
+        "margin_unit": "margin_open_loop_112d",
         "margins": {
-          "10007": -22.98730815044135,
-          "20007": -23.143529696940497,
-          "30007": -22.593667591599868
+          "100007": -23.50145201854755,
+          "10007": -22.99303544365929,
+          "110007": -22.570632024151585,
+          "120007": -23.000482166196974,
+          "20007": -23.149311227107845,
+          "30007": -22.599421603320213,
+          "40007": -23.902679438687418,
+          "50007": -22.837967544301986,
+          "60007": -23.236514106504725,
+          "70007": -23.275517121588862,
+          "80007": -23.53449729417474,
+          "90007": -23.340489525729467
         },
-        "mean": -22.90816847966057,
-        "min_degree_day_slack": {
-          "10007": 36.0,
-          "20007": 36.0,
-          "30007": 36.0
-        },
+        "mean": -23.161833292830888,
+        "min_degree_day_slack": 36.0,
+        "min_degree_day_slack_note": "the MINIMUM over the scored ensembles. The previous artifact recorded this per seed per lookback \u2014 15 identical copies of the same constant, compared zero times. See out_of_sample.cdd_constraint for why it is constant here.",
         "paired_vs_two_stage": {
-          "max": -0.18806194146294786,
-          "mean": -0.48832575560770647,
-          "min": -0.9104415111725785,
-          "n": 3,
-          "sd": 0.3762897585695841,
-          "se": 0.21725099340344867,
+          "ci95_high": -0.17820869734363504,
+          "ci95_low": -0.7432774031959948,
+          "degenerate_sample": false,
+          "df": 11,
+          "max": 0.3668520603433052,
+          "mean": -0.4607430502698149,
+          "min": -1.279688663113788,
+          "n": 12,
+          "p_two_sided": 0.004249146322512998,
+          "sd": 0.4446771046210644,
+          "se": 0.12836722302771747,
+          "significant_at_2se": true,
+          "t": -3.5892577513368016,
           "values": [
-            -0.9104415111725785,
-            -0.18806194146294786,
-            -0.36647381418759295
+            -0.9161688043905194,
+            -0.19384347163029503,
+            -0.3722278259079381,
+            -1.279688663113788,
+            -0.5324625824992424,
+            -0.3291127971850081,
+            -0.2298941410056372,
+            -0.7067298375681119,
+            -0.7207496060599965,
+            0.3668520603433052,
+            0.06816858304454243,
+            -0.6830595172650895
           ]
         },
         "probability_weighted_clipping": {
-          "10007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 2271.3095875777567,
-            "temperature_c": 0.0
+          "co2_ppm": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           },
-          "20007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 3165.26025013793,
-            "temperature_c": 0.0
+          "light_w_m2": {
+            "max": 3252.685642059218,
+            "mean": 2711.305026831957,
+            "min": 2271.3095875777567,
+            "n": 12,
+            "sd": 325.6554022127,
+            "se": 94.0086170652791,
+            "values": [
+              2271.3095875777567,
+              3165.26025013793,
+              3252.685642059218,
+              2642.146571026129,
+              2457.069143532953,
+              2585.665864076322,
+              3095.897846870629,
+              2811.709179827586,
+              2334.7210610548163,
+              2665.613813267135,
+              2436.5061275375388,
+              2817.0752350154717
+            ]
           },
-          "30007": {
-            "co2_ppm": 0.0,
-            "light_w_m2": 3252.685642059218,
-            "temperature_c": 0.0
+          "temperature_c": {
+            "max": 0.0,
+            "mean": 0.0,
+            "min": 0.0,
+            "n": 12,
+            "sd": 0.0,
+            "se": 0.0,
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
           }
         },
-        "sd": 0.28334501820373503,
-        "se": 0.16358932253346584,
+        "sd": 0.39067426663613297,
+        "se": 0.11277794650391551,
+        "significantly_beats_two_stage_out_of_sample": false,
         "statuses": {
+          "100007": "optimal",
           "10007": "optimal",
+          "110007": "optimal",
+          "120007": "optimal",
           "20007": "optimal",
-          "30007": "optimal"
-        }
+          "30007": "optimal",
+          "40007": "optimal",
+          "50007": "optimal",
+          "60007": "optimal",
+          "70007": "optimal",
+          "80007": "optimal",
+          "90007": "optimal"
+        },
+        "verdict_vs_two_stage": "loses"
       }
     },
     "recommended_lookback_regimes": 2,
+    "recommended_lookback_source": "DERIVED from best_lookback_by_out_of_sample_mean, not hardcoded. The gate blocks when it does not equal GATE_LOOKBACK_REGIMES = 2, which is the value the fits, the closed loop and the docstring are built around; a recommendation that could silently outlive its evidence was review-cycle-3 G3.",
+    "runner_up_lookback": "1",
     "seeds": [
       10007,
       20007,
-      30007
+      30007,
+      40007,
+      50007,
+      60007,
+      70007,
+      80007,
+      90007,
+      100007,
+      110007,
+      120007
     ],
+    "selection_and_estimation_share_the_sample": true,
+    "selection_note": "L=2 is SELECTED as best_lookback_by_out_of_sample_mean on the same ensembles that report its paired_vs_two_stage, so that advantage is selection-inflated and is an upper bound on what a held-out estimate would give. best_vs_runner_up_paired is the honest question \u2014 whether the winner is separated from the lookback it was chosen over \u2014 and it is reported with its own CI.",
+    "significance_rule": "|paired mean| > 2.0 x paired SE to be called a winner or a loser; anything inside that band is reported as 'indistinguishable' rather than assigned a side by the sign of the mean",
     "two_stage_control": {
+      "margin_unit": "margin_open_loop_112d",
       "margins": {
+        "100007": -23.868304078890855,
         "10007": -22.076866639268772,
+        "110007": -22.638800607196128,
+        "120007": -22.317422648931885,
         "20007": -22.95546775547755,
-        "30007": -22.227193777412275
+        "30007": -22.227193777412275,
+        "40007": -22.62299077557363,
+        "50007": -22.305504961802743,
+        "60007": -22.907401309319717,
+        "70007": -23.045622980583225,
+        "80007": -22.82776745660663,
+        "90007": -22.61973991966947
       },
-      "mean": -22.419842724052867,
-      "sd": 0.4699150910878733,
-      "se": 0.2713056043358512
+      "mean": -22.701090242561076,
+      "sd": 0.4804287046705389,
+      "se": 0.13868782098397944
     }
   },
   "phase_5_handoff": {
     "both_arms_same_sampler": true,
     "both_arms_same_sampler_reason": "R6 is a paired difference between planning modes. If only the affine arm uses WeatherProcess, the result measures sampler-plus-planner. sample_scenarios remains the reproducibility anchor for published runs, not one arm of R6.",
+    "margin_unit_map": {
+      "closed_loop_28d_blocks": [
+        "adaptive_vs_stochastic_mpc_differ",
+        "closed_loop_by_lookback",
+        "lookback_effect_on_closed_loop",
+        "phase_5_handoff.per_path_outcomes"
+      ],
+      "open_loop_112d_blocks": [
+        "two_stage_off_stable",
+        "affine_stays_lp",
+        "affine_lookback_sweep",
+        "affine_on_zero_equals_off",
+        "affine_relaxation_gap_in_sample",
+        "out_of_sample",
+        "noise_floor",
+        "ensemble_arm",
+        "phase_5_handoff.noise_floor_replicates",
+        "phase_5_handoff.recommended_lookback_evidence"
+      ],
+      "why": "one 'margin' unit entry used to cover both, and they are incompatible: different sign, different horizon, different obligation, and one contains a revenue term the other does not."
+    },
     "noise_floor_replicates": {
+      "margin_unit": "margin_open_loop_112d",
       "margins": {
         "1": -22.78128787309645,
         "10": -22.50846299126193,
@@ -2589,6 +5199,7 @@
         "lookback_regimes": null,
         "margin_adaptive_mpc": 4.355191733901162,
         "margin_stochastic_mpc": 4.360876407765302,
+        "margin_unit": "margin_closed_loop_28d",
         "path_index": 0
       },
       {
@@ -2597,6 +5208,7 @@
         "lookback_regimes": null,
         "margin_adaptive_mpc": 4.647040325495505,
         "margin_stochastic_mpc": 4.631170030009152,
+        "margin_unit": "margin_closed_loop_28d",
         "path_index": 1
       },
       {
@@ -2605,6 +5217,7 @@
         "lookback_regimes": 2,
         "margin_adaptive_mpc": 4.355191733901162,
         "margin_stochastic_mpc": 4.360876407765302,
+        "margin_unit": "margin_closed_loop_28d",
         "path_index": 0
       },
       {
@@ -2613,11 +5226,44 @@
         "lookback_regimes": 2,
         "margin_adaptive_mpc": 4.647822193670471,
         "margin_stochastic_mpc": 4.631170030009152,
+        "margin_unit": "margin_closed_loop_28d",
         "path_index": 1
       }
     ],
+    "per_path_outcomes_margin_unit": "margin_closed_loop_28d",
+    "per_path_outcomes_warning": "these margins are margin_closed_loop_28d (revenue - resource_cost - penalty, POSITIVE) and are NOT comparable with margin_open_loop_112d (cost + penalty, NEGATIVE), which is the unit of every open-loop number in this handoff \u2014 the noise-floor replicates, the out-of-sample means and the recommended-lookback evidence below. A harness that reads one units entry and then aggregates both will combine a settlement-inclusive quantity with a cost-only one.",
     "recommended_affine_lookback_regimes": 2,
     "recommended_lookback_evidence": {
+      "best_vs_runner_up_paired": {
+        "ci95_high": 0.26309505050617465,
+        "ci95_low": 0.09124126929384231,
+        "degenerate_sample": false,
+        "df": 11,
+        "max": 0.4409409007504621,
+        "mean": 0.17716815990000848,
+        "min": -0.0387225060229639,
+        "n": 12,
+        "p_two_sided": 0.0008465054549204727,
+        "sd": 0.13523920375737208,
+        "se": 0.039040195347154714,
+        "significant_at_2se": true,
+        "t": 4.538096142311456,
+        "values": [
+          0.14236873127620342,
+          0.1783115306741898,
+          -0.0387225060229639,
+          0.3079592730808187,
+          0.16343714252864316,
+          0.4409409007504621,
+          0.320637870193611,
+          0.09277167087241978,
+          0.03617928177718355,
+          0.07443804204338278,
+          0.14497197828164943,
+          0.26272400334450197
+        ]
+      },
+      "caution": "the winner was selected on the same ensembles that estimate its advantage, so that advantage is an upper bound. Phase 5 should re-select on held-out ensembles if the lookback choice matters to its conclusion.",
       "in_sample_gain": {
         "1": -21.30637311756893,
         "14": -21.147242829697937,
@@ -2625,22 +5271,36 @@
         "7": -21.14729332580451,
         "None": -21.14724282969794
       },
+      "margin_unit": "margin_open_loop_112d",
+      "n_scoring_ensembles": 12,
       "out_of_sample_mean": {
-        "1": -21.334333454418196,
-        "14": -22.624596133671712,
-        "2": -21.240384026149485,
-        "7": -22.204975610665077,
-        "None": -22.90816847966057
+        "1": -21.489868146819095,
+        "14": -22.824175792684724,
+        "2": -21.312699986919085,
+        "7": -22.180192721697164,
+        "None": -23.161833292830888
       },
-      "rule": "pick the lookback whose OUT-OF-SAMPLE mean beats the two-stage control by the most; do NOT pick on in-sample gain (monotone in L) and do NOT pick on rank saturation (L=7 saturates nothing and still loses)",
-      "two_stage_out_of_sample_mean": -22.419842724052867
+      "out_of_sample_verdict_vs_two_stage": {
+        "1": "beats",
+        "14": "indistinguishable",
+        "2": "beats",
+        "7": "beats",
+        "None": "loses"
+      },
+      "rule": "pick the lookback whose OUT-OF-SAMPLE mean beats the two-stage control by the most, requiring the advantage to clear 2.0 SE; do NOT pick on in-sample gain (monotone in L) and do NOT pick on rank saturation (L=7 saturates nothing and still carries an overfit gap an order of magnitude above the winner's)",
+      "selection_and_estimation_share_the_sample": true,
+      "source": "out_of_sample.recommended_lookback_regimes, DERIVED from the measured out-of-sample ranking. It is not a literal; the gate blocks when it does not equal the GATE_LOOKBACK_REGIMES = 2 the rest of this artifact is built around.",
+      "two_stage_out_of_sample_mean": -22.701090242561076
     },
     "risks": [
       "The closed-loop arm here runs a LINEAR SURROGATE plant (n_physics_paths=0). Phase 5 must re-establish the paired difference on the physics plant before any value claim.",
       "The 28-day closed-loop instance substitutes the study's obligation (one 0.06 kg/m^2 delivery for nine of 0.045) and was probed for divergence. Phase 5 must use the study's own contracts on the full horizon.",
       "The affine intercept a_0 is the only thing the closed loop commits, so an in-sample affine gain measured on the open-loop LP is not the closed loop's gain.",
       "two_stage_off_stable holds to 1e-6 on HiGHS on this host only; the observed cross-solver objective spread is 1.9e-06, which exceeds the tolerance. Re-pin the reference before running Phase 5 on a different backend.",
-      "n_realized_paths=2 here. Any paired SE computed from it is an existence-scale number; Phase 5 needs the study's 60."
+      "n_realized_paths=2 here. Any paired SE computed from it is an existence-scale number; Phase 5 needs the study's 60.",
+      "The closed-loop plans DIFFER but the realized outcomes do not measurably differ (|mean| well inside one SE, a fraction of a percent of the margin, opposite signs across the two paths \u2014 see adaptive_vs_stochastic_mpc_differ.paired_realized_margin_difference.finding). Phase 5 is measuring a difference this gate has NOT shown to be non-zero; power the design accordingly rather than assuming the effect is there to be found.",
+      "The recommended lookback moves the closed-loop realized margin by ~0.02% (see lookback_effect_on_closed_loop). It is justified on the OPEN-LOOP 112-day objective only. Do not carry it into Phase 5 as an established closed-loop improvement.",
+      "The ensemble arm's effect is a season-offset shift re-priced through heating, and its sign is the sign of the drawn conditioning path's anomaly, not a property of conditioning. Its uncertainty is BETWEEN paths; Phase 5 must replicate the path, not just the ensemble seed, or it will understate the SE 3-5x."
     ],
     "sensitivity_reason": "Report R6 across this range rather than one point: the calibrated value derives from an unsourced target and asymmetric 95/19 per-kg penalties make hedging cost scale with spread. The 0.0 arm falsifies season-factor-only learning claims.",
     "sensitivity_sigmas": [
@@ -2655,12 +5315,14 @@
       "co2_ppm": "ppm above ambient",
       "lever_spread": "lever units (max_s |u_(r,s) - a_r|), identified",
       "light_w_m2": "W/m^2 supplemental lamp power",
-      "margin": "currency/m^2 over the instance horizon under the study's 'cost_and_penalty' objective (resource cost + off-take penalty, no revenue term), hence negative. Prices are in studies/offtake_two_layer/study.json.",
+      "margin_closed_loop_28d": "currency/m^2 over the REDUCED, SUBSTITUTED 28-day closed-loop instance under the study's settlement: revenue - resource_cost - penalty, hence POSITIVE. This is a DIFFERENT quantity from margin_open_loop_112d \u2014 it contains a revenue term, it is a different sign, and it is a different horizon and obligation (see provenance.closed_loop_reduced_config). Applies to: adaptive_vs_stochastic_mpc_differ.per_path[*].realized_margin and .paired_realized_margin_difference, closed_loop_by_lookback.*, lookback_effect_on_closed_loop.* and phase_5_handoff.per_path_outcomes.*. Never aggregate the two.",
+      "margin_open_loop_112d": "currency/m^2 over the 112-day horizon under the study's 'cost_and_penalty' objective: resource cost + off-take penalty, NO revenue term, hence NEGATIVE. Prices are in studies/offtake_two_layer/study.json. Applies to: two_stage_off_stable.expected_margin, affine_stays_lp.expected_margin, affine_lookback_sweep.*, affine_on_zero_equals_off, affine_relaxation_gap_in_sample, out_of_sample.* (margins, control and paired differences), noise_floor.*, ensemble_arm.* and provenance.scale_reference.two_stage_expected_margin.",
       "temperature_c": "degrees Celsius",
       "wall_s": "seconds of wall clock"
     }
   },
   "provenance": {
+    "all_code_sha256_match_commit": false,
     "closed_loop_reduced_config": {
       "instance_selection": {
         "claim_scope": "EXISTENCE only. Because the instance was probed for divergence before being fixed, `differ=true` licenses 'there exists an instance where the mechanism changes the committed plan'. It does NOT license 'the value premise is verified'.",
@@ -2821,16 +5483,26 @@
     },
     "code_sha256": {
       "examples/capture_two_stage_reference.py": "0296200ec96c246b4ace23e1d86c3758c36ae946e0faec076fbda5af92d1946c",
-      "examples/run_affine_parity_gate.py": "c1402f80235899f4904818cbad7ce425d1acd2b9b1d2b4dc7c1f25dcb6d3e98c",
-      "src/greenflux/analysis/receding_horizon.py": "d15005b93be07a3f57aeec668d1f7bd398d0d6d546f63336aaf23c75f7ff24e9",
+      "examples/run_affine_parity_gate.py": "c8cf25e043d0c256571e400a332eff692e8a93aec0c139ce01d4475a16e8c1ef",
+      "src/greenflux/analysis/receding_horizon.py": "f0fbadb6f2d469ef8e24240d51d6e08086afa7a80d5130120503c6c55015d32c",
       "src/greenflux/analysis/scenarios.py": "e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065",
-      "src/greenflux/analysis/stochastic_planning.py": "3ae888611c80b803af3db0a8bd8cbc415d4dc35e8a27c44314014011af763b7e",
+      "src/greenflux/analysis/stochastic_planning.py": "73cf05a12cdb72ef8833c210cc518e361abf0bb9fde771c9e2b7646b602f4085",
       "src/greenflux/analysis/weather_process.py": "d69faba77fa584b81a632e46bdc2917af7289a6d4770b8824049f83ad909516f",
-      "src/greenflux/studies/planning_common.py": "dd8040516dbf0501df5657d0766b217aeda46caa965513a0b79f55825d1e0d15"
+      "src/greenflux/studies/planning_common.py": "4d0fcc97b45ef625aebf60766609e3e08617ba6c3b443f17fa3dabb2b678470e"
     },
+    "code_sha256_matches_commit": {
+      "examples/capture_two_stage_reference.py": true,
+      "examples/run_affine_parity_gate.py": false,
+      "src/greenflux/analysis/receding_horizon.py": false,
+      "src/greenflux/analysis/scenarios.py": true,
+      "src/greenflux/analysis/stochastic_planning.py": false,
+      "src/greenflux/analysis/weather_process.py": true,
+      "src/greenflux/studies/planning_common.py": false
+    },
+    "code_sha256_matches_commit_note": "each entry compares the working-tree SHA-256 under code_sha256 against the blob at environment.git_commit. When all of them are true, environment.git_dirty refers only to files this gate does not read and the artifact IS reproducible from that commit; when any is false, it is not, and the commit reference is decorative.",
     "environment": {
       "cvxpy_version": "1.9.2",
-      "git_commit": "76504fabeebcf079614a2251d6e980524c220f2d",
+      "git_commit": "a30da323594c3090d0185936d411bb07aa1f5293",
       "git_dirty": true,
       "installed_solvers": [
         "CLARABEL",
@@ -2874,7 +5546,8 @@
       "co2_ppm": "ppm above ambient",
       "lever_spread": "lever units (max_s |u_(r,s) - a_r|), identified",
       "light_w_m2": "W/m^2 supplemental lamp power",
-      "margin": "currency/m^2 over the instance horizon under the study's 'cost_and_penalty' objective (resource cost + off-take penalty, no revenue term), hence negative. Prices are in studies/offtake_two_layer/study.json.",
+      "margin_closed_loop_28d": "currency/m^2 over the REDUCED, SUBSTITUTED 28-day closed-loop instance under the study's settlement: revenue - resource_cost - penalty, hence POSITIVE. This is a DIFFERENT quantity from margin_open_loop_112d \u2014 it contains a revenue term, it is a different sign, and it is a different horizon and obligation (see provenance.closed_loop_reduced_config). Applies to: adaptive_vs_stochastic_mpc_differ.per_path[*].realized_margin and .paired_realized_margin_difference, closed_loop_by_lookback.*, lookback_effect_on_closed_loop.* and phase_5_handoff.per_path_outcomes.*. Never aggregate the two.",
+      "margin_open_loop_112d": "currency/m^2 over the 112-day horizon under the study's 'cost_and_penalty' objective: resource cost + off-take penalty, NO revenue term, hence NEGATIVE. Prices are in studies/offtake_two_layer/study.json. Applies to: two_stage_off_stable.expected_margin, affine_stays_lp.expected_margin, affine_lookback_sweep.*, affine_on_zero_equals_off, affine_relaxation_gap_in_sample, out_of_sample.* (margins, control and paired differences), noise_floor.*, ensemble_arm.* and provenance.scale_reference.two_stage_expected_margin.",
       "temperature_c": "degrees Celsius",
       "wall_s": "seconds of wall clock"
     }
@@ -2895,31 +5568,33 @@
   },
   "status": "PASS",
   "timing_s": {
-    "affine_fit_L14_s": 12.972241163253784,
-    "affine_fit_L1_s": 2.2518529891967773,
-    "affine_fit_L2_s": 3.701784133911133,
-    "affine_fit_L7_s": 12.986377477645874,
-    "affine_fit_LNone_s": 57.7341787815094,
-    "affine_on_zero_s": 25.98858380317688,
-    "affine_repeat_solve_s": 3.652744770050049,
+    "affine_fit_L14_s": 14.819134712219238,
+    "affine_fit_L1_s": 2.3454244136810303,
+    "affine_fit_L2_s": 3.7477059364318848,
+    "affine_fit_L7_s": 13.553828001022339,
+    "affine_fit_LNone_s": 63.56807279586792,
+    "affine_on_zero_s": 17.155659675598145,
+    "affine_repeat_solve_s": 3.7918953895568848,
     "breaches": {},
     "budgets_s": {
       "affine_fit_restricted": 60.0,
       "affine_fit_unrestricted": 240.0,
       "affine_on_zero": 240.0,
       "closed_loop": 300.0,
-      "total": 1200.0,
+      "ensemble_arm": 720.0,
+      "out_of_sample": 120.0,
+      "total": 1800.0,
       "two_stage_solve": 10.0
     },
-    "closed_loop_L2_s": 2.941652774810791,
-    "closed_loop_LNone_s": 3.0342226028442383,
-    "ensemble_arm_s": 14.138848304748535,
+    "closed_loop_L2_s": 2.996239185333252,
+    "closed_loop_LNone_s": 3.057054042816162,
+    "ensemble_arm_s": 187.55945014953613,
     "excluded_from_determinism_comparison": true,
-    "noise_floor_s": 4.656316757202148,
-    "out_of_sample_s": 6.354654550552368,
-    "total_s": 152.9515027999878,
-    "two_stage_repeat_solve_s": 0.403486967086792,
-    "two_stage_solve_s": 0.9816594123840332
+    "noise_floor_s": 4.752430200576782,
+    "out_of_sample_s": 26.1529757976532,
+    "total_s": 346.051744222641,
+    "two_stage_repeat_solve_s": 0.4073522090911865,
+    "two_stage_solve_s": 1.001659870147705
   },
   "two_stage_off_stable": {
     "deterministic": true,
@@ -3161,6 +5836,11 @@
         "gas_price_log"
       ],
       "conditioned_process_by_depth": {
+        "0": [
+          0.8973717148915077,
+          8.480905098193567,
+          0.3356288193096172
+        ],
         "1": [
           0.0,
           9.007984969093185,
@@ -3183,12 +5863,14 @@
         8.480905098193567,
         0.3356288193096172
       ],
+      "probe_conditioning_path_seed": 424242,
       "probe_seed": 7,
       "regime_0_is": "day 0 \u2014 this is where the persistence point is observable",
       "regime_length_days": 1
     },
     "definition": "cross-scenario standard deviation of each disturbance channel in the FIRST regime of each replan's ensemble, in the pinned channel order ['temperature_c', 'solar_mol_m2_day', 'gas_price_log']",
     "interpretation": "the committed week-0 setpoints are a declared LOWER BOUND on near-term hedging, not measured near-term certainty. The spread is now recorded rather than inferred, and the two instances are kept apart because the closed loop's 7-day regime cannot show the day-0 collapse at all.",
+    "replan_diagnostics_keys": "the per-replan records serialized under closed_loop_by_lookback.*.per_path.*.replans carry n_dead_regressor_columns / first_dead_column / dead_columns_per_regime, which are PER-COLUMN facts: the affine rule fits one B column per (regime, channel) pair, so a collapsed regressor is a column, not a regime. n_degenerate_regimes and first_degenerate_regime kept their names but now count WEATHER CHANNELS ONLY \u2014 the gas channel is written as a scenario-constant log deviation repeated into every regime, so with any gas-price noise it had nonzero spread everywhere and masked the day-0 weather regressors that had genuinely collapsed. Read the dead-column fields for the persistence point; the degenerate-regime fields are the stricter test.",
     "source": "greenflux.studies.planning_common.disturbance_spread via ReplanDiagnostics"
   }
 }

@@ -8,6 +8,8 @@ from greenflux.analysis.planning_surrogate import MacroCoefficients
 from greenflux.analysis.scenarios import PeriodWeather, PlanningScenario, sample_scenarios
 from greenflux.analysis.stochastic_planning import (
     PlanningInputs,
+    affine_lever_spread,
+    affine_regressor_ranks,
     solve_stochastic_plan,
     stochastic_value_metrics,
 )
@@ -952,6 +954,175 @@ def _asymmetric_offtake_inputs(n_days=28, regime_length_days=7, max_light_w_m2=2
     )
 
 
+def _multiscenario_offtake_inputs(
+    n_scenarios=8,
+    n_days=28,
+    regime_length_days=7,
+    max_light_w_m2=200.0,
+    solar_sigma=4.0,
+    temperature_sigma=2.5,
+    seed=20240,
+):
+    """The value-mechanism fixture: enough scenarios that a short lookback is a REAL restriction.
+
+    Three properties are engineered, and each one is load-bearing (cycle-3 F2):
+
+    * ``n_scenarios = 8`` so ``L * N_DISTURBANCE_CHANNELS = 3`` is strictly below ``S - 1 = 7``.
+      The two-scenario fixture the mechanism test used to run on had ``S - 1 == 1``, so **every**
+      regime's block was saturated at every lookback and the "restricted" affine class was
+      unrestricted scenario-wise recourse — the assertions passed on a policy class that had
+      already collapsed, and would have kept passing with the lookback machinery deleted.
+    * The weather varies **per regime**, not just per scenario. With one deviation replicated into
+      every regime slot, ``L=1`` and ``L=None`` span the same three directions and the lookback
+      changes nothing measurable.
+    * ``max_light_w_m2`` sits inside the distribution of per-scenario light requirements, so the
+      lamp bound binds in the dark scenarios and not in the bright ones. That kink is what makes
+      the perfect-foresight response a *non-affine* function of the disturbance and therefore
+      makes ``affine < full recourse`` strict; without it the per-scenario optimum is exactly
+      affine in the scenario's total solar and every policy class ties at perfect foresight.
+
+    ``tie_break_weight`` is 0 so the three-way comparison is about the policy classes and not
+    about an epsilon ramp that each arm pays differently.
+    """
+
+    rng = np.random.default_rng(seed)
+    n_regimes = (n_days + regime_length_days - 1) // regime_length_days
+    coeffs = MacroCoefficients(
+        gas_kwh_per_degreeday_m2=0.058,
+        biomass_kg_per_light_mol=0.00012,
+        biomass_kg_per_co2_ppm=0.0,
+    )
+    scenarios = []
+    for _ in range(n_scenarios):
+        regime_temperature_c = 5.5 + rng.normal(scale=temperature_sigma, size=n_regimes)
+        regime_solar = np.clip(4.5 + rng.normal(scale=solar_sigma, size=n_regimes), 0.2, None)
+        scenarios.append(
+            PlanningScenario(
+                period_outdoor_temperature_c=tuple(
+                    float(x) for x in np.repeat(regime_temperature_c, regime_length_days)[:n_days]
+                ),
+                period_solar_light_sum_mol_m2_day=tuple(
+                    float(x) for x in np.repeat(regime_solar, regime_length_days)[:n_days]
+                ),
+                gas_price_per_kwh=float(np.exp(np.log(0.06) + rng.normal(scale=0.3))),
+                probability=1.0 / n_scenarios,
+            )
+        )
+    contracts = (
+        CropContract(
+            quantity_kg_m2=0.15,
+            due_period=n_days,
+            price_per_kg=80.0,
+            shortfall_penalty_per_kg=95.0,
+            surplus_penalty_per_kg=19.0,
+            tolerance_fraction=0.05,
+        ),
+    )
+    return PlanningInputs(
+        n_days=n_days,
+        regime_length_days=regime_length_days,
+        base_temperature_c=10.0,
+        min_temperature_c=16.0,
+        max_temperature_c=24.0,
+        max_light_w_m2=max_light_w_m2,
+        light_w_to_mol_m2_day=0.2,
+        max_co2_ppm=0.0,
+        electricity_price_per_kwh=0.05,
+        co2_price_per_kg=0.1,
+        spot_price_per_kg=10.0,
+        light_kwh_per_w=0.024,
+        co2_kg_per_ppm=1e-4,
+        cdd_required_per_contract={n_days: 40.0},
+        coefficients=coeffs,
+        scenarios=tuple(scenarios),
+        contracts=contracts,
+        settlement="cumulative_offtake",
+        objective="cost_and_penalty",
+        tie_break_weight=0.0,
+    )
+
+
+def _full_recourse_bound(inputs):
+    """Upper bound on ANY causal policy: per-scenario levers, free from regime 1 on.
+
+    Regime 0's levers are shared across scenarios (the here-and-now decision is still
+    non-anticipative); every later regime gets its own per-scenario variable, which is perfect
+    foresight on the sampled tree. The same ``_scenario_economics`` and ``_expected_objective``
+    the LP paths use are called here, so the only difference from the affine assembly is the
+    policy class — this is a bound on the affine value, not a different problem.
+
+    Its purpose is to make the mechanism test *discriminating*: ``affine > two_stage`` alone is
+    also satisfied by a degenerate affine class that has silently become full recourse, which is
+    exactly the defect cycle 1 raised. ``two_stage < affine_L < bound`` is not.
+    """
+
+    import cvxpy as cp
+
+    from greenflux.analysis import stochastic_planning as sp
+
+    if inputs.optimize_contract_quantity:
+        raise ValueError("the bound assumes a fixed commitment; optimize_contract_quantity=True")
+    n_regimes = inputs.n_regimes()
+    regime_map = sp._regime_map(inputs.n_days, inputs.regime_length_days)
+    shared_temperature_c = cp.Variable()
+    shared_light_w_m2 = cp.Variable()
+    shared_co2_ppm = cp.Variable()
+    constraints: list = []
+    expected_terms: list = []
+    scenario_margins: list = []
+    delivered_out: list = []
+    shortfall_out: list = []
+    committed_out = [contract.quantity_kg_m2 for contract in inputs.contracts]
+
+    for scenario in inputs.scenarios:
+        temperature = cp.Variable(n_regimes)
+        light = cp.Variable(n_regimes)
+        co2 = cp.Variable(n_regimes)
+        constraints += [
+            temperature >= inputs.min_temperature_c,
+            temperature <= inputs.max_temperature_c,
+            light >= 0.0,
+            light <= inputs.max_light_w_m2,
+            co2 >= 0.0,
+            co2 <= inputs.max_co2_ppm,
+            # regime 0 is committed before anything is observed, exactly as the affine rule's a_0
+            temperature[0] == shared_temperature_c,
+            light[0] == shared_light_w_m2,
+            co2[0] == shared_co2_ppm,
+        ]
+        temperature_daily = regime_map @ temperature
+        light_daily = regime_map @ light
+        co2_daily = regime_map @ co2
+        cumulative_dd = inputs.initial_degree_days + cp.cumsum(
+            temperature_daily - inputs.base_temperature_c
+        )
+        for due_day, cdd_required in inputs.cdd_required_per_contract.items():
+            constraints.append(cumulative_dd[due_day - 1] >= cdd_required)
+        scenario_margin = sp._scenario_economics(
+            cp,
+            inputs=inputs,
+            scenario=scenario,
+            temperature_daily=temperature_daily,
+            light_daily=light_daily,
+            co2_daily=co2_daily,
+            committed_out=committed_out,
+            constraints=constraints,
+            delivered_out=delivered_out,
+            shortfall_out=shortfall_out,
+        )
+        expected_terms.append(scenario.probability * scenario_margin)
+        scenario_margins.append((scenario.probability, scenario_margin))
+
+    objective_expr = sp._expected_objective(
+        cp, inputs, expected_terms, scenario_margins, constraints
+    )
+    problem = cp.Problem(cp.Maximize(objective_expr), constraints)
+    sp._solve(problem, cp)
+    if problem.status != "optimal":
+        raise AssertionError(f"the full-recourse bound did not solve: {problem.status}")
+    return float(problem.value)
+
+
 @unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
 class AffineDecisionRuleTest(unittest.TestCase):
     """The causal affine decision-rule branch (R4): u_{r,s} = a_r + B_r @ (causal_mask * w_s).
@@ -1050,37 +1221,146 @@ class AffineDecisionRuleTest(unittest.TestCase):
                 scenario_disturbances=(np.array([np.nan] * n), np.zeros(n)),
             )
 
-    def test_the_causal_mask_zeroes_future_dependence(self):
-        from greenflux.analysis.stochastic_planning import _causal_mask
+    @staticmethod
+    def _dense_causal_mask(n_regimes, n_channels, lookback=None):
+        """Independent re-derivation of the causal window, as a dense boolean mask.
 
-        mask = _causal_mask(4, 3)
-        self.assertEqual(mask.shape, (4, 12))
-        self.assertFalse(mask[0].any())  # regime 0 sees no disturbance
-        for r in range(1, 4):
-            for j in range(4):
-                for c in range(3):
-                    self.assertEqual(bool(mask[r, j * 3 + c]), j < r)
+        This lives in the TEST, not in production: ``_affine_blocks`` is the single definition the
+        LP uses (there is no ``_causal_mask`` any more), so the mask here is an oracle written
+        from the specification — ``regime r reads regimes max(0, r-L) <= j < r`` — rather than a
+        second implementation that has to be kept in step with the first.
+        """
 
-    def test_the_lookback_window_narrows_the_causal_mask(self):
+        mask = np.zeros((n_regimes, n_regimes * n_channels), dtype=bool)
+        for r in range(n_regimes):
+            first = 0 if lookback is None else max(0, r - int(lookback))
+            for j in range(first, r):
+                mask[r, j * n_channels : (j + 1) * n_channels] = True
+        return mask
+
+    def test_the_permitted_blocks_exclude_future_dependence(self):
+        """Causality is structural: regime r's block spans only regimes j < r, and regime 0's is
+        empty. Asserted against ``_affine_blocks`` — the definition the LP actually declares its
+        variables over — and cross-checked against an independently written dense mask."""
+
+        from greenflux.analysis.stochastic_planning import _affine_blocks
+
+        blocks, total = _affine_blocks(4, 3, None)
+        mask = self._dense_causal_mask(4, 3, None)
+        self.assertEqual(total, 3 * (0 + 1 + 2 + 3))
+        self.assertEqual(blocks[0].width, 0)  # regime 0 sees no disturbance
+        offset = 0
+        for r, block in enumerate(blocks):
+            self.assertEqual(block.regime, r)
+            self.assertEqual(block.column_start, 0)
+            self.assertEqual(block.column_stop, r * 3)  # strictly before r, never (r+1)*3
+            self.assertEqual(block.width, int(mask[r].sum()))
+            self.assertEqual(block.offset, offset)
+            offset += block.width
+        self.assertEqual(offset, total)
+
+    def test_the_packed_regressor_reproduces_the_dense_masked_product(self):
+        """``M_s @ b`` is exactly ``(mask ⊙ w) · B`` — the packing loses nothing and adds nothing.
+
+        This is the equivalence an off-by-one in ``_affine_blocks`` would break: the oracle is the
+        dense masked product, so widening ``column_stop`` to ``(regime+1)*n_channels`` (letting a
+        regime read its own weather) fails here rather than passing silently.
+        """
+
+        from greenflux.analysis.stochastic_planning import (
+            _affine_blocks,
+            _affine_regressor,
+        )
+
+        rng = np.random.default_rng(4242)
+        for n_regimes, lookback in [
+            (n, lb)
+            for n in (1, 2, 5, 9)
+            for lb in (None, 1, 2, 3, n, n + 2)
+        ]:
+            blocks, total = _affine_blocks(n_regimes, 3, lookback)
+            mask = self._dense_causal_mask(n_regimes, 3, lookback)
+            self.assertEqual(total, int(mask.sum()), msg=f"n={n_regimes} L={lookback}")
+            w = rng.normal(size=n_regimes * 3)
+            if total == 0:
+                continue
+            b = rng.normal(size=total)
+            packed = _affine_regressor(w, blocks, total) @ b
+            # the dense form: scatter the packed coefficients back into a (n_regimes, n*3) B
+            dense_b = np.zeros((n_regimes, n_regimes * 3))
+            for block in blocks:
+                if block.width == 0:
+                    continue
+                dense_b[block.regime, block.column_start : block.column_stop] = b[
+                    block.offset : block.offset + block.width
+                ]
+            expected = (dense_b * mask) @ w
+            np.testing.assert_allclose(
+                packed, expected, rtol=0, atol=1e-13, err_msg=f"n={n_regimes} L={lookback}"
+            )
+
+    def test_the_lookback_window_narrows_the_permitted_blocks(self):
         """B4a: with a finite lookback L, regime r may only read regimes [max(0, r-L), r)."""
 
-        from greenflux.analysis.stochastic_planning import _causal_mask
+        from greenflux.analysis.stochastic_planning import _affine_blocks
 
         for lookback in (1, 2, 3):
-            mask = _causal_mask(5, 3, lookback=lookback)
-            self.assertFalse(mask[0].any())
-            for r in range(5):
-                first = max(0, r - lookback)
-                for j in range(5):
-                    for c in range(3):
-                        self.assertEqual(
-                            bool(mask[r, j * 3 + c]),
-                            first <= j < r,
-                            msg=f"lookback={lookback} r={r} j={j}",
-                        )
-        # lookback >= n_regimes is the unrestricted mask
-        np.testing.assert_array_equal(_causal_mask(5, 3, lookback=5), _causal_mask(5, 3))
-        np.testing.assert_array_equal(_causal_mask(5, 3, lookback=None), _causal_mask(5, 3))
+            blocks, total = _affine_blocks(5, 3, lookback)
+            mask = self._dense_causal_mask(5, 3, lookback)
+            self.assertEqual(blocks[0].width, 0)
+            self.assertEqual(total, int(mask.sum()))
+            for r, block in enumerate(blocks):
+                self.assertEqual(block.column_start, max(0, r - lookback) * 3, msg=f"{lookback=}")
+                self.assertEqual(block.column_stop, r * 3, msg=f"{lookback=} {r=}")
+                self.assertEqual(block.width, int(mask[r].sum()), msg=f"{lookback=} {r=}")
+        # a lookback that spans the whole history is the unrestricted window
+        for lookback in (4, 5, 10**6):
+            self.assertEqual(_affine_blocks(5, 3, lookback), _affine_blocks(5, 3, None))
+
+    def test_an_over_long_lookback_is_the_unrestricted_window(self):
+        """F4: ``L >= n_regimes - 1`` describes exactly the unrestricted rule, so a policy fitted
+        at such an L must be scoreable on the byte-identical ``L=None`` instance. It used to raise
+        because ``_check_policy_matches`` compared the raw fields."""
+
+        from greenflux.analysis.stochastic_planning import (
+            _effective_lookback,
+            evaluate_affine_policy,
+        )
+
+        self.assertIsNone(_effective_lookback(None, 4))
+        self.assertEqual(_effective_lookback(1, 4), 1)
+        self.assertEqual(_effective_lookback(2, 4), 2)
+        self.assertIsNone(_effective_lookback(3, 4))  # == n_regimes - 1: nothing left to restrict
+        self.assertIsNone(_effective_lookback(10**6, 4))
+
+        base = _asymmetric_offtake_inputs(max_light_w_m2=200.0)
+        n_regimes = base.n_regimes()
+        self.assertEqual(n_regimes, 4)
+        disturbances = self._centred_temperature_disturbances(base)
+        margins = {}
+        for lookback in (None, 4, 5, 10**6):
+            fit = replace(
+                base,
+                affine_rule=True,
+                scenario_disturbances=disturbances,
+                affine_lookback_regimes=lookback,
+            )
+            plan = solve_stochastic_plan(fit)
+            self.assertEqual(plan.status, "optimal")
+            margins[lookback] = plan.expected_margin
+            self.assertEqual(len(plan.affine_policy.rule_light_w_m2), 3 * (0 + 1 + 2 + 3))
+            if lookback is not None:
+                # scoring the over-long policy on the L=None instance must be accepted
+                unrestricted = replace(
+                    base,
+                    affine_rule=True,
+                    scenario_disturbances=disturbances,
+                    affine_lookback_regimes=None,
+                )
+                scored = evaluate_affine_policy(unrestricted, plan.affine_policy)
+                self.assertEqual(scored.status, "optimal")
+        for lookback, margin in margins.items():
+            self.assertAlmostEqual(margin, margins[None], places=9, msg=f"{lookback=}")
 
     def test_the_lookback_must_be_a_positive_int_or_none(self):
         base = _inputs()
@@ -1145,6 +1425,39 @@ class AffineDecisionRuleTest(unittest.TestCase):
         # the centred fixture is accepted
         self.assertTrue(
             replace(base, affine_rule=True, scenario_disturbances=tuple(centred)).affine_rule
+        )
+
+    def test_probabilities_that_do_not_sum_to_one_are_rejected(self):
+        """F4: ``a_r = sum_s p_s u_{r,s}`` needs unit probability mass as well as centred
+        regressors — ``sum_s p_s (a_r + M_s b) = (sum_s p_s) a_r + M_{sum_s p_s w_s} b``. With
+        ``(0.5, 0.3)`` the centring half passes while ``a_r`` is 0.8x the mean lever, so every
+        documented claim about the reported plan being the priced policy fails silently."""
+
+        base = _inputs(n_days=8, regime_length_days=4)
+        n_regimes = base.n_regimes()
+        deficient = replace(
+            base,
+            scenarios=tuple(
+                replace(scenario, probability=p)
+                for scenario, p in zip(base.scenarios, (0.5, 0.3))
+            ),
+        )
+        # w = (1, -5/3) is centred on THESE weights (0.5*1 + 0.3*(-5/3) == 0) yet the mass is 0.8
+        w0 = np.ones(n_regimes * 3)
+        w1 = np.full(n_regimes * 3, -5.0 / 3.0)
+        probabilities = np.array([s.probability for s in deficient.scenarios])
+        np.testing.assert_allclose(probabilities @ np.array([w0, w1]), 0.0, atol=1e-15)
+        with self.assertRaisesRegex(ValueError, "probabilities must sum to 1"):
+            replace(deficient, affine_rule=True, scenario_disturbances=(w0, w1))
+        # the same instance at unit mass is accepted
+        self.assertTrue(
+            replace(
+                base,
+                affine_rule=True,
+                scenario_disturbances=self._disturbances(
+                    base.scenarios, n_regimes, pattern="spread"
+                ),
+            ).affine_rule
         )
 
     def test_the_intercept_is_the_probability_weighted_mean_lever(self):
@@ -1236,11 +1549,11 @@ class AffineDecisionRuleTest(unittest.TestCase):
         This is the formulation guarantee (NOT that the shared a_0 is invariant to future
         disturbances, which the objective coupling allows to move)."""
 
-        from greenflux.analysis.stochastic_planning import _causal_mask
+        from greenflux.analysis.stochastic_planning import _affine_blocks
 
         base = _inputs(n_days=8, regime_length_days=4)
         n_regimes = base.n_regimes()
-        self.assertFalse(_causal_mask(n_regimes, 3)[0].any())
+        self.assertEqual(_affine_blocks(n_regimes, 3, None)[0][0].width, 0)
         affine = replace(
             base,
             affine_rule=True,
@@ -1310,28 +1623,61 @@ class AffineDecisionRuleTest(unittest.TestCase):
         centre = probabilities @ np.array(out)
         return tuple(w - centre for w in out)
 
-    def test_future_adaptivity_changes_the_committed_plan(self):
-        """The value mechanism, rebuilt on CENTRED disturbances (B5).
+    @staticmethod
+    def _per_regime_centred_disturbances(inputs):
+        """Per-regime, probability-centred disturbances: regime-mean temperature and solar
+        deviations plus the scenario's log gas-price deviation.
 
-        The pre-review version of this test recorded a null as a positive: its fixture wrote a
-        scenario-constant into two channels, and the entire 1.8e-4 "improvement" was the avoided
-        tie-break ramp — the realized ``u_light`` was 120 in every regime AND every scenario
-        (zero adaptivity) while the reported plan said ``(120, 0, 0, 0)``. Re-solved with centred
-        disturbances on that instance, ``||B_light|| == 0`` and the affine optimum equals the
-        two-stage optimum exactly.
-
-        The mechanism is real, but only where the lever is INTERIOR: at ``max_light_w_m2=120``
-        the two-stage solve already saturates light in every regime, so there is nothing for a
-        rule to adapt. With headroom (``max_light_w_m2=200``) the LP buys genuine adaptivity —
-        nonzero ``B_light``, scenario-dependent realized levers, and a strictly better objective.
-        Both halves are asserted here so the null is documented rather than hidden.
+        Unlike ``_centred_temperature_disturbances`` (one scenario-wide deviation replicated into
+        every regime slot), the temperature/solar slots differ *between regimes*, which is what
+        makes the lookback window a restriction with observable consequences rather than a
+        relabelling of the same three directions.
         """
 
-        import cvxpy as cp
+        n_regimes = inputs.n_regimes()
+        length = inputs.regime_length_days
+        probabilities = np.array([s.probability for s in inputs.scenarios], dtype=float)
+        temperature_c = np.array(
+            [
+                [
+                    float(np.mean(s.period_outdoor_temperature_c[r * length : (r + 1) * length]))
+                    for r in range(n_regimes)
+                ]
+                for s in inputs.scenarios
+            ]
+        )
+        solar = np.array(
+            [
+                [
+                    float(
+                        np.mean(s.period_solar_light_sum_mol_m2_day[r * length : (r + 1) * length])
+                    )
+                    for r in range(n_regimes)
+                ]
+                for s in inputs.scenarios
+            ]
+        )
+        gas = np.log(np.array([float(s.gas_price_per_kwh) for s in inputs.scenarios]))
+        out = []
+        for index in range(len(inputs.scenarios)):
+            w = np.zeros(n_regimes * 3)
+            w[0::3] = temperature_c[index] - probabilities @ temperature_c
+            w[1::3] = solar[index] - probabilities @ solar
+            w[2::3] = gas[index] - probabilities @ gas
+            out.append(w)
+        centre = probabilities @ np.array(out)
+        return tuple(w - centre for w in out)
 
-        from greenflux.analysis import stochastic_planning as sp
+    def test_a_saturated_lever_leaves_the_rule_inert(self):
+        """The honest null: where the two-stage optimum already saturates the lever there is
+        nothing for a rule to adapt, and the affine solve reproduces the two-stage one exactly.
 
-        # (a) the saturated instance: the rule is INERT, and that is the honest reading
+        The pre-review mechanism test recorded this null as a 1.8e-4 "improvement": its fixture
+        wrote a scenario-constant into two channels, so the whole difference was an avoided
+        tie-break ramp while the realized ``u_light`` was 120 in every regime AND every scenario.
+        Centred disturbances make the null visible — ``||B|| == 0``, equal objectives.
+        """
+
         saturated = _asymmetric_offtake_inputs(max_light_w_m2=120.0)
         saturated_off = solve_stochastic_plan(saturated)
         saturated_on = solve_stochastic_plan(
@@ -1347,37 +1693,93 @@ class AffineDecisionRuleTest(unittest.TestCase):
         )
         self.assertAlmostEqual(saturated_on.affine_policy.b_norm_frobenius(), 0.0, places=9)
 
-        # (b) the interior instance: genuine adaptivity
-        base = _asymmetric_offtake_inputs(max_light_w_m2=200.0)
-        disturbances = self._centred_temperature_disturbances(base)
-        affine = replace(base, affine_rule=True, scenario_disturbances=disturbances)
-        off = solve_stochastic_plan(base)
-        built = sp._assemble(cp, affine.scenarios, affine)
-        sp._solve(built.problem, cp)
-        on = solve_stochastic_plan(affine)
-        self.assertEqual(off.status, "optimal")
-        self.assertEqual(on.status, "optimal")
-        self.assertLess(max(off.light_w_m2), base.max_light_w_m2 + 1e-9)
-        self.assertLess(min(off.light_w_m2), base.max_light_w_m2)  # interior somewhere
+    def test_future_adaptivity_changes_the_committed_plan(self):
+        """The value mechanism: a SHORT-lookback affine rule beats the two-stage plan and is
+        still strictly worse than perfect foresight — so the gain is adaptivity, not collapse.
 
-        # the rule is not inert: B is nonzero and the realized levers depend on the scenario
-        policy = on.affine_policy
-        self.assertIsNotNone(policy)
-        self.assertGreater(policy.b_norm_frobenius(), 1.0)
-        levers = [policy.levers_for(w)[1] for w in disturbances]
-        self.assertGreater(float(np.max(np.abs(levers[0] - levers[1]))), 1.0)
-        spread = sp.affine_lever_spread(policy, disturbances)
-        self.assertGreater(spread.max_abs(), 1.0)
-        # regime 0 stays scenario-independent — the non-anticipativity guarantee
-        self.assertAlmostEqual(spread.light_w_m2[0], 0.0, places=12)
-        self.assertAlmostEqual(float(levers[0][0]), float(levers[1][0]), places=12)
+        What this number measures. ``two_stage`` commits one lever path for every scenario;
+        ``affine_L1`` lets regimes 1..3 respond linearly to the *previous* regime's three observed
+        channels; ``full recourse`` lets every regime from 1 on take a free per-scenario value
+        (perfect foresight on the sampled tree, sharing only the here-and-now regime-0 lever).
+        The discriminating claim is the strict sandwich ``two_stage < affine_L1 < bound``: the
+        left inequality says the rule adapts, and the RIGHT inequality is what says the policy
+        class is still restricted.
 
-        # and the adaptivity is worth something: strictly better than the two-stage optimum, by
-        # far more than the tie-break epsilon could ever account for
-        self.assertGreater(on.expected_margin, off.expected_margin)
-        self.assertGreater(
-            on.expected_margin - off.expected_margin, 1e3 * base.tie_break_weight
+        Cycle-3 F2: the previous version asserted only ``affine > two_stage``, on a two-scenario
+        fixture where ``S - 1 == 1`` made every regime's block saturated at every lookback. The
+        affine optimum there equalled full recourse to 9e-16 at every ``L`` including 1 — the
+        entire "gain" was perfect foresight, and every assertion would have survived deleting the
+        lookback machinery. The fixture here keeps ``L * n_channels = 3 < S - 1 = 7`` and is
+        asserted to have no saturated regime, and the upper bound is checked explicitly.
+
+        The lookback sweep is asserted too, because it shows both directions at once: shrinking
+        ``L`` costs value (a real restriction) and the unrestricted rule reaches the
+        perfect-foresight bound exactly (a collapsed one). Note that ``L=2`` reaches most of the
+        way to the bound while saturating no regime — saturation is sufficient for collapse, not
+        necessary, and this fixture demonstrates it.
+        """
+
+        base = _multiscenario_offtake_inputs()
+        disturbances = self._per_regime_centred_disturbances(base)
+        n_scenarios = len(base.scenarios)
+        self.assertEqual(n_scenarios, 8)
+        self.assertEqual(base.n_regimes(), 4)
+        self.assertEqual(base.tie_break_weight, 0.0)  # no epsilon in the three-way comparison
+
+        # the policy class is genuinely restricted: 3 permitted coefficients per regime against
+        # the 7 degrees of freedom a scenario-wise decision would need
+        ranks_l1 = affine_regressor_ranks(
+            replace(
+                base,
+                affine_rule=True,
+                scenario_disturbances=disturbances,
+                affine_lookback_regimes=1,
+            )
         )
+        self.assertEqual([r.masked_columns for r in ranks_l1], [0, 3, 3, 3])
+        self.assertEqual([r.rank for r in ranks_l1], [0, 3, 3, 3])
+        self.assertFalse(
+            any(r.saturated for r in ranks_l1),
+            msg=f"the fixture degenerated: {ranks_l1}",
+        )
+
+        two_stage = solve_stochastic_plan(base)
+        self.assertEqual(two_stage.status, "optimal")
+        bound = _full_recourse_bound(base)
+
+        margins = {}
+        policies = {}
+        for lookback in (1, 2, None):
+            plan = solve_stochastic_plan(
+                replace(
+                    base,
+                    affine_rule=True,
+                    scenario_disturbances=disturbances,
+                    affine_lookback_regimes=lookback,
+                )
+            )
+            self.assertEqual(plan.status, "optimal")
+            margins[lookback] = plan.expected_margin
+            policies[lookback] = plan.affine_policy
+
+        # THE discriminating inequality, with margin far above solver noise
+        self.assertLess(two_stage.expected_margin, margins[1] - 1e-4)
+        self.assertLess(margins[1], bound - 1e-4)
+        # the lookback is a real restriction in both directions
+        self.assertLess(margins[1], margins[2] - 1e-4)
+        self.assertLess(margins[2], margins[None] - 1e-4)
+        # ... and the unrestricted rule has collapsed into perfect foresight
+        self.assertAlmostEqual(margins[None], bound, places=9)
+
+        # the L=1 rule is adaptive, and regime 0 is not: the non-anticipativity guarantee
+        spread = affine_lever_spread(policies[1], disturbances)
+        self.assertGreater(spread.max_abs(), 1.0)
+        self.assertAlmostEqual(spread.light_w_m2[0], 0.0, places=12)
+        self.assertAlmostEqual(spread.temperature_c[0], 0.0, places=12)
+        levers = [policies[1].levers_for(w)[1] for w in disturbances]
+        self.assertGreater(float(np.max(np.abs(levers[0] - levers[1]))), 1.0)
+        for lever in levers[1:]:
+            self.assertAlmostEqual(float(lever[0]), float(levers[0][0]), places=12)
 
     def test_a_shorter_lookback_is_a_strictly_smaller_policy_class(self):
         """B4a: the lookback is a restriction, so its in-sample optimum is monotonically
@@ -1405,16 +1807,23 @@ class AffineDecisionRuleTest(unittest.TestCase):
         (a, B) and evaluates them on fresh disturbances.
 
         Two properties are asserted. (1) Self-consistency: re-scored on the ensemble it was fitted
-        to, with the tie-break disabled, the pinned policy reproduces the fitting optimum exactly
-        — so the evaluation prices the same problem. (2) The pinned rule really is pinned: a
-        different, un-fitted ensemble generally scores worse than the in-sample optimum.
+        to, the pinned policy reproduces the fitting optimum exactly — so the evaluation prices
+        the same problem. (2) The pinned rule really is pinned: a different, un-fitted ensemble
+        generally scores worse than the in-sample optimum.
+
+        **Cycle-3 note (F1).** This test used to run at ``tie_break_weight=0.0``, which is
+        precisely the setting under which the mismatch it exists to catch disappears: the fitting
+        objective and ``evaluate_fixed_plan`` subtracted the tie-break ramp and
+        ``evaluate_affine_policy`` did not, so the affine arm was credited a term the two-stage
+        control was debited and every comparison between them was inflated by the sum. It now runs
+        at the **study's** ``tie_break_weight`` (the dataclass default, 1e-6), so the two scorers
+        must agree on one scale; the ``0.0`` case is checked alongside it as the degenerate arm.
         """
 
         from greenflux.analysis.stochastic_planning import evaluate_affine_policy
 
-        base = replace(
-            _asymmetric_offtake_inputs(max_light_w_m2=200.0), tie_break_weight=0.0
-        )
+        base = _asymmetric_offtake_inputs(max_light_w_m2=200.0)
+        self.assertEqual(base.tie_break_weight, 1e-6)  # the study's setting, not a disabled one
         disturbances = self._centred_temperature_disturbances(base)
         fit_inputs = replace(
             base,
@@ -1447,6 +1856,28 @@ class AffineDecisionRuleTest(unittest.TestCase):
         self.assertEqual(out_of_sample.status, "optimal")
         self.assertLessEqual(
             out_of_sample.expected_margin, fitted.expected_margin + 1e-9
+        )
+
+        # the degenerate arm: with the tie-break disabled the two scorers must still agree, and
+        # the difference between the two settings is exactly the ramp on the applied levers
+        zero_tb = replace(fit_inputs, tie_break_weight=0.0)
+        fitted_zero = solve_stochastic_plan(zero_tb)
+        self.assertAlmostEqual(
+            evaluate_affine_policy(zero_tb, fitted_zero.affine_policy).expected_margin,
+            fitted_zero.expected_margin,
+            places=9,
+        )
+        n_regimes = base.n_regimes()
+        ramp = np.arange(n_regimes, dtype=float) / n_regimes
+        probabilities = np.array([s.probability for s in base.scenarios], dtype=float)
+        levers = [fitted.affine_policy.levers_for(w) for w in disturbances]
+        mean_light = probabilities @ np.array([lever[1] for lever in levers])
+        mean_co2 = probabilities @ np.array([lever[2] for lever in levers])
+        self.assertAlmostEqual(
+            in_sample.expected_margin
+            + base.tie_break_weight * float(ramp @ mean_light + ramp @ mean_co2),
+            evaluate_affine_policy(zero_tb, fitted.affine_policy).expected_margin,
+            places=9,
         )
 
     def test_policy_evaluation_refuses_a_mismatched_instance(self):

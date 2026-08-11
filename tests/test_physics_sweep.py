@@ -1,6 +1,7 @@
 import math
 import unittest
 
+from greenflux.analysis.receding_horizon import MODES
 from greenflux.studies.mpc_physics_sweep import aggregate_physics_results
 
 
@@ -36,6 +37,162 @@ class AggregatePhysicsResultsTest(unittest.TestCase):
         out = aggregate_physics_results(self._per_path())
         self.assertNotIn("per_mode_economics", out)
         self.assertNotIn("per_mode_reliability", out)
+
+
+class PartialModePayloadTest(unittest.TestCase):
+    """A payload that omits a mode must aggregate, and must SAY which mode it omitted.
+
+    A worker that skipped ``adaptive_mpc`` while the macro sweep still ran it produced a 3-key
+    ``per_mode_mean`` against a 4-key one, and the runner's ``surrogate_bias`` raised
+    ``KeyError: 'adaptive_mpc'`` — after the whole parallel sweep had completed. No test covered
+    the partial payload, which is why it shipped. `_run_one_path` no longer skips, so this is the
+    contract that keeps a future partial payload a named omission instead of a lost sweep.
+    """
+
+    def _options_off_per_path(self):
+        return {
+            0: {
+                "open_loop": 1.0,
+                "stochastic_mpc": 2.0,
+                "deterministic_mpc": 1.5,
+                "skipped_modes": {"adaptive_mpc": "skipped_options_off"},
+            },
+            1: {
+                "open_loop": 3.0,
+                "stochastic_mpc": 3.0,
+                "deterministic_mpc": 4.0,
+                "skipped_modes": {"adaptive_mpc": "skipped_options_off"},
+            },
+        }
+
+    def test_the_absent_mode_is_omitted_from_every_per_mode_view(self):
+        out = aggregate_physics_results(self._options_off_per_path())
+        for key in ("per_mode_mean", "per_mode_std", "per_mode_worst"):
+            self.assertNotIn("adaptive_mpc", out[key], msg=key)
+            self.assertIn("stochastic_mpc", out[key], msg=key)
+
+    def test_the_reason_for_the_omission_is_carried_not_inferred(self):
+        out = aggregate_physics_results(self._options_off_per_path())
+        self.assertEqual(out["skipped_modes"], {"adaptive_mpc": "skipped_options_off"})
+
+    def test_the_paired_statistics_are_unaffected(self):
+        partial = aggregate_physics_results(self._options_off_per_path())
+        full = aggregate_physics_results(
+            {
+                0: {"open_loop": 1.0, "stochastic_mpc": 2.0, "deterministic_mpc": 1.5},
+                1: {"open_loop": 3.0, "stochastic_mpc": 3.0, "deterministic_mpc": 4.0},
+            }
+        )
+        for key in ("value_of_feedback_mean", "value_of_stochastic_in_loop_mean",
+                    "stochastic_win_rate"):
+            self.assertEqual(partial[key], full[key], msg=key)
+
+
+class WorkerModeSetTest(unittest.TestCase):
+    def test_the_worker_shares_one_mode_tuple_with_the_macro_sweep(self):
+        """The two sweeps are paired, so their mode sets must be the same OBJECT, not two
+        equal-looking literals that a later edit can desynchronise."""
+
+        from greenflux.studies import mpc_physics_sweep
+
+        self.assertIs(mpc_physics_sweep.MODES, MODES)
+        self.assertIn("adaptive_mpc", MODES)
+
+    def test_the_worker_runs_every_mode_with_both_options_off(self):
+        """`_run_one_path` must return all of MODES even when the adaptive arm is a duplicate.
+
+        Skipping ``adaptive_mpc`` at ``not (affine_rule or use_weather_process)`` saved a
+        full-physics season but left this sweep 3-keyed against the macro sweep's 4, and the
+        runner's ``surrogate_bias`` died on the missing key at the END of the sweep. The macro
+        sweep cannot skip in step (``analysis`` must not read study toggles), so neither does
+        the worker. Everything below the mode loop is stubbed: this asserts the LOOP, not physics.
+        """
+
+        for options in ({}, {"affine_rule": True}, {"use_weather_process": True}):
+            with self.subTest(**options):
+                _index, outcomes = _run_stubbed_worker(**options)
+                self.assertEqual(sorted(outcomes), sorted(MODES))
+                self.assertIn("adaptive_mpc", outcomes)
+                self.assertNotIn("skipped_modes", outcomes)
+
+
+class _StubResult:
+    """The slice of ``ClosedLoopResult`` that :func:`_picklable_outcome` reads."""
+
+    realized_margin = 1.0
+    realized_biomass_kg_m2 = 0.2
+    economics = None
+    per_delivery = ()
+
+
+class _StubConfiguration:
+    def to_mapping(self):
+        return {"mode": "stub"}
+
+
+class _StubPath:
+    gas_price_per_kwh = 0.06
+
+
+class _StubWeather:
+    class _Record:
+        time_s = 0.0
+
+    records = (_Record(),)
+
+
+def _worker_params(**over):
+    base = dict(
+        horizon_days=14, regime_length_days=7, calibration_window_days=7.0,
+        base_temperature_c=10.0, boiler_efficiency=0.9, rated_heat_w_m2=300.0,
+        calibration_dt_s=900.0, calibration_setpoints_c=[18.0], calibration_light_w_m2=[0.0],
+        min_temperature_c=16.0, max_temperature_c=24.0, max_light_w_m2=120.0,
+        light_w_to_mol_m2_day=0.2, max_co2_ppm=0.0, electricity_price_per_kwh=0.05,
+        co2_price_per_kg=0.08, spot_price_per_kg=95.0, light_kwh_per_w=0.024,
+        co2_kg_per_ppm=1e-4, cdd_required=100.0, n_scenarios=4,
+        temperature_season_sigma_c=2.0, temperature_ar1_rho=0.7, solar_season_sigma=0.3,
+        gas_price_mean=0.06, gas_price_sigma_log=0.3, seed=7,
+        contracts=[{"quantity_kg_m2": 0.1, "due_day": 14, "price_per_kg": 80.0,
+                    "shortfall_penalty_per_kg": 95.0}],
+    )
+    base.update(over)
+    return base
+
+
+def _run_stubbed_worker(**params_over):
+    """Drive ``_run_one_path`` with every I/O and solve boundary replaced by a stub."""
+
+    import contextlib
+    from unittest import mock
+
+    from greenflux.studies.mpc_physics_sweep import _run_one_path
+
+    def make_plan_remaining(p, coefficients, days, *, mode, path=None, yield_response=None):
+        return (lambda week, b, dd: None), _StubConfiguration()
+
+    patches = {
+        "greenflux.studies.planning_common._resolve_project": lambda *a, **k: "PROJ",
+        "greenflux.studies.planning_common._resolve_weather": lambda *a, **k: _StubWeather(),
+        "greenflux.studies.planning_common._build_study_unit": lambda *a, **k: "UNIT",
+        "greenflux.studies.planning_common._study_calibration_profile": lambda *a, **k: None,
+        "greenflux.studies.planning_common._initial_crop_state": lambda *a, **k: None,
+        "greenflux.studies.planning_common.make_mode_plan_remaining": make_plan_remaining,
+        "greenflux.analysis.scenarios.aggregate_weather_to_periods": lambda *a, **k: (None,) * 14,
+        "greenflux.analysis.scenarios.estimate_weather_variability": lambda *a, **k: (1.0, 0.1),
+        "greenflux.analysis.scenarios.sample_scenarios": lambda *a, **k: [_StubPath()] * 4,
+        "greenflux.analysis.weather_paths.perturb_weather_to_path": (
+            lambda *a, **k: _StubWeather()
+        ),
+        "greenflux.analysis.receding_horizon.run_closed_loop": lambda **k: _StubResult(),
+    }
+    payload = (
+        "proj", "projects", "data/raw", _worker_params(**params_over),
+        "COEFFS", None, 0, 4, 7,
+    )
+    with contextlib.ExitStack() as stack:
+        for target, fn in patches.items():
+            stack.enter_context(mock.patch(target, new=fn))
+        return _run_one_path(payload)
 
 
 def _season(margin, *, penalty=0.0, shortfalls=(), revenue=10.0):

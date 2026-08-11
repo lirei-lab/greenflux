@@ -10,7 +10,10 @@ from __future__ import annotations
 import math
 import statistics
 
-MODES = ("open_loop", "stochastic_mpc", "deterministic_mpc", "adaptive_mpc")
+# re-exported, NOT redefined: this module used to carry its own copy of the tuple, which is the
+# same desync hazard that let the physics sweep run 3 modes while the macro sweep ran 4.
+# `receding_horizon` is stdlib-light, so the worker's deferred-import discipline is unaffected.
+from greenflux.analysis.receding_horizon import MODES
 
 
 def aggregate_physics_results(per_path: dict) -> dict:
@@ -27,8 +30,11 @@ def aggregate_physics_results(per_path: dict) -> dict:
     if not per_path:
         raise ValueError("per_path must be non-empty")
     order = sorted(per_path)
-    # aggregate only the modes actually present in the payload, so the legacy 3-mode fixtures
-    # and the 4-mode physics runs both work; adaptive_mpc appears only when the worker ran it.
+    # aggregate only the modes actually present in the payload, so the legacy 3-mode fixtures and
+    # the 4-mode physics runs both work. `_run_one_path` always runs all of MODES, so a shipped
+    # sweep is always 4-mode; the tolerance (plus the `skipped_modes` passthrough below) is what
+    # keeps a future partial payload a NAMED omission rather than a KeyError at the end of an
+    # hour-long parallel sweep.
     first = per_path[order[0]]
     present = [m for m in MODES if m in first]
     outcomes = {mode: [per_path[i][mode] for i in order] for mode in present}
@@ -296,13 +302,16 @@ def _run_one_path(payload):
         co2_kg_per_ppm=p.co2_kg_per_ppm,
         week_days=float(p.regime_length_days),
     )
-    # with both options off the adaptive arm is byte-identical to stochastic_mpc, so running it
-    # would burn a full-physics season (~33% of this worker) to reproduce a plan we already have.
-    # The omission is recorded rather than left to be inferred from a missing key.
-    options_off = not (p.affine_rule or p.use_weather_process)
-    run_modes = [m for m in MODES if m != "adaptive_mpc" or not options_off]
+    # EVERY mode in MODES runs, unconditionally. With both options off the adaptive arm is
+    # byte-identical to stochastic_mpc and skipping it would save ~33% of this worker, but the
+    # macro sweep (`analysis.receding_horizon.monte_carlo_modes`) has no way to skip in step:
+    # `analysis` must not read study toggles, so the two mode sets would diverge and every
+    # per-mode dict downstream (`surrogate_bias`, economics, reliability) would be keyed 4-vs-3.
+    # A compute saving is not worth a shape asymmetry between paired sweeps. The degenerate
+    # comparison is handled where it belongs — in the REPORT (`_adaptive_divergence`), which
+    # says "cannot be True" instead of "False".
     outcomes = {}
-    for mode in run_modes:
+    for mode in MODES:
         if mode == "open_loop":
             plan_remaining, configuration = raising_plan_remaining(mode), None
         else:
@@ -319,8 +328,6 @@ def _run_one_path(payload):
             ),
             configuration=configuration,
         )
-    if options_off:
-        outcomes["skipped_modes"] = {"adaptive_mpc": "skipped_options_off"}
     return path_index, outcomes
 
 

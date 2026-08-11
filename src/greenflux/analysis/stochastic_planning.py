@@ -32,8 +32,13 @@ affine" policy class has collapsed into perfect foresight on the sampled tree. T
 keep that visible and controllable:
 
 * ``affine_lookback_regimes`` (``L``) restricts the rule to ``max(0, r - L) <= j < r``, which caps
-  the per-regime regressor width at ``L * n_channels`` and keeps the rule identified whenever
-  ``L * n_channels < S - 1``. ``None`` (the default) is the unrestricted diagnostic upper bound.
+  the per-regime regressor width at ``L * n_channels``. ``L * n_channels < S - 1`` is what stops
+  the *saturation* argument above from applying — it is necessary for a restricted class, not
+  sufficient for identification: a low-rank regressor (channels that move together across
+  scenarios) can still let the affine optimum coincide with perfect foresight, and an unsaturated
+  block has been measured doing exactly that. Saturation is therefore a sufficient condition for
+  collapse, never a certificate against it. ``None`` (the default) is the unrestricted diagnostic
+  upper bound.
 * ``affine_regressor_ranks`` reports the per-regime masked column count and rank, so saturation
   is measured rather than latent.
 * ``AffinePolicy`` + ``evaluate_affine_policy`` pin a *fitted* ``(a, B)`` and score it on a fresh
@@ -243,14 +248,17 @@ class PlanningInputs:
             self._validate_zero_mean_disturbances()
 
     def _validate_zero_mean_disturbances(self) -> None:
-        """Enforce the probability-weighted zero-mean contract ``sum_s p_s w_s == 0``.
+        """Enforce the affine pricing contract: ``sum_s p_s == 1`` and ``sum_s p_s w_s == 0``.
 
         The affine formulation only means what it says when the disturbances are centred on the
-        *same* weights the LP prices them with: ``a_r = sum_s p_s u_{r,s}`` holds if and only if
-        ``sum_s p_s (mask_r * w_s) == 0``. Without the identity the reported plan (the intercept
-        vector) is not the policy the objective costed — a caller applying ``light_w_m2`` beyond
-        regime 0 would apply a setpoint the LP never priced — and the tie-break ramp on the mean
-        lever can be arbitraged by moving lever mass through ``B`` against a constant regressor.
+        *same* weights the LP prices them with: ``a_r = sum_s p_s u_{r,s}`` expands to
+        ``sum_s p_s (a_r + M_s b) = (sum_s p_s) a_r + M_{sum_s p_s w_s} b``, so it needs **both**
+        halves — unit probability mass and zero-mean regressors. Without them the reported plan
+        (the intercept vector) is not the policy the objective costed — a caller applying
+        ``light_w_m2`` beyond regime 0 would apply a setpoint the LP never priced — and the
+        tie-break ramp on the mean lever can be arbitraged by moving lever mass through ``B``
+        against a constant regressor. With probabilities ``(0.5, 0.3)`` the centring check alone
+        passes while ``a_r`` is 0.8x the mean lever, silently.
 
         Centring must therefore happen at the producer, with these probabilities. Producers that
         centre on the unweighted mean are correct only for a uniform ensemble.
@@ -260,6 +268,14 @@ class PlanningInputs:
             [np.asarray(w, dtype=float) for w in self.scenario_disturbances], dtype=float
         )
         probabilities = np.array([s.probability for s in self.scenarios], dtype=float)
+        probability_mass = float(np.sum(probabilities))
+        if abs(probability_mass - 1.0) > ZERO_MEAN_RELATIVE_TOLERANCE:
+            raise ValueError(
+                "affine_rule=True: the scenario probabilities must sum to 1, got "
+                f"{probability_mass!r}. a_r is priced as the mean lever sum_s p_s u_{{r,s}}, "
+                "which is only the intercept when the weights carry unit mass — a deficient "
+                "mass scales the reported plan away from the policy the objective costed."
+            )
         weighted_mean = probabilities @ stacked
         scale = float(np.max(np.abs(stacked))) if stacked.size else 0.0
         tolerance = ZERO_MEAN_RELATIVE_TOLERANCE * max(1.0, scale)
@@ -298,30 +314,6 @@ class PlanningResult:
     affine_policy: "AffinePolicy | None" = None
 
 
-def _causal_mask(
-    n_regimes: int,
-    n_channels: int = N_DISTURBANCE_CHANNELS,
-    *,
-    lookback: int | None = None,
-) -> np.ndarray:
-    """Boolean (n_regimes, n_regimes*n_channels) mask: row r is 1 only for columns j*n_channels+c
-    with ``max(0, r - lookback) <= j < r``. Regime 0 is all zero -> its lever is the plain
-    constant a_0 (non-anticipative).
-
-    Physical meaning: a decision committed in regime ``r`` may depend only on disturbances of
-    regimes **before** it — the "already observed" clause of the design ``u_t = a_t + Σ_j B_tj ŵ_j``
-    — and, with a finite ``lookback``, only on the ``lookback`` most recent of those. ``None``
-    keeps the full history (unrestricted). ``_causal_mask`` is a pure function of its arguments.
-    """
-
-    mask = np.zeros((n_regimes, n_regimes * n_channels), dtype=bool)
-    for r in range(n_regimes):
-        first = 0 if lookback is None else max(0, r - int(lookback))
-        for j in range(first, r):
-            mask[r, j * n_channels : (j + 1) * n_channels] = True
-    return mask
-
-
 @dataclass(frozen=True)
 class _AffineBlock:
     """One regime's permitted ``B`` block: which ``w`` columns it reads and where it is packed.
@@ -338,15 +330,38 @@ class _AffineBlock:
     width: int
 
 
+def _effective_lookback(lookback: int | None, n_regimes: int) -> int | None:
+    """Normalize a lookback to the canonical value that yields the same window.
+
+    ``max(0, r - L)`` is ``0`` for every ``r < n_regimes`` as soon as ``L >= n_regimes - 1``, so
+    every such ``L`` — including ``None`` — describes the *same* unrestricted rule and the same
+    packed layout. This is the comparison ``_check_policy_matches`` uses: a policy fitted at
+    ``L = 10**6`` on a 4-regime instance is byte-identical to one fitted at ``L = None``, and
+    refusing to score it on an equivalent instance would be a false alarm. The stored field is
+    left untouched — callers (studies, artifacts) report the lookback they asked for.
+    """
+
+    if lookback is None:
+        return None
+    return None if int(lookback) >= max(0, n_regimes - 1) else int(lookback)
+
+
 def _affine_blocks(
     n_regimes: int, n_channels: int, lookback: int | None
 ) -> tuple[tuple[_AffineBlock, ...], int]:
     """The permitted ``B`` blocks and the packed rule length, for the causal + lookback window.
 
+    Causality is what block ``r`` spans: columns ``max(0, r - lookback) * n_channels`` up to
+    ``r * n_channels``, i.e. the disturbances of regimes **strictly before** ``r`` and, with a
+    finite ``lookback``, only the ``lookback`` most recent of those. Regime 0's block is empty, so
+    its lever is the plain constant ``a_0`` (non-anticipative). ``lookback=None`` keeps the full
+    history.
+
     Declaring ``B`` over exactly these entries makes causality and the lookback **structural**
     rather than data-enforced: an entry the window forbids is not a variable at all, so it cannot
     be a free zero-cost column whose value is a solver convention, and ``||B||`` sums only over
-    coefficients the formulation actually permits.
+    coefficients the formulation actually permits. There is deliberately no second (mask-shaped)
+    definition of the window to drift out of step with this one.
     """
 
     blocks = []
@@ -1002,11 +1017,16 @@ def _check_policy_matches(inputs: PlanningInputs, policy: "AffinePolicy") -> Non
             f"policy has {policy.n_channels} disturbance channels, this build pins "
             f"{N_DISTURBANCE_CHANNELS}"
         )
-    if policy.lookback_regimes != inputs.affine_lookback_regimes:
+    # compare the EFFECTIVE windows, not the raw fields: any L >= n_regimes - 1 describes the
+    # same unrestricted rule as None, so raw equality would refuse a policy whose packed layout
+    # lines up exactly (the L=10**6 vs L=None case).
+    policy_window = _effective_lookback(policy.lookback_regimes, policy.n_regimes)
+    instance_window = _effective_lookback(inputs.affine_lookback_regimes, inputs.n_regimes())
+    if policy_window != instance_window:
         raise ValueError(
-            f"policy lookback {policy.lookback_regimes!r} != instance "
-            f"affine_lookback_regimes {inputs.affine_lookback_regimes!r}; the packed rule layout "
-            "would not line up"
+            f"policy lookback {policy.lookback_regimes!r} (effective {policy_window!r}) != "
+            f"instance affine_lookback_regimes {inputs.affine_lookback_regimes!r} (effective "
+            f"{instance_window!r}); the packed rule layout would not line up"
         )
     _, n_rule = _affine_blocks(
         policy.n_regimes, policy.n_channels, policy.lookback_regimes
@@ -1056,6 +1076,15 @@ class AffinePolicyEvaluation:
     ``expected_margin`` is the probability-weighted margin (currency/m²) with ``(a, B)`` held
     fixed and only the recourse free — the honest measure of the rule's value. The in-sample
     optimum reported by ``solve_stochastic_plan`` is an upper bound on it.
+
+    **Scale (review cycle 3).** The reported value carries the same ``tie_break_weight`` ramp
+    term the fitting objective and ``evaluate_fixed_plan`` carry, evaluated on the
+    probability-weighted *applied* levers. It is a constant here (the levers are pinned), so it
+    cannot change what the LP chooses; it exists so the affine arm and the two-stage control are
+    scored on **one scale**. Omitting it credited the affine arm a ramp the control was still
+    debited, overstating every affine-minus-two-stage comparison — measured at 0.0058 currency/m²
+    on the 112-regime study instance, which is 0.0058 of a reported +1.18 advantage but 17% of
+    the ``L=1`` overfit gap the lookback is now selected on.
 
     Saturation diagnostics follow the repository's clipping convention: the rule's raw output is
     a real number, the actuator is not, so out-of-range levers are saturated to the physical
@@ -1125,6 +1154,11 @@ def evaluate_affine_policy(
     shortfall_out: list = []
     committed_out = [contract.quantity_kg_m2 for contract in inputs.contracts]
     min_slack = float("inf")
+    n_regimes = inputs.n_regimes()
+    # probability-weighted APPLIED levers, accumulated for the tie-break ramp below (same
+    # quantity the affine fit prices: sum_s p_s u_{r,s}, here after actuator saturation)
+    mean_applied_light = np.zeros(n_regimes)
+    mean_applied_co2 = np.zeros(n_regimes)
 
     for scenario, w_s in zip(inputs.scenarios, inputs.scenario_disturbances):
         raw = policy.levers_for(np.asarray(w_s, dtype=float))
@@ -1133,6 +1167,8 @@ def evaluate_affine_policy(
             saturated = np.clip(values, low, high)
             clipped[key] += scenario.probability * float(np.sum(np.abs(values - saturated)))
             applied.append(saturated)
+        mean_applied_light += scenario.probability * applied[1]
+        mean_applied_co2 += scenario.probability * applied[2]
 
         temperature_daily = cp.Constant(regime_map @ applied[0])
         light_daily = cp.Constant(regime_map @ applied[1])
@@ -1162,6 +1198,17 @@ def evaluate_affine_policy(
     objective_expr = _expected_objective(
         cp, inputs, expected_terms, scenario_margins, constraints
     )
+    if inputs.tie_break_weight > 0.0 and n_regimes > 0:
+        # The SAME ramp the fitting objective (_assemble_affine) and the two-stage control
+        # (_assemble, read back by evaluate_fixed_plan) subtract, on the same quantity: the
+        # probability-weighted realized lever. Here the levers are pinned constants, so this is a
+        # constant offset that cannot move the argmax — its only job is to put the affine arm and
+        # the two-stage control on one scale. Leaving it out credited the rule a ramp the control
+        # was still debited, overstating every affine-minus-two-stage comparison by that offset.
+        ramp = np.arange(n_regimes, dtype=float) / max(n_regimes, 1)
+        objective_expr = objective_expr - inputs.tie_break_weight * float(
+            ramp @ mean_applied_light + ramp @ mean_applied_co2
+        )
     problem = cp.Problem(cp.Maximize(objective_expr), constraints)
     _solve(problem, cp)
 

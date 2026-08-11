@@ -237,6 +237,18 @@ def _mode_summary(result) -> dict:
     return summary
 
 
+def _adaptive_pair_is_structural(adaptive_configuration) -> bool:
+    """True when ``adaptive_mpc`` is byte-identical to ``stochastic_mpc`` BY CONSTRUCTION.
+
+    The single predicate behind both the ``plans_differ`` entry and
+    :func:`_adaptive_divergence`. They used to disagree: the dedicated key correctly reported
+    ``null`` while its sibling in the same object still reported the structurally-impossible
+    ``false`` from an unconditional pairwise sweep.
+    """
+
+    return adaptive_configuration is not None and not adaptive_configuration.get("affine_active")
+
+
 def _adaptive_divergence(plans: dict, adaptive_configuration) -> tuple:
     """(differ, reason) for the adaptive-vs-stochastic pair — never a boolean that cannot be True.
 
@@ -250,7 +262,7 @@ def _adaptive_divergence(plans: dict, adaptive_configuration) -> tuple:
 
     if "adaptive_mpc" not in plans or "stochastic_mpc" not in plans:
         return None, "adaptive_mpc or stochastic_mpc was not run; there is nothing to compare"
-    if adaptive_configuration is not None and not adaptive_configuration.get("affine_active"):
+    if _adaptive_pair_is_structural(adaptive_configuration):
         return None, (
             "the adaptive arm is byte-identical to stochastic_mpc by construction "
             f"(adaptive_state={adaptive_configuration.get('adaptive_state')!r}); the comparison "
@@ -284,6 +296,11 @@ def _mode_divergence(results: dict, *, adaptive_configuration=None) -> dict:
                for s in result.weekly_setpoints]
         for mode, result in results.items()
     }
+    # the adaptive/stochastic pair is omitted entirely when the affine rule is off: the two LPs
+    # take byte-identical inputs, so a `false` there would be a property of the configuration.
+    # Reporting it next to the `null` that _adaptive_divergence emits for the SAME comparison is
+    # the reporting trap one key over, and `all_modes_identical` would reduce over it too.
+    structural = _adaptive_pair_is_structural(adaptive_configuration)
     pairs = {
         f"{a}__vs__{b}": plans[a] != plans[b]
         for a, b in (
@@ -293,7 +310,9 @@ def _mode_divergence(results: dict, *, adaptive_configuration=None) -> dict:
             ("adaptive_mpc", "stochastic_mpc"),
             ("adaptive_mpc", "deterministic_mpc"),
         )
-        if a in plans and b in plans
+        if a in plans
+        and b in plans
+        and not (structural and (a, b) == ("adaptive_mpc", "stochastic_mpc"))
     }
     stochastic = plans.get("stochastic_mpc", [])
     saturated = sum(1 for _, light, _ in stochastic if light > 0.0)
@@ -475,11 +494,35 @@ def run_stochastic_mpc_study(
         )
         result["physics_monte_carlo"] = physics
         if "monte_carlo" in result:
-            macro = result["monte_carlo"]["per_mode_mean"]
-            result["surrogate_bias"] = {
-                mode: macro[mode] - physics["per_mode_mean"][mode] for mode in macro
-            }
+            _attach_surrogate_bias(result, physics)
     return result
+
+
+def _attach_surrogate_bias(result: dict, physics: dict) -> None:
+    """Macro-minus-physics mean margin, over the modes BOTH sweeps actually measured.
+
+    The two sweeps run the same :data:`MODES`, so a mode in one and not the other is a harness
+    defect rather than a result. Taking the macro key set as gospel made it a ``KeyError`` raised
+    AFTER the whole parallel physics sweep had completed, discarding every path. The pair is
+    dropped from ``surrogate_bias`` and NAMED in ``surrogate_bias_skipped_modes`` instead: a
+    stated omission beats a crash that throws the work away, and beats a silently shorter dict
+    (which is all the bare intersection would give). ``physics['skipped_modes']`` supplies the
+    sweep's own reason when it recorded one.
+    """
+
+    macro = result["monte_carlo"]["per_mode_mean"]
+    measured = physics["per_mode_mean"]
+    reasons = physics.get("skipped_modes") or {}
+    result["surrogate_bias"] = {
+        mode: macro[mode] - measured[mode] for mode in macro if mode in measured
+    }
+    omitted = {
+        mode: reasons.get(mode, "absent from the physics sweep; no reason was recorded")
+        for mode in macro
+        if mode not in measured
+    }
+    if omitted:
+        result["surrogate_bias_skipped_modes"] = omitted
 
 
 def _mpc_monte_carlo(
