@@ -98,7 +98,13 @@ class PlanningStudyParams:
     #: sample_scenarios, so the committed plan reflects the observed season. Defaults off.
     use_weather_process: bool = False
     #: Solve the LP with affine decision rules (Plan 04-01). Defaults off.
+    #:
+    #: INDEPENDENT of ``use_weather_process``: the disturbance vectors are derived from whichever
+    #: ensemble was drawn, so all four (sampler x planner) combinations are reachable.
     affine_rule: bool = False
+    #: Restrict the affine rule to the last L regimes: regime ``r`` may react only to regimes
+    #: ``max(0, r - L) <= j < r``. ``None`` means unrestricted (the full causal history).
+    affine_lookback_regimes: int | None = None
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "PlanningStudyParams":
@@ -127,6 +133,11 @@ class PlanningStudyParams:
             ),
             use_weather_process=bool(m.get("use_weather_process", False)),
             affine_rule=bool(m.get("affine_rule", False)),
+            affine_lookback_regimes=(
+                int(m["affine_lookback_regimes"])
+                if m.get("affine_lookback_regimes") is not None
+                else None
+            ),
             horizon_days=int(m["horizon_days"]),
             regime_length_days=int(m["regime_length_days"]),
             calibration_window_days=float(m["calibration_window_days"]),
@@ -203,6 +214,10 @@ class PlanningStudyParams:
             raise ValueError("n_physics_paths must be non-negative")
         if self.n_physics_paths > self.n_realized_paths:
             raise ValueError("n_physics_paths cannot exceed n_realized_paths")
+        if self.affine_lookback_regimes is not None and self.affine_lookback_regimes <= 0:
+            raise ValueError(
+                "affine_lookback_regimes must be a positive integer or null (unrestricted)"
+            )
         if not (0.0 <= self.temperature_ar1_rho < 1.0):
             raise ValueError("temperature_ar1_rho must be in [0, 1)")
         if not self.contracts:

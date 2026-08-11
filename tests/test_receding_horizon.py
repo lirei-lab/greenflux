@@ -7,10 +7,29 @@ from greenflux.analysis.receding_horizon import (
     StepOutcome,
     WeekSetpoints,
     monte_carlo_modes,
+    raising_plan_remaining,
     run_closed_loop,
     summarize_mode_economics,
     summarize_mode_reliability,
 )
+
+
+class _StubConfiguration:
+    """Minimal stand-in for ``studies.planning_common.PlanConfiguration``.
+
+    ``monte_carlo_modes`` duck-types the configuration record (``signature`` /
+    ``static_mapping``) so that ``analysis`` keeps no dependency on ``studies``.
+    """
+
+    def __init__(self, mode, **facts):
+        self.mode = mode
+        self.facts = facts
+
+    def signature(self):
+        return (self.mode,) + tuple(sorted(self.facts.items()))
+
+    def static_mapping(self):
+        return {"mode": self.mode, **self.facts}
 
 
 def _economics():
@@ -92,7 +111,10 @@ class MonteCarloModesTest(unittest.TestCase):
 
         def make_plan_remaining(mode, path=None):
             light = 50.0 if mode != "deterministic_mpc" else 30.0
-            return lambda week, b, dd: WeekSetpoints(16.0, light, 0.0)
+            return (
+                lambda week, b, dd: WeekSetpoints(16.0, light, 0.0),
+                _StubConfiguration(mode, affine_active=mode == "adaptive_mpc"),
+            )
 
         def plan_open_loop():
             return (WeekSetpoints(16.0, 40.0, 0.0), WeekSetpoints(16.0, 40.0, 0.0))
@@ -152,6 +174,65 @@ class MonteCarloModesTest(unittest.TestCase):
             self.assertIn(mode, res.per_mode_mean)
             self.assertIn(mode, res.per_mode_std)
 
+    def test_per_mode_configuration_is_reported(self):
+        """Without this a reader of the aggregate cannot tell whether the adaptive arm was
+        conditioned, or was a duplicate of stochastic_mpc under another name."""
+
+        res = self._run([[0.6, 0.6], [0.4, 0.4]])
+        self.assertIsNotNone(res.per_mode_configuration)
+        self.assertTrue(res.per_mode_configuration["adaptive_mpc"]["affine_active"])
+        self.assertFalse(res.per_mode_configuration["stochastic_mpc"]["affine_active"])
+        # open_loop never invokes a planner, so it has no planner configuration
+        self.assertNotIn("open_loop", res.per_mode_configuration)
+
+    def test_a_mode_configured_differently_across_paths_is_refused(self):
+        """Paired paths must compare like with like, or the difference measures configuration."""
+
+        counter = {"n": 0}
+
+        def make_plan_remaining(mode, path=None):
+            counter["n"] += 1
+            return (
+                lambda week, b, dd: WeekSetpoints(16.0, 40.0, 0.0),
+                _StubConfiguration(mode, affine_active=counter["n"] > 4),
+            )
+
+        with self.assertRaisesRegex(ValueError, "configured differently across realized paths"):
+            monte_carlo_modes(
+                realized_paths=[[0.6, 0.6], [0.4, 0.4]],
+                make_step_week=lambda path: (
+                    lambda s, sp, w: StepOutcome(None, path[w], 0.0, 6.0)
+                ),
+                make_plan_remaining=make_plan_remaining,
+                plan_open_loop=lambda: (WeekSetpoints(16.0, 40.0, 0.0),) * 2,
+                economics_for_path=lambda path: _economics(),
+                n_weeks=2, initial_state=None)
+
+    def test_open_loop_is_given_a_planner_that_refuses_to_run(self):
+        """SD-6: handing open_loop a working stochastic planner is correct only while
+        run_closed_loop's dispatch holds. A stub that raises turns a future dispatch regression
+        into an error instead of a silent value_of_feedback ~ 0."""
+
+        def make_plan_remaining(mode, path=None):
+            if mode == "open_loop":
+                raise AssertionError("open_loop must not build a planner")
+            return (
+                lambda week, b, dd: WeekSetpoints(16.0, 40.0, 0.0),
+                None,
+            )
+
+        res = monte_carlo_modes(
+            realized_paths=[[0.6, 0.6]],
+            make_step_week=lambda path: (lambda s, sp, w: StepOutcome(None, path[w], 0.0, 6.0)),
+            make_plan_remaining=make_plan_remaining,
+            plan_open_loop=lambda: (WeekSetpoints(16.0, 40.0, 0.0),) * 2,
+            economics_for_path=lambda path: _economics(),
+            n_weeks=2, initial_state=None)
+        self.assertIn("open_loop", res.per_mode_mean)
+        self.assertIsNone(res.per_mode_configuration)
+        with self.assertRaisesRegex(AssertionError, "must run from the open-loop schedule"):
+            raising_plan_remaining("open_loop")(0, 0.0, 0.0)
+
 
 class AdaptiveModeReportingTest(unittest.TestCase):
     """The adaptive_mpc mode: scored by the same harness, and its divergence reported."""
@@ -184,35 +265,64 @@ class AdaptiveModeReportingTest(unittest.TestCase):
             status="ok",
         )
 
+    def _raw(self, adaptive_lights):
+        return {
+            "open_loop": self._result("open_loop", [0.0, 0.0, 0.0]),
+            "stochastic_mpc": self._result("stochastic_mpc", [40.0, 40.0, 40.0]),
+            "deterministic_mpc": self._result("deterministic_mpc", [30.0, 30.0, 30.0]),
+            "adaptive_mpc": self._result("adaptive_mpc", adaptive_lights),
+        }
+
     def test_adaptive_mpc_commits_different_plans(self):
         """R5 precondition: when the modes commit different plans, _mode_divergence says so."""
 
         from greenflux.studies.runners import _mode_divergence
 
-        raw = {
-            "open_loop": self._result("open_loop", [0.0, 0.0, 0.0]),
-            "stochastic_mpc": self._result("stochastic_mpc", [40.0, 40.0, 40.0]),
-            "deterministic_mpc": self._result("deterministic_mpc", [30.0, 30.0, 30.0]),
-            "adaptive_mpc": self._result("adaptive_mpc", [50.0, 20.0, 10.0]),
-        }
-        divergence = _mode_divergence(raw)
+        divergence = _mode_divergence(
+            self._raw([50.0, 20.0, 10.0]),
+            adaptive_configuration={"affine_active": True, "adaptive_state": "x"},
+        )
         self.assertTrue(divergence["adaptive_vs_stochastic_mpc_differ"])
+        self.assertIn("affine rule active", divergence["adaptive_vs_stochastic_mpc_reason"])
 
     def test_adaptive_identical_to_stochastic_is_reported_not_hidden(self):
         """A measured 'not yet distinct' outcome is surfaced, not silently passed."""
 
         from greenflux.studies.runners import _mode_divergence
 
-        raw = {
-            "open_loop": self._result("open_loop", [0.0, 0.0, 0.0]),
-            "stochastic_mpc": self._result("stochastic_mpc", [40.0, 40.0, 40.0]),
-            "deterministic_mpc": self._result("deterministic_mpc", [30.0, 30.0, 30.0]),
-            "adaptive_mpc": self._result("adaptive_mpc", [40.0, 40.0, 40.0]),
-        }
-        divergence = _mode_divergence(raw)
+        divergence = _mode_divergence(
+            self._raw([40.0, 40.0, 40.0]),
+            adaptive_configuration={"affine_active": True, "adaptive_state": "x"},
+        )
         self.assertFalse(divergence["adaptive_vs_stochastic_mpc_differ"])
         # the pair is still reported in plans_differ, so a reader can see it was compared
         self.assertIn("adaptive_mpc__vs__stochastic_mpc", divergence["plans_differ"])
+
+    def test_a_degenerate_adaptive_arm_reports_null_not_false(self):
+        """B2: with the affine rule inactive the adaptive arm's LP inputs are byte-identical to
+        stochastic_mpc's, so ``differ`` can never be True. Publishing ``false`` under the key the
+        Phase 4 gate publishes ``true`` for is a reporting trap; null plus a reason is not."""
+
+        from greenflux.studies.runners import _mode_divergence
+
+        divergence = _mode_divergence(
+            self._raw([40.0, 40.0, 40.0]),
+            adaptive_configuration={
+                "affine_active": False,
+                "adaptive_state": "affine_off_identical_to_stochastic_mpc",
+            },
+        )
+        self.assertIsNone(divergence["adaptive_vs_stochastic_mpc_differ"])
+        self.assertIn("by construction", divergence["adaptive_vs_stochastic_mpc_reason"])
+
+    def test_a_missing_adaptive_arm_reports_null_not_false(self):
+        from greenflux.studies.runners import _mode_divergence
+
+        raw = self._raw([40.0, 40.0, 40.0])
+        del raw["adaptive_mpc"]
+        divergence = _mode_divergence(raw)
+        self.assertIsNone(divergence["adaptive_vs_stochastic_mpc_differ"])
+        self.assertIn("nothing to compare", divergence["adaptive_vs_stochastic_mpc_reason"])
 
 
 def _offtake_economics(n_deliveries=3, quantity=0.5, tolerance=0.05):
@@ -451,7 +561,8 @@ class SharedStepWeekStateTest(unittest.TestCase):
             realized_paths=[object()],
             make_step_week=make_step_week,
             make_plan_remaining=lambda mode, p=None: (
-                lambda w, b, d: WeekSetpoints(16.0, 0.0, 0.0)
+                lambda w, b, d: WeekSetpoints(16.0, 0.0, 0.0),
+                None,
             ),
             plan_open_loop=lambda: (WeekSetpoints(16.0, 0.0, 0.0),) * 2,
             economics_for_path=lambda path: _economics(),

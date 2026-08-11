@@ -43,7 +43,9 @@
 - **Mode divergence (hard gate)**: on a reduced-horizon (28-day/4-regime) real closed loop with
   the same realized paths and seeds, adaptive_mpc (affine + conditioned ensemble) commits
   different weekly plans from stochastic_mpc (`adaptive_effective="full"` for adaptive_mpc) —
-  the value premise of Phase 4 is verified on the real plant.
+  the value premise of Phase 4 is verified on a **linear surrogate plant** (`macro_week_outcome`,
+  `n_physics_paths = 0`), not the physics plant. *(Corrected in review cycle 2 — the original
+  text said "on the real plant", contradicting this artifact's own surrogate-plant caveat.)*
 - `scenarios_sha256` = `e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065` — the
   protected baseline's hash, unchanged from the reference's recorded hash.
 - **Determinism**: every solver field (margins, per-regime levers, mode plans, status) is

@@ -30,11 +30,11 @@ from greenflux.analysis.receding_horizon import (
     StepOutcome,
     WeekSetpoints,
     monte_carlo_modes,
+    raising_plan_remaining,
     run_closed_loop,
 )
 from greenflux.analysis.stochastic_planning import (
     PlanningInputs,
-    _mean_scenario,
     solve_stochastic_plan,
     stochastic_value_metrics,
 )
@@ -57,22 +57,17 @@ from greenflux.studies.planning_common import (
     _biomass_kg_m2,
     _calibrate_macro,
     _degree_days,
-    _forecast_center,
     _initial_crop_state,
     _mean_air_temperature_c,
     _planning_forward,
-    _banked_light_mol,
     _measure_yield_response,
     _planning_inputs,
-    _remaining_offtake,
     _resolve_project,
     _resolve_weather,
     _sample_planning_scenarios,
     _build_study_unit,
     _study_calibration_profile,
-    _weather_process,
-    conditioned_state_at_week,
-    sample_conditioned_ensemble,
+    make_mode_plan_remaining,
 )
 from greenflux.studies.schema import StudyDefinition
 from greenflux.systems.greenhouse_unit import GreenhouseUnitState
@@ -242,14 +237,46 @@ def _mode_summary(result) -> dict:
     return summary
 
 
-def _mode_divergence(results: dict) -> dict:
-    """Did the three modes actually commit different plans?
+def _adaptive_divergence(plans: dict, adaptive_configuration) -> tuple:
+    """(differ, reason) for the adaptive-vs-stochastic pair — never a boolean that cannot be True.
+
+    ``adaptive_mpc`` differs from ``stochastic_mpc`` by exactly one thing: the affine rule. Both
+    arms share the sampler (``use_weather_process`` selects the conditioned ensemble for both),
+    so when the affine rule is not active the two LPs are byte-identical inputs and a ``False``
+    here is a property of the configuration, not a measurement. Reporting that ``False`` under
+    the same key the Phase 4 gate reports ``True`` for would be a reporting trap, so this returns
+    ``None`` plus the reason instead.
+    """
+
+    if "adaptive_mpc" not in plans or "stochastic_mpc" not in plans:
+        return None, "adaptive_mpc or stochastic_mpc was not run; there is nothing to compare"
+    if adaptive_configuration is not None and not adaptive_configuration.get("affine_active"):
+        return None, (
+            "the adaptive arm is byte-identical to stochastic_mpc by construction "
+            f"(adaptive_state={adaptive_configuration.get('adaptive_state')!r}); the comparison "
+            "cannot be True and is not reported as False"
+        )
+    if adaptive_configuration is None:
+        reason = "compared (planner configuration not supplied by the caller)"
+    else:
+        reason = (
+            "compared with the affine rule active "
+            f"(adaptive_state={adaptive_configuration.get('adaptive_state')!r})"
+        )
+    return plans["adaptive_mpc"] != plans["stochastic_mpc"], reason
+
+
+def _mode_divergence(results: dict, *, adaptive_configuration=None) -> dict:
+    """Did the modes in :data:`MODES` actually commit different plans?
 
     A planning objective that pays for produce drives any lever whose marginal output outsells
     its cost to saturation *regardless of the contract*, and then every mode emits the same plan
     and `value_of_stochastic_in_loop` is zero by construction rather than by physics. Nothing
     else in the result would say so, so it is reported explicitly: a study whose modes agree has
     measured its own configuration, not its control question.
+
+    ``adaptive_configuration`` is the adaptive arm's ``PlanConfiguration.to_mapping()``; supply
+    it so a structurally impossible comparison is reported as ``null``, not as ``false``.
     """
 
     plans = {
@@ -270,15 +297,12 @@ def _mode_divergence(results: dict) -> dict:
     }
     stochastic = plans.get("stochastic_mpc", [])
     saturated = sum(1 for _, light, _ in stochastic if light > 0.0)
-    adaptive_differs = (
-        "adaptive_mpc" in plans
-        and "stochastic_mpc" in plans
-        and plans["adaptive_mpc"] != plans["stochastic_mpc"]
-    )
+    adaptive_differs, adaptive_reason = _adaptive_divergence(plans, adaptive_configuration)
     return {
         "plans_differ": pairs,
         "all_modes_identical": bool(pairs) and not any(pairs.values()),
         "adaptive_vs_stochastic_mpc_differ": adaptive_differs,
+        "adaptive_vs_stochastic_mpc_reason": adaptive_reason,
         "committed_light_regimes_nonzero": saturated,
         "n_regimes": len(stochastic),
     }
@@ -345,91 +369,11 @@ def run_stochastic_mpc_study(
         )
 
     def make_plan_remaining(mode: str, path=None):
-        if mode not in ("stochastic_mpc", "deterministic_mpc", "adaptive_mpc"):
-            raise ValueError(
-                f"unknown replanning mode '{mode}'; expected one of stochastic_mpc, "
-                "deterministic_mpc, adaptive_mpc"
-            )
-        committed: list[WeekSetpoints] = []
-        # The conditioned path carries the Phase 3 weather process (built once from the full
-        # calibration season so the same sigmas govern state advance and ensemble draw).
-        process = _weather_process(p, days) if p.use_weather_process else None
-        adaptive = mode == "adaptive_mpc"
-        stochastic = mode != "deterministic_mpc"
-        # per-arm configuration — what actually ran, surfaced by _mode_summary, never silent
-        effective = {"conditioned": False, "adaptive_effective": "n/a"}
+        """The shared builder, bound to this study's belief. Returns (callable, configuration)."""
 
-        def plan_remaining(week, initial_biomass, initial_degree_days) -> WeekSetpoints:
-            remaining_days = days[week * p.regime_length_days :]
-            n_remaining = len(remaining_days)
-            disturbances = None
-            if p.use_weather_process:
-                # the conditioned ensemble: raw remaining days as the process base (the process's
-                # own offset_hat + carried deviation provide the near-term centring, resolving the
-                # _forecast_center double-count), recomputed state per replan. path=None falls
-                # back to the incumbent sampler with conditioned=False — explicit, never silent.
-                state = conditioned_state_at_week(process, days, p, week=week, path=path)
-                scenarios, disturbances, conditioned = sample_conditioned_ensemble(
-                    process, state, remaining_days, p, seed=p.seed + week, path=path
-                )
-                effective["conditioned"] = conditioned
-            else:
-                forecast_days = _forecast_center(remaining_days, path, week, p)
-                scenarios = _sample_planning_scenarios(forecast_days, p, seed=p.seed + week)
-            if not stochastic:
-                scenarios = (_mean_scenario(scenarios),)
-                # the mean-collapse cannot carry affine disturbances; _planning_inputs then
-                # deactivates affine_rule (the branch-selection rule)
-                disturbances = None
-            if adaptive:
-                # report what the adaptive mode actually used: "full" only when the affine LP,
-                # the conditioned ensemble, AND a realized path (conditioning) are all active.
-                if not p.affine_rule:
-                    effective["adaptive_effective"] = "plain_lp"
-                elif not p.use_weather_process or not effective["conditioned"]:
-                    effective["adaptive_effective"] = "incumbent_ensemble"
-                else:
-                    effective["adaptive_effective"] = "full"
-            remaining = _remaining_offtake(
-                p.contracts,
-                week=week,
-                regime_length_days=p.regime_length_days,
-                n_remaining=n_remaining,
-            )
-            inputs = _planning_inputs(
-                p,
-                coeffs,
-                scenarios,
-                n_days=n_remaining,
-                contracts=remaining,
-                cdd_required_per_contract={remaining[0].due_period: p.cdd_required},
-                initial_biomass_kg_m2=initial_biomass,
-                initial_degree_days=initial_degree_days,
-                yield_response=yield_response,
-                initial_light_mol=_banked_light_mol(
-                    days, committed,
-                    regime_length_days=p.regime_length_days,
-                    light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
-                ),
-                replan_day=week * p.regime_length_days,
-                # the branch-selection rule: affine + disturbances apply ONLY on adaptive_mpc;
-                # the other modes use the conditioned ensemble (when configured) but never affine.
-                affine_rule=p.affine_rule if adaptive else False,
-                scenario_disturbances=disturbances if adaptive else None,
-            )
-            plan = solve_stochastic_plan(inputs)
-            setpoints = WeekSetpoints(
-                temperature_c=plan.temperature_c[0] if plan.temperature_c else p.min_temperature_c,
-                light_w_m2=plan.light_w_m2[0] if plan.light_w_m2 else 0.0,
-                co2_ppm=plan.co2_ppm[0] if plan.co2_ppm else 0.0,
-            )
-            committed.append(setpoints)
-            return setpoints
-
-        # record the per-arm configuration so callers can report whether the process was active
-        # and what the adaptive mode actually used (never silently assumed).
-        plan_remaining.effective = effective
-        return plan_remaining
+        return make_mode_plan_remaining(
+            p, coeffs, days, mode=mode, path=path, yield_response=yield_response
+        )
 
     def plan_open_loop():
         scenarios = _sample_planning_scenarios(days, p, seed=p.seed)
@@ -461,10 +405,14 @@ def run_stochastic_mpc_study(
 
     modes = {}
     raw = {}
+    configurations = {}
     for mode in MODES:
-        plan_builder = make_plan_remaining(
-            "stochastic_mpc" if mode == "open_loop" else mode
-        )
+        if mode == "open_loop":
+            plan_builder, configuration = raising_plan_remaining(mode), None
+        else:
+            # this arm plans from the study's own belief with no realized path: the conditioned
+            # process cannot advance, which the configuration records explicitly.
+            plan_builder, configuration = make_plan_remaining(mode, None)
         r = run_closed_loop(
             mode=mode,
             n_weeks=n_weeks,
@@ -476,10 +424,11 @@ def run_stochastic_mpc_study(
         )
         raw[mode] = r
         modes[mode] = _mode_summary(r)
-        # surface what actually ran (conditioned / adaptive_effective) per arm — never silent,
-        # so a path=None arm cannot be misreported as fully adaptive.
-        if hasattr(plan_builder, "effective"):
-            modes[mode]["plan_configuration"] = dict(plan_builder.effective)
+        # surface what actually ran per arm — never silent, so a path=None arm cannot be
+        # misreported as fully adaptive, and a degenerate comparison is reported as null.
+        if configuration is not None:
+            configurations[mode] = configuration.to_mapping()
+            modes[mode]["plan_configuration"] = configurations[mode]
 
     vof = modes["stochastic_mpc"]["realized_margin"] - modes["open_loop"]["realized_margin"]
     vos = (
@@ -491,7 +440,9 @@ def run_stochastic_mpc_study(
             "modes": modes,
             "value_of_feedback": vof,
             "value_of_stochastic_in_loop": vos,
-            "mode_divergence": _mode_divergence(raw),
+            "mode_divergence": _mode_divergence(
+                raw, adaptive_configuration=configurations.get("adaptive_mpc")
+            ),
         },
         "coefficients": {"biomass_kg_per_light_mol": coeffs.biomass_kg_per_light_mol},
     }
@@ -561,8 +512,8 @@ def _mpc_monte_carlo(
             lo = week * p.regime_length_days
             hi = lo + p.regime_length_days
             if week == 0:
-                # monte_carlo_modes builds ONE step_week per path and reuses it for all three
-                # modes, so this cumulative state must reset when a season restarts; carrying it
+                # monte_carlo_modes builds ONE step_week per path and reuses it for every mode in
+                # MODES, so this cumulative state must reset when a season restarts; carrying it
                 # across modes starves every mode after the first
                 banked["light_mol"] = 0.0
                 banked["yield_kg_m2"] = 0.0
@@ -627,13 +578,16 @@ def _mpc_monte_carlo(
         "stochastic_win_rate": mc.stochastic_win_rate,
         "per_mode_economics": mc.per_mode_economics,
         "per_mode_reliability": mc.per_mode_reliability,
+        # HOW each arm was planned (conditioned? affine actually active?) — without this a reader
+        # of the aggregate cannot tell the adaptive arm from a duplicate of stochastic_mpc
+        "per_mode_configuration": mc.per_mode_configuration,
     }
 
 
 def _run_cross_season(
     p, project, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining, data_root
 ) -> dict:
-    """Execute the three modes on an UNSEEN season while the planner keeps its own belief.
+    """Execute every mode in :data:`MODES` on an UNSEEN season, planner belief unchanged.
 
     Calibration and the planner's scenarios come from the calibration season (``days``); only the
     plant is driven by ``evaluation_forcing_source``. This is the out-of-sample seasonal test:
@@ -701,9 +655,10 @@ def _run_cross_season(
     )
     modes = {}
     for mode in MODES:
-        plan_builder = make_plan_remaining(
-            "stochastic_mpc" if mode == "open_loop" else mode
-        )
+        if mode == "open_loop":
+            plan_builder, configuration = raising_plan_remaining(mode), None
+        else:
+            plan_builder, configuration = make_plan_remaining(mode, None)
         r = run_closed_loop(
             mode=mode,
             n_weeks=n_weeks,
@@ -714,8 +669,8 @@ def _run_cross_season(
             **economics,
         )
         modes[mode] = _mode_summary(r)
-        if hasattr(plan_builder, "effective"):
-            modes[mode]["plan_configuration"] = dict(plan_builder.effective)
+        if configuration is not None:
+            modes[mode]["plan_configuration"] = configuration.to_mapping()
     return {
         "evaluation_forcing_source": p.evaluation_forcing_source,
         "modes": modes,

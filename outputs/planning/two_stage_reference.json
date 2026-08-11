@@ -1,6 +1,38 @@
 {
   "affine_rule": false,
+  "capture_commit": "4cbd35f4ed295c1bdf070db2fc4c3b53e7230a66",
   "captured": "pre-Phase-4 (before any stochastic_planning.py edit); coefficients repaired 2026-08-07 by full-pipeline re-capture to record the 4th field heating_offset_c_per_light_w (Task 0 recorded only 3 of 4; margin/plan bit-for-bit unchanged)",
+  "coefficient_fit": {
+    "base_temperature_c": 10.0,
+    "boiler_efficiency": 0.9,
+    "calibration_dt_s": 900.0,
+    "calibration_light_w_m2": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      60.0,
+      120.0
+    ],
+    "calibration_profile": "measured_replay_physical",
+    "calibration_setpoints_c": [
+      16.0,
+      18.0,
+      20.0,
+      22.0,
+      18.0,
+      18.0
+    ],
+    "calibration_window_days": 30.0,
+    "calibration_windows": 2,
+    "fitter": "greenflux.analysis.planning_surrogate.fit_macro_coefficients",
+    "forward_solver": "ivp",
+    "function": "greenflux.studies.planning_common._calibrate_macro",
+    "heating_offset_search_grid": "numpy.arange(0.0, 0.3001, 0.001)",
+    "rated_heat_w_m2": 300.0,
+    "unit_builder": "greenflux.studies.planning_common._build_study_unit",
+    "window_selection": "warmest calibration_window_days window, plus the coldest when calibration_windows > 1; observations pooled before the fit"
+  },
   "coefficients": {
     "biomass_kg_per_co2_ppm": 0.0,
     "biomass_kg_per_light_mol": 0.0001455900525388776,
@@ -13,9 +45,27 @@
     "light_w_m2": 88.37273591287662,
     "temperature_c": 16.0
   },
+  "forcing": {
+    "aggregation": "greenflux.analysis.scenarios.aggregate_weather_to_periods",
+    "data_root": "data/raw",
+    "days_sha256": "ebb58392d147a74e1143188f534d2f7f15123b6c440b5146d03d598c1bce37fe",
+    "first_record_time_s": 0.0,
+    "last_record_time_s": 9676800.0,
+    "n_days": 112,
+    "n_weather_records": 32239,
+    "period_days": 1.0,
+    "project_first_case_forcing_source": "greenlight:LED",
+    "projects_root": "projects",
+    "resolver": "greenflux.studies.planning_common._resolve_weather",
+    "site_weather_source": "greenlight_led_hps",
+    "start_day_offset": 0,
+    "study_forcing_source": null
+  },
+  "generated_by": "examples/capture_two_stage_reference.py",
   "n_days": 112,
   "n_regimes": 112,
   "n_scenarios": 20,
+  "objective": "cost_and_penalty",
   "plan_co2_ppm": [
     0.0,
     0.0,
@@ -362,8 +412,18 @@
   "regime_length_days": 1,
   "scenario_disturbances": null,
   "seed": 7,
+  "settlement": "cumulative_offtake",
+  "sha256": "c86b433fa7619864edb5129aa766de61da9304473ab33d9ef4bec11941ee7a62",
   "sha256_scenarios_py": "e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065",
   "sha256_stochastic_planning_py": "5ade2d2410b099df684807a3e91b30af7488f225537fa62e1c17d185a217b477",
   "status": "optimal",
-  "study_id": "offtake_two_layer"
+  "study": "studies/offtake_two_layer/study.json",
+  "study_id": "offtake_two_layer",
+  "units": {
+    "coefficients": "gas_kwh_per_degreeday_m2: kWh/(degree-day.m^2); biomass_kg_per_light_mol: kg/(mol/m^2); biomass_kg_per_co2_ppm: kg/(m^2.ppm.day); heating_offset_c_per_light_w: degC per W/m^2 of lamp power",
+    "expected_margin": "currency/m^2 over the 112-day horizon under the study's 'cost_and_penalty' objective (resource cost + off-take penalty, no revenue term), so it is negative; prices are in studies/offtake_two_layer/study.json",
+    "plan_co2_ppm": "ppm above ambient, one value per 1-day regime",
+    "plan_light_w_m2": "W/m^2 supplemental lamp power, one value per 1-day regime",
+    "plan_temperature_c": "degrees Celsius, one value per 1-day regime"
+  }
 }

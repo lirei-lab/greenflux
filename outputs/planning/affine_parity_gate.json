@@ -1,146 +1,2851 @@
 {
   "adaptive_vs_stochastic_mpc_differ": {
-    "closed_loop_days": 28,
-    "closed_loop_regime_days": 7,
+    "claim": "there EXISTS a real-instance closed-loop configuration on which the adaptive_mpc branch commits a different plan from stochastic_mpc",
+    "claim_type": "structural_existence",
     "differ": true,
-    "mode_effective": {
-      "adaptive_mpc": {
-        "adaptive_effective": "full",
-        "conditioned": true
-      },
-      "stochastic_mpc": {
-        "adaptive_effective": "n/a",
-        "conditioned": true
-      }
-    },
-    "mode_plans": {
+    "distinct_configurations": {
       "adaptive_mpc": [
-        [
-          [
-            16.0,
-            29.020171,
-            -0.0
-          ],
-          [
-            16.0,
-            5.648852,
-            -0.0
-          ],
-          [
-            16.0,
-            59.597863,
-            -0.0
-          ],
-          [
-            16.0,
-            28.239635,
-            -0.0
-          ]
-        ],
-        [
-          [
-            16.0,
-            29.020171,
-            -0.0
-          ],
-          [
-            16.0,
-            14.8124,
-            -0.0
-          ],
-          [
-            16.0,
-            47.268538,
-            -0.0
-          ],
-          [
-            16.0,
-            25.380189,
-            -0.0
-          ]
-        ]
+        {
+          "configuration": {
+            "adaptive_state": "affine_on_conditioned_ensemble",
+            "affine_active": true,
+            "affine_requested": true,
+            "conditioned": true,
+            "ensemble": "conditioned_process",
+            "ensemble_fallback_reason": null,
+            "mode": "adaptive_mpc"
+          },
+          "n_paths": 2
+        }
       ],
       "stochastic_mpc": [
-        [
-          [
-            16.0,
-            29.802763,
-            0.0
-          ],
-          [
-            16.0,
-            6.027202,
-            0.0
-          ],
-          [
-            16.0,
-            62.990186,
-            0.0
-          ],
-          [
-            16.0,
-            23.686371,
-            0.0
-          ]
-        ],
-        [
-          [
-            16.0,
-            29.802763,
-            0.0
-          ],
-          [
-            16.0,
-            15.72233,
-            0.0
-          ],
-          [
-            16.0,
-            51.507246,
-            0.0
-          ],
-          [
-            16.0,
-            20.481912,
-            0.0
-          ]
-        ]
+        {
+          "configuration": {
+            "adaptive_state": "n/a",
+            "affine_active": false,
+            "affine_requested": true,
+            "conditioned": true,
+            "ensemble": "conditioned_process",
+            "ensemble_fallback_reason": null,
+            "mode": "stochastic_mpc"
+          },
+          "n_paths": 2
+        }
       ]
     },
-    "n_realized_paths": 2
+    "independent_weeks_per_path": [
+      3,
+      3
+    ],
+    "informative_weeks_note": "week 0 is committed before any realized day has been observed, so it is identical across both paths within each mode. The two paths therefore supply independent_weeks_per_path independent weeks each, not n_weeks each \u2014 the evidence base is smaller than the plan tables make it look.",
+    "lookback_regimes": 2,
+    "n_weeks": 4,
+    "noise_control_reason": "an exact deterministic tuple inequality between runs that share paths, seeds, ensembles and planner and differ in exactly one factor (affine_rule), so n=2 is adequate for an existence claim. It is a boolean plan inequality on the 28-day instance and is dimensionally incomparable with any currency/m^2 noise floor on the 112-day instance; the previous caveat asserting that comparison is withdrawn.",
+    "noise_control_required": false,
+    "paired_realized_margin_difference": {
+      "definition": "adaptive_mpc minus stochastic_mpc, path by path",
+      "max": 0.01665216366131972,
+      "mean": 0.005483744898589826,
+      "min": -0.005684673864140066,
+      "n": 2,
+      "note": "n=2 on a substituted 28-day instance: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference.",
+      "sd": 0.015794529284514757,
+      "se": 0.011168418762729893,
+      "values": [
+        -0.005684673864140066,
+        0.01665216366131972
+      ]
+    },
+    "per_path": {
+      "adaptive_mpc": [
+        {
+          "configuration": {
+            "adaptive_state": "affine_on_conditioned_ensemble",
+            "affine_active": true,
+            "affine_requested": true,
+            "conditioned": true,
+            "ensemble": "conditioned_process",
+            "ensemble_fallback_reason": null,
+            "mode": "adaptive_mpc"
+          },
+          "configuration_signature": [
+            "adaptive_mpc",
+            "conditioned_process",
+            true,
+            true,
+            true,
+            "affine_on_conditioned_ensemble",
+            null
+          ],
+          "delivered_kg_m2": 0.06030905842527205,
+          "economics": {
+            "co2_cost": 0.0,
+            "gas_cost": 0.3622051968448961,
+            "light_cost": 1.011963619654787,
+            "margin": 4.355191733901162,
+            "penalty": 0.0,
+            "resource_cost": 1.374168816499683,
+            "revenue": 5.729360550400845
+          },
+          "first_regime_channel_spread": [
+            [
+              0.8664011047611255,
+              1.7573361111365764,
+              0.25062242773671006
+            ],
+            [
+              0.9071297792052121,
+              1.2912691252689763,
+              0.3966358156583986
+            ],
+            [
+              0.7762901248197615,
+              1.2575240448820684,
+              0.3129587208752993
+            ],
+            [
+              0.8145226788228452,
+              0.8069849121024203,
+              0.2851440604053751
+            ]
+          ],
+          "path_index": 0,
+          "plan": [
+            [
+              16.0,
+              28.158858,
+              -0.0
+            ],
+            [
+              16.0,
+              5.646082,
+              -0.0
+            ],
+            [
+              16.0,
+              59.605801,
+              -0.0
+            ],
+            [
+              16.0,
+              27.061119,
+              -0.0
+            ]
+          ],
+          "realized_biomass_kg_m2": 0.06030905842527205,
+          "realized_gas_kwh_m2": 6.036753280748268,
+          "realized_margin": 4.355191733901162,
+          "replans": [
+            {
+              "affine_active": true,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.8664011047611255,
+                1.4256949159216001,
+                0.25062242773671006
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 4,
+              "n_scenarios": 20,
+              "week": 0
+            },
+            {
+              "affine_active": true,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 3,
+              "n_scenarios": 20,
+              "week": 1
+            },
+            {
+              "affine_active": true,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.7762901248197615,
+                0.6281741645890289,
+                0.3129587208752993
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 2,
+              "n_scenarios": 20,
+              "week": 2
+            },
+            {
+              "affine_active": true,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 1,
+              "n_scenarios": 20,
+              "week": 3
+            }
+          ],
+          "shortfall_kg_m2": 0.0
+        },
+        {
+          "configuration": {
+            "adaptive_state": "affine_on_conditioned_ensemble",
+            "affine_active": true,
+            "affine_requested": true,
+            "conditioned": true,
+            "ensemble": "conditioned_process",
+            "ensemble_fallback_reason": null,
+            "mode": "adaptive_mpc"
+          },
+          "configuration_signature": [
+            "adaptive_mpc",
+            "conditioned_process",
+            true,
+            true,
+            true,
+            "affine_on_conditioned_ensemble",
+            null
+          ],
+          "delivered_kg_m2": 0.06078133764508039,
+          "economics": {
+            "co2_cost": 0.0,
+            "gas_cost": 0.18379550157917404,
+            "light_cost": 0.9426093810329922,
+            "margin": 4.647822193670471,
+            "penalty": 0.0,
+            "resource_cost": 1.1264048826121662,
+            "revenue": 5.774227076282637
+          },
+          "first_regime_channel_spread": [
+            [
+              0.8664011047611255,
+              1.7573361111365764,
+              0.25062242773671006
+            ],
+            [
+              0.9071297792052119,
+              1.291975638529256,
+              0.3966358156583986
+            ],
+            [
+              0.7762901248197617,
+              1.2967390959667007,
+              0.3129587208752993
+            ],
+            [
+              0.814522678822846,
+              0.8815569077688309,
+              0.2851440604053751
+            ]
+          ],
+          "path_index": 1,
+          "plan": [
+            [
+              16.0,
+              28.158858,
+              -0.0
+            ],
+            [
+              16.0,
+              12.974459,
+              -0.0
+            ],
+            [
+              16.0,
+              46.442969,
+              -0.0
+            ],
+            [
+              16.0,
+              24.639117,
+              -0.0
+            ]
+          ],
+          "realized_biomass_kg_m2": 0.06078133764508039,
+          "realized_gas_kwh_m2": 3.0632583596529006,
+          "realized_margin": 4.647822193670471,
+          "replans": [
+            {
+              "affine_active": true,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.8664011047611255,
+                1.4256949159216001,
+                0.25062242773671006
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 4,
+              "n_scenarios": 20,
+              "week": 0
+            },
+            {
+              "affine_active": true,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 3,
+              "n_scenarios": 20,
+              "week": 1
+            },
+            {
+              "affine_active": true,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.7762901248197617,
+                0.6477633581751564,
+                0.3129587208752993
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 2,
+              "n_scenarios": 20,
+              "week": 2
+            },
+            {
+              "affine_active": true,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 1,
+              "n_scenarios": 20,
+              "week": 3
+            }
+          ],
+          "shortfall_kg_m2": 0.0
+        }
+      ],
+      "stochastic_mpc": [
+        {
+          "configuration": {
+            "adaptive_state": "n/a",
+            "affine_active": false,
+            "affine_requested": true,
+            "conditioned": true,
+            "ensemble": "conditioned_process",
+            "ensemble_fallback_reason": null,
+            "mode": "stochastic_mpc"
+          },
+          "configuration_signature": [
+            "stochastic_mpc",
+            "conditioned_process",
+            true,
+            true,
+            false,
+            "n/a",
+            null
+          ],
+          "delivered_kg_m2": 0.06030905842527205,
+          "economics": {
+            "co2_cost": 0.0,
+            "gas_cost": 0.35652052298075654,
+            "light_cost": 1.0119636196547872,
+            "margin": 4.360876407765302,
+            "penalty": 0.0,
+            "resource_cost": 1.3684841426355439,
+            "revenue": 5.729360550400845
+          },
+          "first_regime_channel_spread": [
+            [
+              0.8664011047611255,
+              1.7573361111365764,
+              0.25062242773671006
+            ],
+            [
+              0.9071297792052121,
+              1.2912691252689763,
+              0.3966358156583986
+            ],
+            [
+              0.7762901248197615,
+              1.2575240448820684,
+              0.3129587208752993
+            ],
+            [
+              0.8145226788228452,
+              0.8069849121024203,
+              0.2851440604053751
+            ]
+          ],
+          "path_index": 0,
+          "plan": [
+            [
+              16.0,
+              29.802763,
+              0.0
+            ],
+            [
+              16.0,
+              5.908465,
+              0.0
+            ],
+            [
+              16.0,
+              62.899904,
+              0.0
+            ],
+            [
+              16.0,
+              21.860728,
+              0.0
+            ]
+          ],
+          "realized_biomass_kg_m2": 0.06030905842527205,
+          "realized_gas_kwh_m2": 5.942008716345942,
+          "realized_margin": 4.360876407765302,
+          "replans": [
+            {
+              "affine_active": false,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.8664011047611255,
+                1.4256949159216001,
+                0.25062242773671006
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 4,
+              "n_scenarios": 20,
+              "week": 0
+            },
+            {
+              "affine_active": false,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 3,
+              "n_scenarios": 20,
+              "week": 1
+            },
+            {
+              "affine_active": false,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.7762901248197615,
+                0.6281741645890289,
+                0.3129587208752993
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 2,
+              "n_scenarios": 20,
+              "week": 2
+            },
+            {
+              "affine_active": false,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 1,
+              "n_scenarios": 20,
+              "week": 3
+            }
+          ],
+          "shortfall_kg_m2": 0.0
+        },
+        {
+          "configuration": {
+            "adaptive_state": "n/a",
+            "affine_active": false,
+            "affine_requested": true,
+            "conditioned": true,
+            "ensemble": "conditioned_process",
+            "ensemble_fallback_reason": null,
+            "mode": "stochastic_mpc"
+          },
+          "configuration_signature": [
+            "stochastic_mpc",
+            "conditioned_process",
+            true,
+            true,
+            false,
+            "n/a",
+            null
+          ],
+          "delivered_kg_m2": 0.06078133764508039,
+          "economics": {
+            "co2_cost": 0.0,
+            "gas_cost": 0.20044766524049337,
+            "light_cost": 0.942609381032992,
+            "margin": 4.631170030009152,
+            "penalty": 0.0,
+            "resource_cost": 1.1430570462734853,
+            "revenue": 5.774227076282637
+          },
+          "first_regime_channel_spread": [
+            [
+              0.8664011047611255,
+              1.7573361111365764,
+              0.25062242773671006
+            ],
+            [
+              0.9071297792052119,
+              1.291975638529256,
+              0.3966358156583986
+            ],
+            [
+              0.7762901248197617,
+              1.2967390959667007,
+              0.3129587208752993
+            ],
+            [
+              0.814522678822846,
+              0.8815569077688309,
+              0.2851440604053751
+            ]
+          ],
+          "path_index": 1,
+          "plan": [
+            [
+              16.0,
+              29.802763,
+              0.0
+            ],
+            [
+              16.0,
+              13.962864,
+              0.0
+            ],
+            [
+              16.0,
+              51.286874,
+              0.0
+            ],
+            [
+              16.0,
+              17.162902,
+              0.0
+            ]
+          ],
+          "realized_biomass_kg_m2": 0.06078133764508039,
+          "realized_gas_kwh_m2": 3.34079442067489,
+          "realized_margin": 4.631170030009152,
+          "replans": [
+            {
+              "affine_active": false,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.8664011047611255,
+                1.4256949159216001,
+                0.25062242773671006
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 4,
+              "n_scenarios": 20,
+              "week": 0
+            },
+            {
+              "affine_active": false,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 3,
+              "n_scenarios": 20,
+              "week": 1
+            },
+            {
+              "affine_active": false,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.7762901248197617,
+                0.6477633581751564,
+                0.3129587208752993
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 2,
+              "n_scenarios": 20,
+              "week": 2
+            },
+            {
+              "affine_active": false,
+              "conditioned": true,
+              "first_degenerate_regime": null,
+              "min_channel_spread": [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ],
+              "n_degenerate_regimes": 0,
+              "n_regimes": 1,
+              "n_scenarios": 20,
+              "week": 3
+            }
+          ],
+          "shortfall_kg_m2": 0.0
+        }
+      ]
+    },
+    "planner_builder": "greenflux.studies.planning_common.make_mode_plan_remaining",
+    "planner_builder_note": "the SHIPPED builder, shared with studies.runners and studies.mpc_physics_sweep. The previous gate carried a private copy that had already drifted from both harness copies (it never called _forecast_center), so the shipped adaptive branch was proven by a copy of itself",
+    "week0_identical_across_paths": {
+      "adaptive_mpc": true,
+      "stochastic_mpc": true
+    },
+    "weeks_where_the_modes_differ_per_path": [
+      4,
+      4
+    ]
+  },
+  "affine_lookback_sweep": {
+    "1": {
+      "b_norm_frobenius": 218.74728535383116,
+      "expected_margin": -21.30637311756893,
+      "first_saturated_regime": null,
+      "lever_spread_max_abs": 87.26859858737745,
+      "lookback_regimes": 1,
+      "max_masked_columns": 3,
+      "n_regimes": 112,
+      "n_rule_coefficients_per_lever": 333,
+      "n_saturated_regimes": 0,
+      "relaxation_gap_in_sample": 1.514129720181991,
+      "status": "optimal"
+    },
+    "14": {
+      "b_norm_frobenius": 932.670058571076,
+      "expected_margin": -21.147242829697937,
+      "first_saturated_regime": 9,
+      "lever_spread_max_abs": 93.47821603122148,
+      "lookback_regimes": 14,
+      "max_masked_columns": 42,
+      "n_regimes": 112,
+      "n_rule_coefficients_per_lever": 4389,
+      "n_saturated_regimes": 103,
+      "relaxation_gap_in_sample": 1.673260008052985,
+      "status": "optimal"
+    },
+    "2": {
+      "b_norm_frobenius": 220.30604986211068,
+      "expected_margin": -21.189068915924665,
+      "first_saturated_regime": null,
+      "lever_spread_max_abs": 87.01448156452832,
+      "lookback_regimes": 2,
+      "max_masked_columns": 6,
+      "n_regimes": 112,
+      "n_rule_coefficients_per_lever": 663,
+      "n_saturated_regimes": 0,
+      "relaxation_gap_in_sample": 1.6314339218262575,
+      "status": "optimal"
+    },
+    "7": {
+      "b_norm_frobenius": 427.5848756926645,
+      "expected_margin": -21.14729332580451,
+      "first_saturated_regime": null,
+      "lever_spread_max_abs": 93.8264725895349,
+      "lookback_regimes": 7,
+      "max_masked_columns": 21,
+      "n_regimes": 112,
+      "n_rule_coefficients_per_lever": 2268,
+      "n_saturated_regimes": 0,
+      "relaxation_gap_in_sample": 1.6732095119464105,
+      "status": "optimal"
+    },
+    "None": {
+      "b_norm_frobenius": 799.178356921184,
+      "expected_margin": -21.14724282969794,
+      "first_saturated_regime": 9,
+      "lever_spread_max_abs": 93.47821603122163,
+      "lookback_regimes": null,
+      "max_masked_columns": 333,
+      "n_regimes": 112,
+      "n_rule_coefficients_per_lever": 18648,
+      "n_saturated_regimes": 103,
+      "relaxation_gap_in_sample": 1.6732600080529814,
+      "status": "optimal"
+    }
   },
   "affine_on_zero_equals_off": {
+    "b_norm_frobenius": 0.0,
     "equal": true,
-    "max_deviation_vs_off": 0.0
+    "lookback_regimes": null,
+    "max_deviation_vs_off": 0.0,
+    "status": "optimal",
+    "tolerance": 1e-06
+  },
+  "affine_relaxation_gap_in_sample": {
+    "compared_to_noise_floor": false,
+    "interpretation": "B = 0 is feasible, so the affine feasible set is a strict superset of the two-stage one and this gap is >= 0 for every instance and every seed. Its SIGN therefore carries no information, and comparing it to an RNG noise floor is a category error (the noise floor is a two-sided sampling spread; this is a one-sided relaxation bound). It UPPER-BOUNDS the in-sample value of the rule. It also values a policy the closed loop does not run: only the intercept a_0 is ever committed. The out_of_sample arm replaces it as the headline.",
+    "lookback_regimes": 2,
+    "non_negative_by_construction": true,
+    "renamed_from": "affine_on_vs_off_same_ensemble_margin_delta",
+    "unrestricted_value": 1.6732600080529814,
+    "value": 1.6314339218262575
   },
   "affine_stays_lp": {
-    "b_norm_frobenius": 803.9326788929799,
+    "b_norm_frobenius": 220.30604986211068,
+    "b_norm_frobenius_identified": false,
+    "b_norm_frobenius_note": "||B|| is NOT identified at a degenerate optimum: the unrestricted fit moved from 803.9326788929799 to 799.1784 at a bit-identical objective when the formulation was restructured. Use lever_spread_max_abs, which is a function of the realized policy rather than of the basis the solver landed on.",
     "deterministic": true,
-    "expected_margin": -21.14724282969794,
+    "expected_margin": -21.189068915924665,
+    "first_saturated_regime": null,
+    "lever_spread_max_abs": 87.01448156452832,
+    "lookback_regimes": 2,
+    "n_rule_coefficients_per_lever": 663,
+    "n_saturated_regimes": 0,
     "optimal": true,
-    "status": "optimal",
-    "wall_s": 94.18568277359009
+    "status": "optimal"
   },
   "caveats": [
-    "1. The gate runs at the study's own n_scenarios and a reduced closed-loop horizon (28 days, 4 regimes) for tractability; it proves correctness and parity, not the VALUE of the adaptive mode \u2014 that is Phase 5 (R6) on the full configuration.",
-    "2. adaptive_vs_stochastic_mpc_differ is a hard gate: a false here is a BLOCKED verdict with escalation, because the phase's value premise ('the mechanism changes the committed plan') would be unverified on the real plant.",
-    "3. The day-0 persistence point (Phase 3) means the adaptive mode's near-term ensemble has ~zero cross-scenario temperature variance at n_observed>0 under skill; committed week-0 setpoints are a declared lower bound, not measured near-term certainty.",
-    "4. The two-stage reference (two_stage_reference.json, Plan 04-01) is the recorded pre-Phase-4 baseline; if the instance or the LP changes, two_stage_off_stable fails and the reference must be regenerated deliberately, not silently. The reference now records ALL four MacroCoefficients fields (Task 0 dropped heating_offset_c_per_light_w = 0.094; reconstructing it as 0.0 changed the solve from -22.82 to -29.88 \u2014 repaired by a deterministic full-pipeline re-capture, margin/plan bit-for-bit unchanged).",
-    "5. The controlled arms isolate the LP (affine) and ensemble contributions from RNG noise; the reported differ is only meaningful above the rng_noise_baseline.",
-    "6. The 4.7% target and the season-sigma sensitivity are unchanged from Plan 03-02; this gate does not re-open them.",
-    "7. The gate uses the recorded pre-Phase-4 coefficients (not a fresh simulator calibration) and a linear surrogate plant in the closed loop; the full measured yield response is Phase 5's configuration.",
-    "8. Determinism: every solver field (margins, per-regime levers, mode plans, status) is byte-identical across runs; only the ``wall_s`` timing fields vary run to run (wall-clock noise, not solver nondeterminism)."
+    "1. This is a correctness/parity gate at the study's own n_scenarios and a REDUCED, SUBSTITUTED closed-loop instance (28 days, 4 regimes, one 0.06 kg/m^2 delivery in place of the study's nine of 0.045 \u2014 an 85% cut and a different delivery structure, fully serialized under provenance.closed_loop_reduced_config). It proves correctness and parity, not the VALUE of the adaptive mode; that is Phase 5 (R6).",
+    "2. adaptive_vs_stochastic_mpc_differ is a STRUCTURAL EXISTENCE claim, not a measurement. The 28-day instance was probed for divergence before its cdd_required and contracts were fixed, which is selection on the outcome under test; it licenses 'there exists an instance where the mechanism changes the committed plan' and nothing stronger. It is a boolean plan inequality and needs no noise control.",
+    "3. The day-0 persistence point (Phase 3) bounds the adaptive mode's near-term hedging. The week-0 cross-scenario spread is now RECORDED under week_zero_spread rather than asserted \u2014 on both instances, because the closed loop's 7-day regime 0 is a weekly mean in which the day-0 collapse is invisible; the daily-regime instance is where it shows.",
+    "4. The two-stage reference is the recorded pre-Phase-4 baseline. It now carries a self-hash over its canonical serialization, the capture commit, the weather-series hash and the coefficient-fit inputs, and the gate verifies all of them (plus the pinned pre-Phase-4 stochastic_planning.py blob) BEFORE reading the coefficients it then asserts the margin against. Regenerate it only with examples/capture_two_stage_reference.py.",
+    "5. affine_relaxation_gap_in_sample is NON-NEGATIVE BY CONSTRUCTION (B=0 is feasible), so its sign carries no information and it is deliberately NOT compared against the RNG noise floor \u2014 that comparison is a category error and the previous artifact's caveat asserting it is withdrawn. It upper-bounds the IN-SAMPLE value of the rule and values a policy the closed loop does not run (only a_0 is committed). The out_of_sample arm is the headline: the unrestricted rule LOSES to the two-stage plan out of sample.",
+    "6. Rank saturation (affine_regressor_ranks) is RECORDED but is NOT the gating criterion. It flags only the extreme end of the sweep, while the in-sample gain is monotone in the lookback and therefore ranks the candidates in the wrong order. An unsaturated lookback can still carry a large overfit gap, so a gate asserting only 'no regime saturated' would accept a configuration that generalizes poorly. Read out_of_sample.overfit_gap_in_sample_minus_out_of_sample instead.",
+    "7. The noise floor is a 12-seed replicate set with its full pairwise-|delta| distribution, superseding the previous n=1 baseline. The ensemble arm is a SEED-PAIRED difference over that same replicate set, on a path drawn from the study's own sampler, swept over conditioning depth \u2014 the previous single point varied sampler, seed, path construction and depth simultaneously.",
+    "8. The closed loop runs a LINEAR SURROGATE plant (macro_week_outcome, n_physics_paths = 0) and the recorded pre-Phase-4 coefficients, NOT the simulator. Any statement about 'the real plant' from this artifact would be wrong; the full measured yield response is Phase 5's configuration.",
+    "9. Determinism: every solver field is reproducible across runs on THIS solver build and host; all wall-clock content lives under the top-level 'timing_s' key, which the byte-identity check removes. The claim is not backend-portable: the observed cross-solver objective spread is 1.9e-06, which exceeds REFERENCE_TOLERANCE = 1e-06.",
+    "10. The '4.7% target' and the season-sigma sensitivity are unchanged from Plan 03-02 and are a DIFFERENT quantity from any percentage computed here; this gate does not re-open them."
   ],
-  "controlled_arms": {
-    "affine_on_vs_off_same_ensemble_margin_delta": 1.6732600080529814,
-    "conditioned_vs_incumbent_same_planner_margin_delta": 0.31259332250358796,
-    "rng_noise_baseline_margin_delta": 0.8112272796201907
+  "closed_loop_by_lookback": {
+    "L2": {
+      "claim": "there EXISTS a real-instance closed-loop configuration on which the adaptive_mpc branch commits a different plan from stochastic_mpc",
+      "claim_type": "structural_existence",
+      "differ": true,
+      "distinct_configurations": {
+        "adaptive_mpc": [
+          {
+            "configuration": {
+              "adaptive_state": "affine_on_conditioned_ensemble",
+              "affine_active": true,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "adaptive_mpc"
+            },
+            "n_paths": 2
+          }
+        ],
+        "stochastic_mpc": [
+          {
+            "configuration": {
+              "adaptive_state": "n/a",
+              "affine_active": false,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "stochastic_mpc"
+            },
+            "n_paths": 2
+          }
+        ]
+      },
+      "independent_weeks_per_path": [
+        3,
+        3
+      ],
+      "informative_weeks_note": "week 0 is committed before any realized day has been observed, so it is identical across both paths within each mode. The two paths therefore supply independent_weeks_per_path independent weeks each, not n_weeks each \u2014 the evidence base is smaller than the plan tables make it look.",
+      "lookback_regimes": 2,
+      "n_weeks": 4,
+      "noise_control_reason": "an exact deterministic tuple inequality between runs that share paths, seeds, ensembles and planner and differ in exactly one factor (affine_rule), so n=2 is adequate for an existence claim. It is a boolean plan inequality on the 28-day instance and is dimensionally incomparable with any currency/m^2 noise floor on the 112-day instance; the previous caveat asserting that comparison is withdrawn.",
+      "noise_control_required": false,
+      "paired_realized_margin_difference": {
+        "definition": "adaptive_mpc minus stochastic_mpc, path by path",
+        "max": 0.01665216366131972,
+        "mean": 0.005483744898589826,
+        "min": -0.005684673864140066,
+        "n": 2,
+        "note": "n=2 on a substituted 28-day instance: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference.",
+        "sd": 0.015794529284514757,
+        "se": 0.011168418762729893,
+        "values": [
+          -0.005684673864140066,
+          0.01665216366131972
+        ]
+      },
+      "per_path": {
+        "adaptive_mpc": [
+          {
+            "configuration": {
+              "adaptive_state": "affine_on_conditioned_ensemble",
+              "affine_active": true,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "adaptive_mpc"
+            },
+            "configuration_signature": [
+              "adaptive_mpc",
+              "conditioned_process",
+              true,
+              true,
+              true,
+              "affine_on_conditioned_ensemble",
+              null
+            ],
+            "delivered_kg_m2": 0.06030905842527205,
+            "economics": {
+              "co2_cost": 0.0,
+              "gas_cost": 0.3622051968448961,
+              "light_cost": 1.011963619654787,
+              "margin": 4.355191733901162,
+              "penalty": 0.0,
+              "resource_cost": 1.374168816499683,
+              "revenue": 5.729360550400845
+            },
+            "first_regime_channel_spread": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197615,
+                1.2575240448820684,
+                0.3129587208752993
+              ],
+              [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 0,
+            "plan": [
+              [
+                16.0,
+                28.158858,
+                -0.0
+              ],
+              [
+                16.0,
+                5.646082,
+                -0.0
+              ],
+              [
+                16.0,
+                59.605801,
+                -0.0
+              ],
+              [
+                16.0,
+                27.061119,
+                -0.0
+              ]
+            ],
+            "realized_biomass_kg_m2": 0.06030905842527205,
+            "realized_gas_kwh_m2": 6.036753280748268,
+            "realized_margin": 4.355191733901162,
+            "replans": [
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8664011047611255,
+                  1.4256949159216001,
+                  0.25062242773671006
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 4,
+                "n_scenarios": 20,
+                "week": 0
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.9071297792052121,
+                  1.2912691252689763,
+                  0.3966358156583986
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 3,
+                "n_scenarios": 20,
+                "week": 1
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.7762901248197615,
+                  0.6281741645890289,
+                  0.3129587208752993
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 2,
+                "n_scenarios": 20,
+                "week": 2
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8145226788228452,
+                  0.8069849121024203,
+                  0.2851440604053751
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 1,
+                "n_scenarios": 20,
+                "week": 3
+              }
+            ],
+            "shortfall_kg_m2": 0.0
+          },
+          {
+            "configuration": {
+              "adaptive_state": "affine_on_conditioned_ensemble",
+              "affine_active": true,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "adaptive_mpc"
+            },
+            "configuration_signature": [
+              "adaptive_mpc",
+              "conditioned_process",
+              true,
+              true,
+              true,
+              "affine_on_conditioned_ensemble",
+              null
+            ],
+            "delivered_kg_m2": 0.06078133764508039,
+            "economics": {
+              "co2_cost": 0.0,
+              "gas_cost": 0.18379550157917404,
+              "light_cost": 0.9426093810329922,
+              "margin": 4.647822193670471,
+              "penalty": 0.0,
+              "resource_cost": 1.1264048826121662,
+              "revenue": 5.774227076282637
+            },
+            "first_regime_channel_spread": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197617,
+                1.2967390959667007,
+                0.3129587208752993
+              ],
+              [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 1,
+            "plan": [
+              [
+                16.0,
+                28.158858,
+                -0.0
+              ],
+              [
+                16.0,
+                12.974459,
+                -0.0
+              ],
+              [
+                16.0,
+                46.442969,
+                -0.0
+              ],
+              [
+                16.0,
+                24.639117,
+                -0.0
+              ]
+            ],
+            "realized_biomass_kg_m2": 0.06078133764508039,
+            "realized_gas_kwh_m2": 3.0632583596529006,
+            "realized_margin": 4.647822193670471,
+            "replans": [
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8664011047611255,
+                  1.4256949159216001,
+                  0.25062242773671006
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 4,
+                "n_scenarios": 20,
+                "week": 0
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.9071297792052119,
+                  1.291975638529256,
+                  0.3966358156583986
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 3,
+                "n_scenarios": 20,
+                "week": 1
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.7762901248197617,
+                  0.6477633581751564,
+                  0.3129587208752993
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 2,
+                "n_scenarios": 20,
+                "week": 2
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.814522678822846,
+                  0.8815569077688309,
+                  0.2851440604053751
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 1,
+                "n_scenarios": 20,
+                "week": 3
+              }
+            ],
+            "shortfall_kg_m2": 0.0
+          }
+        ],
+        "stochastic_mpc": [
+          {
+            "configuration": {
+              "adaptive_state": "n/a",
+              "affine_active": false,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "stochastic_mpc"
+            },
+            "configuration_signature": [
+              "stochastic_mpc",
+              "conditioned_process",
+              true,
+              true,
+              false,
+              "n/a",
+              null
+            ],
+            "delivered_kg_m2": 0.06030905842527205,
+            "economics": {
+              "co2_cost": 0.0,
+              "gas_cost": 0.35652052298075654,
+              "light_cost": 1.0119636196547872,
+              "margin": 4.360876407765302,
+              "penalty": 0.0,
+              "resource_cost": 1.3684841426355439,
+              "revenue": 5.729360550400845
+            },
+            "first_regime_channel_spread": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197615,
+                1.2575240448820684,
+                0.3129587208752993
+              ],
+              [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 0,
+            "plan": [
+              [
+                16.0,
+                29.802763,
+                0.0
+              ],
+              [
+                16.0,
+                5.908465,
+                0.0
+              ],
+              [
+                16.0,
+                62.899904,
+                0.0
+              ],
+              [
+                16.0,
+                21.860728,
+                0.0
+              ]
+            ],
+            "realized_biomass_kg_m2": 0.06030905842527205,
+            "realized_gas_kwh_m2": 5.942008716345942,
+            "realized_margin": 4.360876407765302,
+            "replans": [
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8664011047611255,
+                  1.4256949159216001,
+                  0.25062242773671006
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 4,
+                "n_scenarios": 20,
+                "week": 0
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.9071297792052121,
+                  1.2912691252689763,
+                  0.3966358156583986
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 3,
+                "n_scenarios": 20,
+                "week": 1
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.7762901248197615,
+                  0.6281741645890289,
+                  0.3129587208752993
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 2,
+                "n_scenarios": 20,
+                "week": 2
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8145226788228452,
+                  0.8069849121024203,
+                  0.2851440604053751
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 1,
+                "n_scenarios": 20,
+                "week": 3
+              }
+            ],
+            "shortfall_kg_m2": 0.0
+          },
+          {
+            "configuration": {
+              "adaptive_state": "n/a",
+              "affine_active": false,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "stochastic_mpc"
+            },
+            "configuration_signature": [
+              "stochastic_mpc",
+              "conditioned_process",
+              true,
+              true,
+              false,
+              "n/a",
+              null
+            ],
+            "delivered_kg_m2": 0.06078133764508039,
+            "economics": {
+              "co2_cost": 0.0,
+              "gas_cost": 0.20044766524049337,
+              "light_cost": 0.942609381032992,
+              "margin": 4.631170030009152,
+              "penalty": 0.0,
+              "resource_cost": 1.1430570462734853,
+              "revenue": 5.774227076282637
+            },
+            "first_regime_channel_spread": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197617,
+                1.2967390959667007,
+                0.3129587208752993
+              ],
+              [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 1,
+            "plan": [
+              [
+                16.0,
+                29.802763,
+                0.0
+              ],
+              [
+                16.0,
+                13.962864,
+                0.0
+              ],
+              [
+                16.0,
+                51.286874,
+                0.0
+              ],
+              [
+                16.0,
+                17.162902,
+                0.0
+              ]
+            ],
+            "realized_biomass_kg_m2": 0.06078133764508039,
+            "realized_gas_kwh_m2": 3.34079442067489,
+            "realized_margin": 4.631170030009152,
+            "replans": [
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8664011047611255,
+                  1.4256949159216001,
+                  0.25062242773671006
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 4,
+                "n_scenarios": 20,
+                "week": 0
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.9071297792052119,
+                  1.291975638529256,
+                  0.3966358156583986
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 3,
+                "n_scenarios": 20,
+                "week": 1
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.7762901248197617,
+                  0.6477633581751564,
+                  0.3129587208752993
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 2,
+                "n_scenarios": 20,
+                "week": 2
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.814522678822846,
+                  0.8815569077688309,
+                  0.2851440604053751
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 1,
+                "n_scenarios": 20,
+                "week": 3
+              }
+            ],
+            "shortfall_kg_m2": 0.0
+          }
+        ]
+      },
+      "planner_builder": "greenflux.studies.planning_common.make_mode_plan_remaining",
+      "planner_builder_note": "the SHIPPED builder, shared with studies.runners and studies.mpc_physics_sweep. The previous gate carried a private copy that had already drifted from both harness copies (it never called _forecast_center), so the shipped adaptive branch was proven by a copy of itself",
+      "week0_identical_across_paths": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "weeks_where_the_modes_differ_per_path": [
+        4,
+        4
+      ]
+    },
+    "LNone": {
+      "claim": "there EXISTS a real-instance closed-loop configuration on which the adaptive_mpc branch commits a different plan from stochastic_mpc",
+      "claim_type": "structural_existence",
+      "differ": true,
+      "distinct_configurations": {
+        "adaptive_mpc": [
+          {
+            "configuration": {
+              "adaptive_state": "affine_on_conditioned_ensemble",
+              "affine_active": true,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "adaptive_mpc"
+            },
+            "n_paths": 2
+          }
+        ],
+        "stochastic_mpc": [
+          {
+            "configuration": {
+              "adaptive_state": "n/a",
+              "affine_active": false,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "stochastic_mpc"
+            },
+            "n_paths": 2
+          }
+        ]
+      },
+      "independent_weeks_per_path": [
+        3,
+        3
+      ],
+      "informative_weeks_note": "week 0 is committed before any realized day has been observed, so it is identical across both paths within each mode. The two paths therefore supply independent_weeks_per_path independent weeks each, not n_weeks each \u2014 the evidence base is smaller than the plan tables make it look.",
+      "lookback_regimes": null,
+      "n_weeks": 4,
+      "noise_control_reason": "an exact deterministic tuple inequality between runs that share paths, seeds, ensembles and planner and differ in exactly one factor (affine_rule), so n=2 is adequate for an existence claim. It is a boolean plan inequality on the 28-day instance and is dimensionally incomparable with any currency/m^2 noise floor on the 112-day instance; the previous caveat asserting that comparison is withdrawn.",
+      "noise_control_required": false,
+      "paired_realized_margin_difference": {
+        "definition": "adaptive_mpc minus stochastic_mpc, path by path",
+        "max": 0.015870295486353214,
+        "mean": 0.005092810811106574,
+        "min": -0.005684673864140066,
+        "n": 2,
+        "note": "n=2 on a substituted 28-day instance: an existence-scale sample, NOT a measurement. Phase 5 supplies the powered paired difference.",
+        "sd": 0.015241664996001991,
+        "se": 0.01077748467524664,
+        "values": [
+          -0.005684673864140066,
+          0.015870295486353214
+        ]
+      },
+      "per_path": {
+        "adaptive_mpc": [
+          {
+            "configuration": {
+              "adaptive_state": "affine_on_conditioned_ensemble",
+              "affine_active": true,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "adaptive_mpc"
+            },
+            "configuration_signature": [
+              "adaptive_mpc",
+              "conditioned_process",
+              true,
+              true,
+              true,
+              "affine_on_conditioned_ensemble",
+              null
+            ],
+            "delivered_kg_m2": 0.06030905842527205,
+            "economics": {
+              "co2_cost": 0.0,
+              "gas_cost": 0.36220519684489616,
+              "light_cost": 1.011963619654787,
+              "margin": 4.355191733901162,
+              "penalty": 0.0,
+              "resource_cost": 1.374168816499683,
+              "revenue": 5.729360550400845
+            },
+            "first_regime_channel_spread": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197615,
+                1.2575240448820684,
+                0.3129587208752993
+              ],
+              [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 0,
+            "plan": [
+              [
+                16.0,
+                29.020171,
+                -0.0
+              ],
+              [
+                16.0,
+                4.784768,
+                -0.0
+              ],
+              [
+                16.0,
+                59.605801,
+                -0.0
+              ],
+              [
+                16.0,
+                27.061119,
+                -0.0
+              ]
+            ],
+            "realized_biomass_kg_m2": 0.06030905842527205,
+            "realized_gas_kwh_m2": 6.03675328074827,
+            "realized_margin": 4.355191733901162,
+            "replans": [
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8664011047611255,
+                  1.4256949159216001,
+                  0.25062242773671006
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 4,
+                "n_scenarios": 20,
+                "week": 0
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.9071297792052121,
+                  1.2912691252689763,
+                  0.3966358156583986
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 3,
+                "n_scenarios": 20,
+                "week": 1
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.7762901248197615,
+                  0.6281741645890289,
+                  0.3129587208752993
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 2,
+                "n_scenarios": 20,
+                "week": 2
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8145226788228452,
+                  0.8069849121024203,
+                  0.2851440604053751
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 1,
+                "n_scenarios": 20,
+                "week": 3
+              }
+            ],
+            "shortfall_kg_m2": 0.0
+          },
+          {
+            "configuration": {
+              "adaptive_state": "affine_on_conditioned_ensemble",
+              "affine_active": true,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "adaptive_mpc"
+            },
+            "configuration_signature": [
+              "adaptive_mpc",
+              "conditioned_process",
+              true,
+              true,
+              true,
+              "affine_on_conditioned_ensemble",
+              null
+            ],
+            "delivered_kg_m2": 0.06078133764508039,
+            "economics": {
+              "co2_cost": 0.0,
+              "gas_cost": 0.18457736975414038,
+              "light_cost": 0.9426093810329921,
+              "margin": 4.647040325495505,
+              "penalty": 0.0,
+              "resource_cost": 1.1271867507871325,
+              "revenue": 5.774227076282637
+            },
+            "first_regime_channel_spread": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197617,
+                1.2967390959667007,
+                0.3129587208752993
+              ],
+              [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 1,
+            "plan": [
+              [
+                16.0,
+                29.020171,
+                -0.0
+              ],
+              [
+                16.0,
+                12.974459,
+                -0.0
+              ],
+              [
+                16.0,
+                45.581655,
+                -0.0
+              ],
+              [
+                16.0,
+                24.639117,
+                -0.0
+              ]
+            ],
+            "realized_biomass_kg_m2": 0.06078133764508039,
+            "realized_gas_kwh_m2": 3.0762894959023397,
+            "realized_margin": 4.647040325495505,
+            "replans": [
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8664011047611255,
+                  1.4256949159216001,
+                  0.25062242773671006
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 4,
+                "n_scenarios": 20,
+                "week": 0
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.9071297792052119,
+                  1.291975638529256,
+                  0.3966358156583986
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 3,
+                "n_scenarios": 20,
+                "week": 1
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.7762901248197617,
+                  0.6477633581751564,
+                  0.3129587208752993
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 2,
+                "n_scenarios": 20,
+                "week": 2
+              },
+              {
+                "affine_active": true,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.814522678822846,
+                  0.8815569077688309,
+                  0.2851440604053751
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 1,
+                "n_scenarios": 20,
+                "week": 3
+              }
+            ],
+            "shortfall_kg_m2": 0.0
+          }
+        ],
+        "stochastic_mpc": [
+          {
+            "configuration": {
+              "adaptive_state": "n/a",
+              "affine_active": false,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "stochastic_mpc"
+            },
+            "configuration_signature": [
+              "stochastic_mpc",
+              "conditioned_process",
+              true,
+              true,
+              false,
+              "n/a",
+              null
+            ],
+            "delivered_kg_m2": 0.06030905842527205,
+            "economics": {
+              "co2_cost": 0.0,
+              "gas_cost": 0.35652052298075654,
+              "light_cost": 1.0119636196547872,
+              "margin": 4.360876407765302,
+              "penalty": 0.0,
+              "resource_cost": 1.3684841426355439,
+              "revenue": 5.729360550400845
+            },
+            "first_regime_channel_spread": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197615,
+                1.2575240448820684,
+                0.3129587208752993
+              ],
+              [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 0,
+            "plan": [
+              [
+                16.0,
+                29.802763,
+                0.0
+              ],
+              [
+                16.0,
+                5.908465,
+                0.0
+              ],
+              [
+                16.0,
+                62.899904,
+                0.0
+              ],
+              [
+                16.0,
+                21.860728,
+                0.0
+              ]
+            ],
+            "realized_biomass_kg_m2": 0.06030905842527205,
+            "realized_gas_kwh_m2": 5.942008716345942,
+            "realized_margin": 4.360876407765302,
+            "replans": [
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8664011047611255,
+                  1.4256949159216001,
+                  0.25062242773671006
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 4,
+                "n_scenarios": 20,
+                "week": 0
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.9071297792052121,
+                  1.2912691252689763,
+                  0.3966358156583986
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 3,
+                "n_scenarios": 20,
+                "week": 1
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.7762901248197615,
+                  0.6281741645890289,
+                  0.3129587208752993
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 2,
+                "n_scenarios": 20,
+                "week": 2
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8145226788228452,
+                  0.8069849121024203,
+                  0.2851440604053751
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 1,
+                "n_scenarios": 20,
+                "week": 3
+              }
+            ],
+            "shortfall_kg_m2": 0.0
+          },
+          {
+            "configuration": {
+              "adaptive_state": "n/a",
+              "affine_active": false,
+              "affine_requested": true,
+              "conditioned": true,
+              "ensemble": "conditioned_process",
+              "ensemble_fallback_reason": null,
+              "mode": "stochastic_mpc"
+            },
+            "configuration_signature": [
+              "stochastic_mpc",
+              "conditioned_process",
+              true,
+              true,
+              false,
+              "n/a",
+              null
+            ],
+            "delivered_kg_m2": 0.06078133764508039,
+            "economics": {
+              "co2_cost": 0.0,
+              "gas_cost": 0.20044766524049337,
+              "light_cost": 0.942609381032992,
+              "margin": 4.631170030009152,
+              "penalty": 0.0,
+              "resource_cost": 1.1430570462734853,
+              "revenue": 5.774227076282637
+            },
+            "first_regime_channel_spread": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197617,
+                1.2967390959667007,
+                0.3129587208752993
+              ],
+              [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 1,
+            "plan": [
+              [
+                16.0,
+                29.802763,
+                0.0
+              ],
+              [
+                16.0,
+                13.962864,
+                0.0
+              ],
+              [
+                16.0,
+                51.286874,
+                0.0
+              ],
+              [
+                16.0,
+                17.162902,
+                0.0
+              ]
+            ],
+            "realized_biomass_kg_m2": 0.06078133764508039,
+            "realized_gas_kwh_m2": 3.34079442067489,
+            "realized_margin": 4.631170030009152,
+            "replans": [
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.8664011047611255,
+                  1.4256949159216001,
+                  0.25062242773671006
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 4,
+                "n_scenarios": 20,
+                "week": 0
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.9071297792052119,
+                  1.291975638529256,
+                  0.3966358156583986
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 3,
+                "n_scenarios": 20,
+                "week": 1
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.7762901248197617,
+                  0.6477633581751564,
+                  0.3129587208752993
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 2,
+                "n_scenarios": 20,
+                "week": 2
+              },
+              {
+                "affine_active": false,
+                "conditioned": true,
+                "first_degenerate_regime": null,
+                "min_channel_spread": [
+                  0.814522678822846,
+                  0.8815569077688309,
+                  0.2851440604053751
+                ],
+                "n_degenerate_regimes": 0,
+                "n_regimes": 1,
+                "n_scenarios": 20,
+                "week": 3
+              }
+            ],
+            "shortfall_kg_m2": 0.0
+          }
+        ]
+      },
+      "planner_builder": "greenflux.studies.planning_common.make_mode_plan_remaining",
+      "planner_builder_note": "the SHIPPED builder, shared with studies.runners and studies.mpc_physics_sweep. The previous gate carried a private copy that had already drifted from both harness copies (it never called _forecast_center), so the shipped adaptive branch was proven by a copy of itself",
+      "week0_identical_across_paths": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "weeks_where_the_modes_differ_per_path": [
+        4,
+        4
+      ]
+    }
+  },
+  "determinism": {
+    "artifact_determinism_check": "two runs to different --output paths are byte-identical after removing the top-level 'timing_s' key (the only wall-clock-dependent content)",
+    "cross_solver_note": "the observed cross-backend objective spread EXCEEDS the tolerance, so two_stage_off_stable would FAIL on a different solver build. The determinism claim is scoped to this solver build on this host; 'bit-for-bit' without that qualifier is wrong.",
+    "cross_solver_objective_spread_observed": 1.9e-06,
+    "fields_compared": [
+      "two_stage plan_temperature_c / plan_light_w_m2 / plan_co2_ppm / expected_margin",
+      "affine (gate lookback) plan_temperature_c / plan_light_w_m2 / plan_co2_ppm / expected_margin"
+    ],
+    "fields_not_re_run": [
+      "the lookback sweep other than the gate lookback",
+      "the closed-loop mode plans",
+      "the noise-floor and ensemble-arm replicates"
+    ],
+    "repeats": 2,
+    "same_process": true,
+    "tolerance": 1e-06
+  },
+  "ensemble_arm": {
+    "baseline_seeds": [
+      7,
+      1006,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      8,
+      9,
+      10,
+      11
+    ],
+    "conditioning_depths_days": [
+      1,
+      28,
+      56
+    ],
+    "day_zero_spread": {
+      "channels": [
+        "temperature_c",
+        "solar_mol_m2_day",
+        "gas_price_log"
+      ],
+      "conditioned_process_by_depth": {
+        "1": [
+          0.0,
+          9.007984969093185,
+          0.3356288193096172
+        ],
+        "28": [
+          0.0,
+          7.514468670972954,
+          0.3356288193096172
+        ],
+        "56": [
+          0.0,
+          7.9683536729324365,
+          0.3356288193096172
+        ]
+      },
+      "definition": "cross-scenario standard deviation of each disturbance channel in regime 0. At this instance's regime_length_days=1, regime 0 IS day 0, so this is the Phase-3 day-0 persistence point measured directly rather than asserted.",
+      "incumbent_sampler": [
+        0.8973717148915077,
+        8.480905098193567,
+        0.3356288193096172
+      ],
+      "probe_seed": 7
+    },
+    "design": "seed-paired: for each replicate seed the incumbent-sampler solve and the conditioned-process solve share the seed, the planner, the LP instance and the 112-day horizon; only the sampler and the conditioning depth differ",
+    "note": "the paired design cancels most sampler noise, so the paired SE \u2014 not the unpaired pairwise-|delta| p95 \u2014 is the appropriate control; both are reported",
+    "path_source": "one scenario drawn from the study's own sampler (_sample_planning_scenarios, seed=424242); NOT the previous synthetic 'mean_outdoor_temperature_c + 1.5' construction, whose magic constant the result was a function of",
+    "per_depth": {
+      "1": {
+        "above_paired_noise_2se": true,
+        "above_unpaired_noise_p95": false,
+        "abs_mean_over_paired_se": 9.38995945250165,
+        "all_optimal": true,
+        "fraction_of_horizon_observed": 0.008928571428571428,
+        "n_observed_days": 1,
+        "paired_difference": {
+          "max": 0.5344915292718184,
+          "mean": 0.3132581493662728,
+          "min": 0.14568571223091453,
+          "n": 12,
+          "sd": 0.11556578776127348,
+          "se": 0.0333609693365412,
+          "values": [
+            0.2671202358781848,
+            0.5344915292718184,
+            0.3182152887581964,
+            0.3311037484547086,
+            0.41328574716075295,
+            0.2557773357891868,
+            0.2506708936386559,
+            0.25706847282583567,
+            0.5006113337787639,
+            0.21151454231635114,
+            0.14568571223091453,
+            0.27355295229190446
+          ]
+        },
+        "treatment_margins": {
+          "1": -22.463072584338253,
+          "10": -22.362777279031015,
+          "1006": -23.097238588099295,
+          "11": -21.943768725141584,
+          "2": -21.970755653459697,
+          "3": -22.61935011710694,
+          "4": -22.05326667028695,
+          "5": -21.243040124198128,
+          "6": -22.48848310158807,
+          "7": -22.553382601872737,
+          "8": -23.059504619084716,
+          "9": -22.436226017911725
+        }
+      },
+      "28": {
+        "above_paired_noise_2se": true,
+        "above_unpaired_noise_p95": true,
+        "abs_mean_over_paired_se": 9.631604583102511,
+        "all_optimal": true,
+        "fraction_of_horizon_observed": 0.25,
+        "n_observed_days": 28,
+        "paired_difference": {
+          "max": -0.7570258070714395,
+          "mean": -1.943198425612098,
+          "min": -2.9665692463901614,
+          "n": 12,
+          "sd": 0.69889048565236,
+          "se": 0.20175230501272917,
+          "values": [
+            -1.8039087777611158,
+            -0.8341717882953574,
+            -1.8304459054447442,
+            -1.7781705572108422,
+            -1.3378188091837728,
+            -2.2303088059612577,
+            -2.488784494075208,
+            -2.1296793190778978,
+            -0.7570258070714395,
+            -2.4483713115544283,
+            -2.9665692463901614,
+            -2.7131262853189497
+          ]
+        },
+        "treatment_margins": {
+          "1": -24.611733778541193,
+          "10": -25.47503223765209,
+          "1006": -24.46590190566647,
+          "11": -24.93044796275244,
+          "2": -24.08002995912525,
+          "3": -24.370454673451466,
+          "4": -24.539352812037393,
+          "5": -23.982495511911992,
+          "6": -24.875230893491803,
+          "7": -24.624411615512038,
+          "8": -24.31714175993492,
+          "9": -25.096111871782504
+        }
+      },
+      "56": {
+        "above_paired_noise_2se": true,
+        "above_unpaired_noise_p95": true,
+        "abs_mean_over_paired_se": 8.631819120605188,
+        "all_optimal": true,
+        "fraction_of_horizon_observed": 0.5,
+        "n_observed_days": 56,
+        "paired_difference": {
+          "max": -0.5869022547424514,
+          "mean": -1.8653821609042236,
+          "min": -2.9847685635398378,
+          "n": 12,
+          "sd": 0.7486108392855694,
+          "se": 0.21610533478989757,
+          "values": [
+            -1.6693163488662037,
+            -0.7282061515340814,
+            -1.7564494909704322,
+            -1.665850655841247,
+            -1.224359584424743,
+            -2.180973312048316,
+            -2.4401672813685096,
+            -2.019680223200904,
+            -0.5869022547424514,
+            -2.401062496996701,
+            -2.9847685635398378,
+            -2.726849567317256
+          ]
+        },
+        "treatment_margins": {
+          "1": -24.53773736406688,
+          "10": -25.493231554801767,
+          "1006": -24.359936268905194,
+          "11": -24.944171244750745,
+          "2": -23.967710057755653,
+          "3": -24.256995448692436,
+          "4": -24.49001731812445,
+          "5": -23.933878299205293,
+          "6": -24.76523179761481,
+          "7": -24.489819186617126,
+          "8": -24.14701820760593,
+          "9": -25.048803057224777
+        }
+      }
+    },
+    "supersedes": "conditioned_vs_incumbent_same_planner_margin_delta = 0.3126 in the previous artifact, an unpaired single point that also moved the seed from 7 to 8 (worth more, on its own, than the effect it reported)"
+  },
+  "noise_floor": {
+    "all_optimal": true,
+    "design": "the SAME 112-day two-stage instance re-solved on n independent sampler seeds; every other input is held fixed, so the spread is pure Monte-Carlo sampling noise",
+    "margins": {
+      "1": -22.78128787309645,
+      "10": -22.50846299126193,
+      "1006": -23.631730117371113,
+      "11": -22.21732167743349,
+      "2": -22.301859401914406,
+      "3": -23.032635864267693,
+      "4": -22.309044006076135,
+      "5": -21.493711017836784,
+      "6": -22.745551574413906,
+      "7": -22.820502837750922,
+      "8": -23.56011595286348,
+      "9": -22.647740560228076
+    },
+    "max": -21.493711017836784,
+    "mean": -22.6708303228762,
+    "min": -23.631730117371113,
+    "n_replicates": 12,
+    "pairwise_abs_delta": {
+      "max": 2.138019099534329,
+      "mean": 0.6695814186103617,
+      "n_pairs": 66,
+      "p95": 1.3965048988107158,
+      "sd": 0.4907612345252881
+    },
+    "sd": 0.5854642067256912,
+    "se": 0.1690089586769843,
+    "seeds": [
+      7,
+      1006,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      8,
+      9,
+      10,
+      11
+    ],
+    "supersedes": "rng_noise_baseline_margin_delta (n=1) in the previous artifact, which reported 0.8112 \u2014 a single pair from a distribution whose max pairwise |delta| exceeds the whole LP arm"
+  },
+  "out_of_sample": {
+    "best_lookback_by_out_of_sample_mean": "2",
+    "design": "fit on the study seed, pin (a, B) with evaluate_affine_policy, score on fresh ensembles drawn at OUT_OF_SAMPLE_SEEDS; the control is the two-stage plan scored on the SAME three ensembles with evaluate_fixed_plan",
+    "finding": "the largest in-sample gain is the worst out-of-sample rule. The lookbacks that lose outright to the two-stage plan out of sample are ['14', 'None']; the in-sample gain is monotone in the lookback, so it ranks them in exactly the wrong order. Rank saturation is not the discriminating criterion either: it flags only the extreme end, and an unsaturated lookback can still carry a large overfit gap (see overfit_gap_in_sample_minus_out_of_sample). The out-of-sample arm is what separates them.",
+    "finding_scope": "three fresh ensembles, one fitting seed, one instance. It establishes the DIRECTION of the overfit and the ORDERING of the lookbacks, not a powered estimate of either.",
+    "fit_seed": 7,
+    "lookbacks_losing_to_two_stage_out_of_sample": [
+      "14",
+      "None"
+    ],
+    "overfit_gap_in_sample_minus_out_of_sample": {
+      "1": 0.027960336849265133,
+      "14": 1.477353303973775,
+      "2": 0.05131511022482016,
+      "7": 1.0576822848605651,
+      "None": 1.7609256499626298
+    },
+    "per_lookback": {
+      "1": {
+        "beats_two_stage_out_of_sample": true,
+        "in_sample_minus_out_of_sample": 0.027960336849265133,
+        "lookback_regimes": 1,
+        "margins": {
+          "10007": -21.29430782125763,
+          "20007": -21.45042501570936,
+          "30007": -21.2582675262876
+        },
+        "mean": -21.334333454418196,
+        "min_degree_day_slack": {
+          "10007": 36.0,
+          "20007": 36.0,
+          "30007": 36.0
+        },
+        "paired_vs_two_stage": {
+          "max": 1.5050427397681894,
+          "mean": 1.085509269634669,
+          "min": 0.7825588180111431,
+          "n": 3,
+          "sd": 0.3750859294255607,
+          "se": 0.21655596232308844,
+          "values": [
+            0.7825588180111431,
+            1.5050427397681894,
+            0.9689262511246746
+          ]
+        },
+        "probability_weighted_clipping": {
+          "10007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 104.56576591006343,
+            "temperature_c": 0.0
+          },
+          "20007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 213.26170859653715,
+            "temperature_c": 0.0
+          },
+          "30007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 94.66259315940852,
+            "temperature_c": 0.0
+          }
+        },
+        "sd": 0.10214041153063114,
+        "se": 0.058970794092349045,
+        "statuses": {
+          "10007": "optimal",
+          "20007": "optimal",
+          "30007": "optimal"
+        }
+      },
+      "14": {
+        "beats_two_stage_out_of_sample": false,
+        "in_sample_minus_out_of_sample": 1.477353303973775,
+        "lookback_regimes": 14,
+        "margins": {
+          "10007": -22.600337144471688,
+          "20007": -22.731060569366836,
+          "30007": -22.542390687176614
+        },
+        "mean": -22.624596133671712,
+        "min_degree_day_slack": {
+          "10007": 36.0,
+          "20007": 36.0,
+          "30007": 36.0
+        },
+        "paired_vs_two_stage": {
+          "max": 0.22440718611071375,
+          "mean": -0.2047534096188469,
+          "min": -0.5234705052029156,
+          "n": 3,
+          "sd": 0.38597744148387936,
+          "se": 0.2228441797418408,
+          "values": [
+            -0.5234705052029156,
+            0.22440718611071375,
+            -0.3151969097643388
+          ]
+        },
+        "probability_weighted_clipping": {
+          "10007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 2814.7842318118524,
+            "temperature_c": 5.70466118843378
+          },
+          "20007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 3355.466543127296,
+            "temperature_c": 5.5564819589797505
+          },
+          "30007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 2744.1782250976817,
+            "temperature_c": 5.645921828913985
+          }
+        },
+        "sd": 0.0966460295572108,
+        "se": 0.055798611180964186,
+        "statuses": {
+          "10007": "optimal",
+          "20007": "optimal",
+          "30007": "optimal"
+        }
+      },
+      "2": {
+        "beats_two_stage_out_of_sample": true,
+        "in_sample_minus_out_of_sample": 0.05131511022482016,
+        "lookback_regimes": 2,
+        "margins": {
+          "10007": -21.15197414489542,
+          "20007": -21.272152751967916,
+          "30007": -21.297025181585116
+        },
+        "mean": -21.240384026149485,
+        "min_degree_day_slack": {
+          "10007": 36.0,
+          "20007": 36.0,
+          "30007": 36.0
+        },
+        "paired_vs_two_stage": {
+          "max": 1.6833150035096338,
+          "mean": 1.1794586979033816,
+          "min": 0.9248924943733527,
+          "n": 3,
+          "sd": 0.4363603348564388,
+          "se": 0.2519327567930402,
+          "values": [
+            0.9248924943733527,
+            1.6833150035096338,
+            0.9301685958271584
+          ]
+        },
+        "probability_weighted_clipping": {
+          "10007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 94.31895700927288,
+            "temperature_c": 0.0
+          },
+          "20007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 176.9172751584334,
+            "temperature_c": 0.0
+          },
+          "30007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 83.60392536249843,
+            "temperature_c": 0.0
+          }
+        },
+        "sd": 0.07756861328065617,
+        "se": 0.04478425975825282,
+        "statuses": {
+          "10007": "optimal",
+          "20007": "optimal",
+          "30007": "optimal"
+        }
+      },
+      "7": {
+        "beats_two_stage_out_of_sample": true,
+        "in_sample_minus_out_of_sample": 1.0576822848605651,
+        "lookback_regimes": 7,
+        "margins": {
+          "10007": -22.181527743109946,
+          "20007": -22.567667969515288,
+          "30007": -21.865731119370004
+        },
+        "mean": -22.204975610665077,
+        "min_degree_day_slack": {
+          "10007": 36.0,
+          "20007": 36.0,
+          "30007": 36.0
+        },
+        "paired_vs_two_stage": {
+          "max": 0.3877997859622617,
+          "mean": 0.2148671133877862,
+          "min": -0.104661103841174,
+          "n": 3,
+          "sd": 0.277032709767108,
+          "se": 0.15994490955837126,
+          "values": [
+            -0.104661103841174,
+            0.3877997859622617,
+            0.36146265804227085
+          ]
+        },
+        "probability_weighted_clipping": {
+          "10007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 667.821274275306,
+            "temperature_c": 0.0
+          },
+          "20007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 930.6166858430344,
+            "temperature_c": 0.0
+          },
+          "30007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 640.1016651375622,
+            "temperature_c": 0.0
+          }
+        },
+        "sd": 0.3515553829308164,
+        "se": 0.20297059497016884,
+        "statuses": {
+          "10007": "optimal",
+          "20007": "optimal",
+          "30007": "optimal"
+        }
+      },
+      "None": {
+        "beats_two_stage_out_of_sample": false,
+        "in_sample_minus_out_of_sample": 1.7609256499626298,
+        "lookback_regimes": null,
+        "margins": {
+          "10007": -22.98730815044135,
+          "20007": -23.143529696940497,
+          "30007": -22.593667591599868
+        },
+        "mean": -22.90816847966057,
+        "min_degree_day_slack": {
+          "10007": 36.0,
+          "20007": 36.0,
+          "30007": 36.0
+        },
+        "paired_vs_two_stage": {
+          "max": -0.18806194146294786,
+          "mean": -0.48832575560770647,
+          "min": -0.9104415111725785,
+          "n": 3,
+          "sd": 0.3762897585695841,
+          "se": 0.21725099340344867,
+          "values": [
+            -0.9104415111725785,
+            -0.18806194146294786,
+            -0.36647381418759295
+          ]
+        },
+        "probability_weighted_clipping": {
+          "10007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 2271.3095875777567,
+            "temperature_c": 0.0
+          },
+          "20007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 3165.26025013793,
+            "temperature_c": 0.0
+          },
+          "30007": {
+            "co2_ppm": 0.0,
+            "light_w_m2": 3252.685642059218,
+            "temperature_c": 0.0
+          }
+        },
+        "sd": 0.28334501820373503,
+        "se": 0.16358932253346584,
+        "statuses": {
+          "10007": "optimal",
+          "20007": "optimal",
+          "30007": "optimal"
+        }
+      }
+    },
+    "recommended_lookback_regimes": 2,
+    "seeds": [
+      10007,
+      20007,
+      30007
+    ],
+    "two_stage_control": {
+      "margins": {
+        "10007": -22.076866639268772,
+        "20007": -22.95546775547755,
+        "30007": -22.227193777412275
+      },
+      "mean": -22.419842724052867,
+      "sd": 0.4699150910878733,
+      "se": 0.2713056043358512
+    }
+  },
+  "phase_5_handoff": {
+    "both_arms_same_sampler": true,
+    "both_arms_same_sampler_reason": "R6 is a paired difference between planning modes. If only the affine arm uses WeatherProcess, the result measures sampler-plus-planner. sample_scenarios remains the reproducibility anchor for published runs, not one arm of R6.",
+    "noise_floor_replicates": {
+      "margins": {
+        "1": -22.78128787309645,
+        "10": -22.50846299126193,
+        "1006": -23.631730117371113,
+        "11": -22.21732167743349,
+        "2": -22.301859401914406,
+        "3": -23.032635864267693,
+        "4": -22.309044006076135,
+        "5": -21.493711017836784,
+        "6": -22.745551574413906,
+        "7": -22.820502837750922,
+        "8": -23.56011595286348,
+        "9": -22.647740560228076
+      },
+      "p95_pairwise_abs_delta": 1.3965048988107158,
+      "sd": 0.5854642067256912,
+      "seeds": [
+        7,
+        1006,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11
+      ],
+      "use": "any UNPAIRED margin comparison on this instance must clear this band; paired comparisons should use their own paired SE instead"
+    },
+    "pairing_schema": {
+      "fields": [
+        "path_index",
+        "margin_adaptive_mpc",
+        "margin_stochastic_mpc",
+        "difference"
+      ],
+      "plants": [
+        "macro surrogate (here)",
+        "physics (Phase 5, n_physics_paths > 0)"
+      ],
+      "requirement": "both arms must consume the SAME realized paths, the same planner seeds and the same ensemble sampler; only affine_rule may differ",
+      "statistic": "mean of per-path differences; SE = sd / sqrt(n_paths)",
+      "unit": "one realized path"
+    },
+    "per_path_outcomes": [
+      {
+        "closed_loop": "LNone",
+        "difference": -0.005684673864140066,
+        "lookback_regimes": null,
+        "margin_adaptive_mpc": 4.355191733901162,
+        "margin_stochastic_mpc": 4.360876407765302,
+        "path_index": 0
+      },
+      {
+        "closed_loop": "LNone",
+        "difference": 0.015870295486353214,
+        "lookback_regimes": null,
+        "margin_adaptive_mpc": 4.647040325495505,
+        "margin_stochastic_mpc": 4.631170030009152,
+        "path_index": 1
+      },
+      {
+        "closed_loop": "L2",
+        "difference": -0.005684673864140066,
+        "lookback_regimes": 2,
+        "margin_adaptive_mpc": 4.355191733901162,
+        "margin_stochastic_mpc": 4.360876407765302,
+        "path_index": 0
+      },
+      {
+        "closed_loop": "L2",
+        "difference": 0.01665216366131972,
+        "lookback_regimes": 2,
+        "margin_adaptive_mpc": 4.647822193670471,
+        "margin_stochastic_mpc": 4.631170030009152,
+        "path_index": 1
+      }
+    ],
+    "recommended_affine_lookback_regimes": 2,
+    "recommended_lookback_evidence": {
+      "in_sample_gain": {
+        "1": -21.30637311756893,
+        "14": -21.147242829697937,
+        "2": -21.189068915924665,
+        "7": -21.14729332580451,
+        "None": -21.14724282969794
+      },
+      "out_of_sample_mean": {
+        "1": -21.334333454418196,
+        "14": -22.624596133671712,
+        "2": -21.240384026149485,
+        "7": -22.204975610665077,
+        "None": -22.90816847966057
+      },
+      "rule": "pick the lookback whose OUT-OF-SAMPLE mean beats the two-stage control by the most; do NOT pick on in-sample gain (monotone in L) and do NOT pick on rank saturation (L=7 saturates nothing and still loses)",
+      "two_stage_out_of_sample_mean": -22.419842724052867
+    },
+    "risks": [
+      "The closed-loop arm here runs a LINEAR SURROGATE plant (n_physics_paths=0). Phase 5 must re-establish the paired difference on the physics plant before any value claim.",
+      "The 28-day closed-loop instance substitutes the study's obligation (one 0.06 kg/m^2 delivery for nine of 0.045) and was probed for divergence. Phase 5 must use the study's own contracts on the full horizon.",
+      "The affine intercept a_0 is the only thing the closed loop commits, so an in-sample affine gain measured on the open-loop LP is not the closed loop's gain.",
+      "two_stage_off_stable holds to 1e-6 on HiGHS on this host only; the observed cross-solver objective spread is 1.9e-06, which exceeds the tolerance. Re-pin the reference before running Phase 5 on a different backend.",
+      "n_realized_paths=2 here. Any paired SE computed from it is an existence-scale number; Phase 5 needs the study's 60."
+    ],
+    "sensitivity_reason": "Report R6 across this range rather than one point: the calibrated value derives from an unsourced target and asymmetric 95/19 per-kg penalties make hedging cost scale with spread. The 0.0 arm falsifies season-factor-only learning claims.",
+    "sensitivity_sigmas": [
+      0.0,
+      0.3521728515625,
+      1.0,
+      2.0
+    ],
+    "sensitivity_sigmas_source": "outputs/planning/weather_process.json phase_5_handoff.sensitivity_sigmas (Phase 3); carried forward because 04-CONTEXT.md requires Phase 5 to sweep them and this gate is the only Phase-4 artifact a Phase-5 harness reads",
+    "units": {
+      "b_norm_frobenius": "lever-units per unit disturbance, summed in quadrature (NOT identified)",
+      "co2_ppm": "ppm above ambient",
+      "lever_spread": "lever units (max_s |u_(r,s) - a_r|), identified",
+      "light_w_m2": "W/m^2 supplemental lamp power",
+      "margin": "currency/m^2 over the instance horizon under the study's 'cost_and_penalty' objective (resource cost + off-take penalty, no revenue term), hence negative. Prices are in studies/offtake_two_layer/study.json.",
+      "temperature_c": "degrees Celsius",
+      "wall_s": "seconds of wall clock"
+    }
   },
   "provenance": {
     "closed_loop_reduced_config": {
-      "days": 28,
-      "n_realized_paths": 2,
-      "regime_days": 7
+      "instance_selection": {
+        "claim_scope": "EXISTENCE only. Because the instance was probed for divergence before being fixed, `differ=true` licenses 'there exists an instance where the mechanism changes the committed plan'. It does NOT license 'the value premise is verified'.",
+        "probed": "probed before being fixed: two-stage commits L0=120, affine commits L0=32.9 on the same conditioned ensemble at the prior state",
+        "probed_is_selection_on_the_outcome_under_test": true,
+        "reason": "study cdd_required=300 and delivery day 56 are infeasible at 28 days",
+        "selected_cdd_required": 140.0,
+        "study_cdd_required": 300.0
+      },
+      "lookbacks_run": [
+        null,
+        2
+      ],
+      "obligation_substitution": {
+        "closed_loop_contracts": [
+          {
+            "cumulative_quantity_kg_m2": 0.06,
+            "due_period": 28,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          }
+        ],
+        "closed_loop_schedule": "1 delivery of 0.06 kg/m^2 at day 28",
+        "closed_loop_total_obligation_kg_m2": 0.06,
+        "necessity": "the study's own contracts raise ValueError('delivery day 56 falls beyond the 4 weeks executed') on a 28-day loop, and cdd_required=300 is unreachable in 28 days at any admissible temperature \u2014 so a substitution is required, not chosen",
+        "obligation_cut_fraction": 0.8518518518518519,
+        "structure_change": "the obligation is not merely smaller: nine cumulative deadlines spread over the back half of the season become a single terminal deadline, which removes the intertemporal shaping the study's schedule imposes",
+        "study_contracts": [
+          {
+            "cumulative_quantity_kg_m2": 0.045,
+            "due_period": 56,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          },
+          {
+            "cumulative_quantity_kg_m2": 0.09,
+            "due_period": 63,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          },
+          {
+            "cumulative_quantity_kg_m2": 0.135,
+            "due_period": 70,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          },
+          {
+            "cumulative_quantity_kg_m2": 0.18,
+            "due_period": 77,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          },
+          {
+            "cumulative_quantity_kg_m2": 0.22499999999999998,
+            "due_period": 84,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          },
+          {
+            "cumulative_quantity_kg_m2": 0.26999999999999996,
+            "due_period": 91,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          },
+          {
+            "cumulative_quantity_kg_m2": 0.31499999999999995,
+            "due_period": 98,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          },
+          {
+            "cumulative_quantity_kg_m2": 0.35999999999999993,
+            "due_period": 105,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          },
+          {
+            "cumulative_quantity_kg_m2": 0.4049999999999999,
+            "due_period": 112,
+            "price_per_kg": 95.0,
+            "shortfall_penalty_per_kg": 95.0,
+            "surplus_penalty_per_kg": 19.0,
+            "tolerance_fraction": 0.05
+          }
+        ],
+        "study_schedule": "9 deliveries of 0.045 kg/m^2 from day 56, every 7 days",
+        "study_total_obligation_kg_m2": 0.4049999999999999
+      },
+      "overrides": {
+        "affine_lookback_regimes": {
+          "closed_loop": 2,
+          "study": null
+        },
+        "affine_rule": {
+          "closed_loop": true,
+          "study": false
+        },
+        "cdd_required": {
+          "closed_loop": 140.0,
+          "study": 300.0
+        },
+        "horizon_days": {
+          "closed_loop": 28,
+          "study": 112
+        },
+        "n_physics_paths": {
+          "closed_loop": 0,
+          "study": 24
+        },
+        "n_realized_paths": {
+          "closed_loop": 2,
+          "study": 60
+        },
+        "regime_length_days": {
+          "closed_loop": 7,
+          "study": 1
+        },
+        "use_weather_process": {
+          "closed_loop": true,
+          "study": false
+        }
+      },
+      "plant": {
+        "kind": "linear surrogate",
+        "model": "greenflux.analysis.macro_plant.macro_week_outcome",
+        "n_physics_paths": 0,
+        "note": "the closed loop does NOT run the simulator: it runs the same linear macro surrogate the planner believes, so a false `differ` would be unverified ON THE SURROGATE, not on the real plant"
+      },
+      "realized_path_sampler": {
+        "function": "greenflux.analysis.scenarios.sample_scenarios",
+        "n_scenarios": 2,
+        "seed": 10007,
+        "seed_expression": "reduced.seed + 10000",
+        "sigma_source": "greenflux.analysis.scenarios.estimate_weather_variability(days[:28]) \u2014 these were previously hardcoded as (1.4869, 0.5013); equal today, but a constant would drift silently from the harness",
+        "solar_relative_sigma": 0.42095832012899365,
+        "temperature_daily_sigma_c": 1.4313068704271403,
+        "truth_seed_note": "offset from the planner seed so the realized paths are not members of any planning ensemble"
+      },
+      "why": "a 112-week closed loop over two modes and two paths of affine solves is a benchmark, not a gate"
+    },
+    "code_sha256": {
+      "examples/capture_two_stage_reference.py": "0296200ec96c246b4ace23e1d86c3758c36ae946e0faec076fbda5af92d1946c",
+      "examples/run_affine_parity_gate.py": "c1402f80235899f4904818cbad7ce425d1acd2b9b1d2b4dc7c1f25dcb6d3e98c",
+      "src/greenflux/analysis/receding_horizon.py": "d15005b93be07a3f57aeec668d1f7bd398d0d6d546f63336aaf23c75f7ff24e9",
+      "src/greenflux/analysis/scenarios.py": "e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065",
+      "src/greenflux/analysis/stochastic_planning.py": "3ae888611c80b803af3db0a8bd8cbc415d4dc35e8a27c44314014011af763b7e",
+      "src/greenflux/analysis/weather_process.py": "d69faba77fa584b81a632e46bdc2917af7289a6d4770b8824049f83ad909516f",
+      "src/greenflux/studies/planning_common.py": "dd8040516dbf0501df5657d0766b217aeda46caa965513a0b79f55825d1e0d15"
+    },
+    "environment": {
+      "cvxpy_version": "1.9.2",
+      "git_commit": "76504fabeebcf079614a2251d6e980524c220f2d",
+      "git_dirty": true,
+      "installed_solvers": [
+        "CLARABEL",
+        "HIGHS",
+        "OSQP",
+        "SCIPY",
+        "SCS"
+      ],
+      "machine": "x86_64",
+      "numpy_version": "2.4.6",
+      "platform": "Linux-5.15.0-181-generic-x86_64-with-glibc2.35",
+      "python_version": "3.13.6",
+      "scipy_version": "1.17.1",
+      "solver": "HIGHS",
+      "solver_version": "1.15.1"
     },
     "generated_by": "examples/run_affine_parity_gate.py",
     "n_days": 112,
@@ -149,22 +2854,341 @@
     "plan": "04-04",
     "project_id": "greenlight_led_bleiswijk",
     "reference": "outputs/planning/two_stage_reference.json",
+    "reference_canonical_sha256": "c86b433fa7619864edb5129aa766de61da9304473ab33d9ef4bec11941ee7a62",
+    "reference_file_sha256": "4089bb2dc4624ca2de6937f78d65039db76b214d873aa1a80646c6c9b5ead750",
+    "regime_length_days": 1,
     "requirements": [
       "R4",
       "R5"
     ],
+    "scale_reference": {
+      "contract_notional_per_m2": 38.474999999999994,
+      "gap_as_fraction_of_abs_margin": 0.07148983234179443,
+      "note": "these percentages are NOT the '4.7% target' of Plan 03-02, which is a different quantity on a different baseline; do not read them together",
+      "two_stage_expected_margin": -22.820502837750922
+    },
     "seed": 7,
-    "study": "studies/offtake_two_layer/study.json"
+    "study": "studies/offtake_two_layer/study.json",
+    "units": {
+      "b_norm_frobenius": "lever-units per unit disturbance, summed in quadrature (NOT identified)",
+      "co2_ppm": "ppm above ambient",
+      "lever_spread": "lever units (max_s |u_(r,s) - a_r|), identified",
+      "light_w_m2": "W/m^2 supplemental lamp power",
+      "margin": "currency/m^2 over the instance horizon under the study's 'cost_and_penalty' objective (resource cost + off-take penalty, no revenue term), hence negative. Prices are in studies/offtake_two_layer/study.json.",
+      "temperature_c": "degrees Celsius",
+      "wall_s": "seconds of wall clock"
+    }
   },
-  "scenarios_sha256": "e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065",
+  "reference_integrity": {
+    "code_pin_ok": true,
+    "coefficients_recalibrated": false,
+    "coefficients_recalibrated_note": "the gate trusts the recorded coefficients on the strength of the self-hash + code pin + days hash; re-deriving them from the simulator costs twelve 30-day IVP runs and is what `examples/capture_two_stage_reference.py --recalibrate` is for",
+    "days_sha256_computed": "ebb58392d147a74e1143188f534d2f7f15123b6c440b5146d03d598c1bce37fe",
+    "days_sha256_ok": true,
+    "days_sha256_recorded": "ebb58392d147a74e1143188f534d2f7f15123b6c440b5146d03d598c1bce37fe",
+    "findings": [],
+    "intact": true,
+    "pinned_pre_phase_4_commit": "4cbd35f4ed295c1bdf070db2fc4c3b53e7230a66",
+    "self_hash_computed": "c86b433fa7619864edb5129aa766de61da9304473ab33d9ef4bec11941ee7a62",
+    "self_hash_ok": true,
+    "self_hash_recorded": "c86b433fa7619864edb5129aa766de61da9304473ab33d9ef4bec11941ee7a62"
+  },
   "status": "PASS",
+  "timing_s": {
+    "affine_fit_L14_s": 12.972241163253784,
+    "affine_fit_L1_s": 2.2518529891967773,
+    "affine_fit_L2_s": 3.701784133911133,
+    "affine_fit_L7_s": 12.986377477645874,
+    "affine_fit_LNone_s": 57.7341787815094,
+    "affine_on_zero_s": 25.98858380317688,
+    "affine_repeat_solve_s": 3.652744770050049,
+    "breaches": {},
+    "budgets_s": {
+      "affine_fit_restricted": 60.0,
+      "affine_fit_unrestricted": 240.0,
+      "affine_on_zero": 240.0,
+      "closed_loop": 300.0,
+      "total": 1200.0,
+      "two_stage_solve": 10.0
+    },
+    "closed_loop_L2_s": 2.941652774810791,
+    "closed_loop_LNone_s": 3.0342226028442383,
+    "ensemble_arm_s": 14.138848304748535,
+    "excluded_from_determinism_comparison": true,
+    "noise_floor_s": 4.656316757202148,
+    "out_of_sample_s": 6.354654550552368,
+    "total_s": 152.9515027999878,
+    "two_stage_repeat_solve_s": 0.403486967086792,
+    "two_stage_solve_s": 0.9816594123840332
+  },
   "two_stage_off_stable": {
     "deterministic": true,
     "expected_margin": -22.820502837750922,
-    "lever_delta_vs_reference": 0.0,
-    "margin_delta_vs_reference": 0.0,
+    "first_regime_delta_vs_reference": 0.0,
     "matches_reference": true,
-    "wall_s": 0.9825937747955322
+    "max_delta_vs_reference": {
+      "co2_ppm": 0.0,
+      "light_w_m2": 0.0,
+      "margin": 0.0,
+      "temperature_c": 0.0
+    },
+    "max_plan_delta_vs_reference": 0.0,
+    "n_regimes_compared": 112,
+    "reference_expected_margin": -22.820502837750922,
+    "tolerance": 1e-06
   },
-  "verdict": "PASS"
+  "verdict": "PASS",
+  "week_zero_spread": {
+    "closed_loop_instance": {
+      "min_first_regime_temperature_spread_c": 0.7762901248197615,
+      "per_mode": {
+        "adaptive_mpc@L2": [
+          {
+            "by_replan_week": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197615,
+                1.2575240448820684,
+                0.3129587208752993
+              ],
+              [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 0
+          },
+          {
+            "by_replan_week": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197617,
+                1.2967390959667007,
+                0.3129587208752993
+              ],
+              [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 1
+          }
+        ],
+        "adaptive_mpc@LNone": [
+          {
+            "by_replan_week": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197615,
+                1.2575240448820684,
+                0.3129587208752993
+              ],
+              [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 0
+          },
+          {
+            "by_replan_week": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197617,
+                1.2967390959667007,
+                0.3129587208752993
+              ],
+              [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 1
+          }
+        ],
+        "stochastic_mpc@L2": [
+          {
+            "by_replan_week": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197615,
+                1.2575240448820684,
+                0.3129587208752993
+              ],
+              [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 0
+          },
+          {
+            "by_replan_week": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197617,
+                1.2967390959667007,
+                0.3129587208752993
+              ],
+              [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 1
+          }
+        ],
+        "stochastic_mpc@LNone": [
+          {
+            "by_replan_week": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052121,
+                1.2912691252689763,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197615,
+                1.2575240448820684,
+                0.3129587208752993
+              ],
+              [
+                0.8145226788228452,
+                0.8069849121024203,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 0
+          },
+          {
+            "by_replan_week": [
+              [
+                0.8664011047611255,
+                1.7573361111365764,
+                0.25062242773671006
+              ],
+              [
+                0.9071297792052119,
+                1.291975638529256,
+                0.3966358156583986
+              ],
+              [
+                0.7762901248197617,
+                1.2967390959667007,
+                0.3129587208752993
+              ],
+              [
+                0.814522678822846,
+                0.8815569077688309,
+                0.2851440604053751
+              ]
+            ],
+            "path_index": 1
+          }
+        ]
+      },
+      "regime_0_is": "a 7-day mean, NOT day 0 \u2014 the day-0 collapse is averaged away here",
+      "regime_length_days": 7
+    },
+    "daily_regime_instance": {
+      "channels": [
+        "temperature_c",
+        "solar_mol_m2_day",
+        "gas_price_log"
+      ],
+      "conditioned_process_by_depth": {
+        "1": [
+          0.0,
+          9.007984969093185,
+          0.3356288193096172
+        ],
+        "28": [
+          0.0,
+          7.514468670972954,
+          0.3356288193096172
+        ],
+        "56": [
+          0.0,
+          7.9683536729324365,
+          0.3356288193096172
+        ]
+      },
+      "definition": "cross-scenario standard deviation of each disturbance channel in regime 0. At this instance's regime_length_days=1, regime 0 IS day 0, so this is the Phase-3 day-0 persistence point measured directly rather than asserted.",
+      "incumbent_sampler": [
+        0.8973717148915077,
+        8.480905098193567,
+        0.3356288193096172
+      ],
+      "probe_seed": 7,
+      "regime_0_is": "day 0 \u2014 this is where the persistence point is observable",
+      "regime_length_days": 1
+    },
+    "definition": "cross-scenario standard deviation of each disturbance channel in the FIRST regime of each replan's ensemble, in the pinned channel order ['temperature_c', 'solar_mol_m2_day', 'gas_price_log']",
+    "interpretation": "the committed week-0 setpoints are a declared LOWER BOUND on near-term hedging, not measured near-term certainty. The spread is now recorded rather than inferred, and the two instances are kept apart because the closed loop's 7-day regime cannot show the day-0 collapse at all.",
+    "source": "greenflux.studies.planning_common.disturbance_spread via ReplanDiagnostics"
+  }
 }

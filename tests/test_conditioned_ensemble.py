@@ -2,24 +2,40 @@
 
 Covers the Phase 3 weather-process builders in ``studies.planning_common``: the process
 construction, the carried-state advance, the conditioned ensemble draw, the disturbance
-contract, the ``_forecast_center`` double-count resolution, and the ``path=None`` fallback.
+contract, the ``_forecast_center`` double-count resolution, and the ``path=None`` fallback —
+plus the shared ``make_mode_plan_remaining`` builder that every harness entry point uses.
 """
 
-import math
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 import numpy as np
 
+from greenflux.analysis.planning_surrogate import MacroCoefficients
 from greenflux.analysis.scenarios import PeriodWeather, PlanningScenario, sample_scenarios
 from greenflux.studies.params import PlanningStudyParams
 from greenflux.studies.planning_common import (
+    ADAPTIVE_AFFINE_CONDITIONED,
+    ADAPTIVE_AFFINE_INCUMBENT,
+    ADAPTIVE_AFFINE_OFF,
+    ADAPTIVE_NOT_APPLICABLE,
     _planning_inputs,
-    _weather_process,
+    build_weather_process,
     conditioned_state_at_week,
+    disturbance_spread,
+    ensemble_disturbances,
+    make_mode_plan_remaining,
     sample_conditioned_ensemble,
     scenario_disturbances,
 )
+
+try:  # cvxpy is an optional extra; the solve-backed tests skip without it
+    import cvxpy  # noqa: F401
+
+    HAS_CVXPY = True
+except ImportError:  # pragma: no cover - environment dependent
+    HAS_CVXPY = False
 
 
 def _params(**overrides):
@@ -96,7 +112,7 @@ class WeatherProcessWiringTest(unittest.TestCase):
     def test_the_process_uses_the_full_study_sampler_configuration(self):
         p = _params()
         days = _days()
-        process = _weather_process(p, days)
+        process = build_weather_process(p, days)
         # gas/spot mirror _sample_planning_scenarios (NOT the calibration script's zeroed gas)
         self.assertEqual(process.gas_price_sigma_log, p.gas_price_sigma_log)
         self.assertEqual(process.spot_price_mean, p.spot_price_per_kg)
@@ -109,7 +125,7 @@ class WeatherProcessWiringTest(unittest.TestCase):
     def test_state_advance_is_deterministic_and_short_path_safe(self):
         p = _params()
         days = _days()
-        process = _weather_process(p, days)
+        process = build_weather_process(p, days)
         warm = replace(_path(temperature_c=13.0), probability=1.0)
         a = conditioned_state_at_week(process, days, p, week=2, path=warm)
         b = conditioned_state_at_week(process, days, p, week=2, path=warm)
@@ -130,7 +146,7 @@ class WeatherProcessWiringTest(unittest.TestCase):
 
         p = _params()
         days = _days(temperature_c=10.0)
-        process = _weather_process(p, days)
+        process = build_weather_process(p, days)
         warm = _path(temperature_c=14.0)
         state = conditioned_state_at_week(process, days, p, week=1, path=warm)
         scenarios, disturbances, conditioned = sample_conditioned_ensemble(
@@ -145,21 +161,29 @@ class WeatherProcessWiringTest(unittest.TestCase):
         self.assertEqual(len(disturbances), len(scenarios))
 
     def test_path_none_falls_back_explicitly(self):
+        """No path -> the incumbent sampler draws the ensemble and conditioned is False.
+
+        The disturbances are still formed: they describe the ENSEMBLE, not the sampler, so an
+        affine rule remains fittable on the fallback draw. Tying them to the sampler is what
+        made ``affine_rule`` unreachable without ``use_weather_process``.
+        """
+
         p = _params()
         days = _days()
-        process = _weather_process(p, days)
+        process = build_weather_process(p, days)
         state = process.initial_state()
         scenarios, disturbances, conditioned = sample_conditioned_ensemble(
             process, state, days, p, seed=7, path=None
         )
         self.assertFalse(conditioned)
-        self.assertIsNone(disturbances)
+        self.assertIsNotNone(disturbances)
+        self.assertEqual(len(disturbances), len(scenarios))
         self.assertTrue(all(np.isfinite(s.period_outdoor_temperature_c).all() for s in scenarios))
 
     def test_disturbance_vectors_match_the_contract(self):
         p = _params()
         days = _days()
-        process = _weather_process(p, days)
+        process = build_weather_process(p, days)
         scenarios, disturbances, conditioned = sample_conditioned_ensemble(
             process, process.initial_state(), days, p, seed=7,
             path=_path(temperature_c=12.0),
@@ -180,7 +204,7 @@ class WeatherProcessWiringTest(unittest.TestCase):
     def test_conditioned_ensemble_determinism(self):
         p = _params()
         days = _days()
-        process = _weather_process(p, days)
+        process = build_weather_process(p, days)
         warm = _path(temperature_c=13.0)
         state = conditioned_state_at_week(process, days, p, week=1, path=warm)
         a = sample_conditioned_ensemble(process, state, days, p, seed=11, path=warm)
@@ -195,7 +219,7 @@ class WeatherProcessWiringTest(unittest.TestCase):
 
         p = _params()
         days = _days()
-        process = _weather_process(p, days)
+        process = build_weather_process(p, days)
         fresh = process.initial_state()
         conditioned = process.sample_ensemble(
             fresh, base_periods=days, n_scenarios=p.n_scenarios, seed=3,
@@ -225,12 +249,12 @@ class WeatherProcessWiringTest(unittest.TestCase):
 
     def test_branch_selection_rule(self):
         """use_weather_process selects the conditioned ensemble for any replanning mode (the
-        builder is mode-agnostic), and the affine option is active only when disturbances are
-        present — the mean-collapse branch deactivates it rather than raising."""
+        builder is mode-agnostic), and ``affine_rule`` is passed to the LP unmodified — an
+        inconsistent combination is refused, never silently downgraded."""
 
         p = _params()
         days = _days()
-        process = _weather_process(p, days)
+        process = build_weather_process(p, days)
         warm = _path(temperature_c=13.0)
         # the same conditioned builder serves stochastic_mpc and adaptive_mpc alike
         state = conditioned_state_at_week(process, days, p, week=1, path=warm)
@@ -238,13 +262,13 @@ class WeatherProcessWiringTest(unittest.TestCase):
             process, state, days, p, seed=7, path=warm
         )
         self.assertTrue(conditioned)
-        # affine_rule=True with no disturbances (mean collapse) is deactivated, not an error
-        no_d = _planning_inputs(
-            p, None, scenarios, n_days=len(days), contracts=p.contracts,
-            cdd_required_per_contract={p.contracts[0].due_period: p.cdd_required},
-            affine_rule=True, scenario_disturbances=None,
-        )
-        self.assertFalse(no_d.affine_rule)
+        # affine_rule=True with no disturbances is a caller error, not a quiet downgrade
+        with self.assertRaisesRegex(ValueError, "scenario_disturbances"):
+            _planning_inputs(
+                p, None, scenarios, n_days=len(days), contracts=p.contracts,
+                cdd_required_per_contract={p.contracts[0].due_period: p.cdd_required},
+                affine_rule=True, scenario_disturbances=None,
+            )
         # affine_rule=True with disturbances is active
         with_d = _planning_inputs(
             p, None, scenarios, n_days=len(days), contracts=p.contracts,
@@ -303,9 +327,278 @@ class WeatherProcessWiringTest(unittest.TestCase):
         p = _params()
         self.assertFalse(p.use_weather_process)
         self.assertFalse(p.affine_rule)
-        on = _params(use_weather_process=True, affine_rule=True)
+        self.assertIsNone(p.affine_lookback_regimes)
+        on = _params(use_weather_process=True, affine_rule=True, affine_lookback_regimes=3)
         self.assertTrue(on.use_weather_process)
         self.assertTrue(on.affine_rule)
+        self.assertEqual(on.affine_lookback_regimes, 3)
+
+
+class DisturbanceContractTest(unittest.TestCase):
+    """The disturbance vectors and their spread diagnostic."""
+
+    def _scenarios(self, p, days, *, seed=7):
+        process = build_weather_process(p, days)
+        scenarios, disturbances, _ = sample_conditioned_ensemble(
+            process, process.initial_state(), days, p, seed=seed, path=_path(temperature_c=12.0)
+        )
+        return scenarios, disturbances
+
+    def test_a_non_positive_gas_price_is_refused_not_clamped(self):
+        """A zero/negative price is a data defect. Clamping it to a floor would map it to
+        log(1e-12) ~ -27.6 and hand the affine rule an enormous spurious deviation to fit."""
+
+        p = _params()
+        days = _days()
+        scenarios, _ = self._scenarios(p, days)
+        broken = list(scenarios)
+        broken[2] = replace(broken[2], gas_price_per_kwh=0.0)
+        with self.assertRaisesRegex(ValueError, "scenario 2 has a non-positive gas price"):
+            scenario_disturbances(
+                tuple(broken), n_regimes=4, regime_length_days=p.regime_length_days
+            )
+
+    def test_spread_reports_a_degenerate_regime(self):
+        """A regime whose channels do not vary across scenarios is a dead affine regressor and
+        must be visible in the diagnostic, not inferred from the instance."""
+
+        p = _params()
+        days = _days()
+        scenarios, disturbances = self._scenarios(p, days)
+        n_regimes = len(days) // p.regime_length_days
+        spread = disturbance_spread(disturbances, n_regimes=n_regimes)
+        self.assertEqual(len(spread), n_regimes)
+        self.assertTrue(all(len(row) == 3 for row in spread))
+        self.assertTrue(all(x >= 0.0 for row in spread for x in row))
+        # a hand-built degenerate ensemble: every scenario identical -> every channel zero
+        flat = tuple(np.zeros(n_regimes * 3) for _ in range(5))
+        self.assertEqual(
+            disturbance_spread(flat, n_regimes=n_regimes),
+            tuple((0.0, 0.0, 0.0) for _ in range(n_regimes)),
+        )
+
+    def test_spread_rejects_a_width_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "expected"):
+            disturbance_spread((np.zeros(9),), n_regimes=4)
+
+    def test_ensemble_disturbances_matches_the_direct_call(self):
+        p = _params()
+        days = _days()
+        scenarios, _ = self._scenarios(p, days)
+        n_regimes = len(days) // p.regime_length_days
+        a = ensemble_disturbances(scenarios, p, n_days=len(days))
+        b = scenario_disturbances(
+            scenarios, n_regimes=n_regimes, regime_length_days=p.regime_length_days
+        )
+        self.assertTrue(all(np.array_equal(x, y) for x, y in zip(a, b)))
+
+
+class _CapturedPlan:
+    """A stand-in for ``StochasticPlan`` so the builder can be exercised without a solver."""
+
+    status = "optimal"
+
+    def __init__(self, n_regimes):
+        self.temperature_c = (18.0,) * n_regimes
+        self.light_w_m2 = (10.0,) * n_regimes
+        self.co2_ppm = (0.0,) * n_regimes
+        self.expected_margin = 0.0
+
+
+def _coefficients():
+    return MacroCoefficients(
+        gas_kwh_per_degreeday_m2=0.5,
+        biomass_kg_per_light_mol=1e-4,
+        biomass_kg_per_co2_ppm=0.0,
+        heating_offset_c_per_light_w=0.0,
+    )
+
+
+class SharedPlanBuilderTest(unittest.TestCase):
+    """``make_mode_plan_remaining`` — the one builder every harness entry point uses.
+
+    Exercised through the REAL builder (not a copy, not a mock of the runner): the previous
+    duplicates were tested only via hand-fabricated results, which is how a permanently
+    deactivated adaptive arm survived review.
+    """
+
+    def _run_weeks(self, p, days, *, mode, path, weeks=2):
+        """Drive the builder for ``weeks`` replans, capturing the PlanningInputs the LP saw."""
+
+        captured = []
+
+        def fake_solve(inputs):
+            captured.append(inputs)
+            return _CapturedPlan(inputs.n_regimes())
+
+        plan_remaining, configuration = make_mode_plan_remaining(
+            p, _coefficients(), days, mode=mode, path=path
+        )
+        with mock.patch(
+            "greenflux.studies.planning_common.solve_stochastic_plan", side_effect=fake_solve
+        ):
+            for week in range(weeks):
+                plan_remaining(week, 0.0, 0.0)
+        return captured, configuration
+
+    def test_affine_without_the_weather_process_still_reaches_the_lp(self):
+        """The two toggles are INDEPENDENT: ``affine_rule=True, use_weather_process=False`` must
+        put a real affine rule in the LP. This cell was unreachable — the disturbances were only
+        computed inside the conditioned branch — which made Phase 5's 2x2 decomposition
+        impossible and would have confounded sampler with planner."""
+
+        p = _params(affine_rule=True, use_weather_process=False)
+        days = _days()
+        captured, configuration = self._run_weeks(
+            p, days, mode="adaptive_mpc", path=_path(temperature_c=12.0)
+        )
+        for inputs in captured:
+            self.assertTrue(inputs.affine_rule)
+            self.assertIsNotNone(inputs.scenario_disturbances)
+            self.assertEqual(len(inputs.scenario_disturbances), p.n_scenarios)
+        self.assertTrue(configuration.affine_active)
+        self.assertFalse(configuration.conditioned)
+        self.assertEqual(configuration.ensemble, "incumbent_sampler")
+        self.assertEqual(configuration.adaptive_state, ADAPTIVE_AFFINE_INCUMBENT)
+
+    def test_adaptive_with_a_path_is_fully_conditioned_and_affine(self):
+        p = _params(affine_rule=True, use_weather_process=True)
+        days = _days()
+        captured, configuration = self._run_weeks(
+            p, days, mode="adaptive_mpc", path=_path(temperature_c=13.0)
+        )
+        self.assertTrue(configuration.conditioned)
+        self.assertTrue(configuration.affine_active)
+        self.assertEqual(configuration.ensemble, "conditioned_process")
+        self.assertEqual(configuration.adaptive_state, ADAPTIVE_AFFINE_CONDITIONED)
+        self.assertIsNone(configuration.ensemble_fallback_reason)
+        for inputs in captured:
+            self.assertTrue(inputs.affine_rule)
+            self.assertIsNotNone(inputs.scenario_disturbances)
+        # the per-replan diagnostics record the spread the rule was fitted against
+        self.assertEqual([d.week for d in configuration.replans], [0, 1])
+        self.assertTrue(all(d.channel_spread for d in configuration.replans))
+
+    def test_path_none_is_recorded_not_silently_degraded(self):
+        p = _params(affine_rule=True, use_weather_process=True)
+        days = _days()
+        _captured, configuration = self._run_weeks(p, days, mode="adaptive_mpc", path=None)
+        self.assertFalse(configuration.conditioned)
+        self.assertEqual(configuration.ensemble, "incumbent_sampler")
+        self.assertIn("path=None", configuration.ensemble_fallback_reason)
+        # the affine mechanism is still live, so the arm is NOT a duplicate of stochastic_mpc
+        self.assertTrue(configuration.affine_active)
+
+    def test_the_other_modes_are_never_affine(self):
+        p = _params(affine_rule=True, use_weather_process=True)
+        days = _days()
+        path = _path(temperature_c=13.0)
+        for mode in ("stochastic_mpc", "deterministic_mpc"):
+            captured, configuration = self._run_weeks(p, days, mode=mode, path=path)
+            self.assertFalse(configuration.affine_active, msg=mode)
+            self.assertEqual(configuration.adaptive_state, ADAPTIVE_NOT_APPLICABLE, msg=mode)
+            # but BOTH still use the conditioned ensemble — that is the R6 decomposition
+            self.assertTrue(configuration.conditioned, msg=mode)
+            for inputs in captured:
+                self.assertFalse(inputs.affine_rule, msg=mode)
+                self.assertIsNone(inputs.scenario_disturbances, msg=mode)
+        # the mean collapse really does collapse
+        captured, _ = self._run_weeks(p, days, mode="deterministic_mpc", path=path)
+        self.assertTrue(all(len(i.scenarios) == 1 for i in captured))
+
+    def test_affine_off_is_reported_as_a_duplicate_arm(self):
+        p = _params(affine_rule=False, use_weather_process=True)
+        days = _days()
+        _captured, configuration = self._run_weeks(
+            p, days, mode="adaptive_mpc", path=_path(temperature_c=13.0)
+        )
+        self.assertFalse(configuration.affine_active)
+        self.assertEqual(configuration.adaptive_state, ADAPTIVE_AFFINE_OFF)
+
+    def test_the_lookback_restriction_is_threaded_to_the_lp(self):
+        p = _params(affine_rule=True, affine_lookback_regimes=2)
+        days = _days()
+        captured, _ = self._run_weeks(
+            p, days, mode="adaptive_mpc", path=_path(temperature_c=12.0)
+        )
+        for inputs in captured:
+            self.assertEqual(getattr(inputs, "affine_lookback_regimes", None), 2)
+
+    def test_unknown_mode_is_refused(self):
+        p = _params()
+        with self.assertRaisesRegex(ValueError, "unknown replanning mode"):
+            make_mode_plan_remaining(p, _coefficients(), _days(), mode="open_loop")
+
+    @unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
+    def test_same_seed_and_same_path_give_the_same_adaptive_result(self):
+        """04-03's declared must-have: determinism of the adaptive arm.
+
+        Two independently built adaptive planners, same seed and same realized path, must commit
+        bit-identical setpoints — otherwise every adaptive-vs-stochastic comparison is measuring
+        solver noise.
+        """
+
+        p = _params(affine_rule=True, use_weather_process=True, n_scenarios=6)
+        days = _days()
+        path = _path(temperature_c=13.0)
+
+        def committed():
+            plan_remaining, configuration = make_mode_plan_remaining(
+                p, _coefficients(), days, mode="adaptive_mpc", path=path
+            )
+            plans = [plan_remaining(week, 0.0, 0.0) for week in range(2)]
+            return plans, configuration
+
+        first, config_a = committed()
+        second, config_b = committed()
+        self.assertEqual(first, second)
+        self.assertEqual(config_a.signature(), config_b.signature())
+        # and it really was the affine branch, not a silent fallback
+        self.assertTrue(config_a.affine_active)
+
+    @unittest.skipUnless(HAS_CVXPY, "cvxpy not installed")
+    def test_the_affine_arm_solves_a_real_lp_that_dominates_the_two_stage_one(self):
+        """End-to-end through the real solver, on the incumbent-sampler cell.
+
+        The affine feasible set contains the two-stage one (``B = 0`` recovers it), so the affine
+        arm's expected margin must not be worse. This is a well-posedness check on the branch the
+        harness actually ships; whether the COMMITTED plan diverges on the real 112-day instance
+        is the parity gate's measurement, not a synthetic 20-day one's (here both arms saturate
+        against the lever bounds and legitimately agree).
+        """
+
+        p = _params(affine_rule=True, use_weather_process=False, n_scenarios=6)
+        days = _days()
+        path = _path(temperature_c=13.0)
+
+        def margins(mode):
+            from greenflux.studies import planning_common
+
+            real_solve = planning_common.solve_stochastic_plan
+            seen = []
+
+            def wrapped(inputs):
+                plan = real_solve(inputs)
+                seen.append((inputs.affine_rule, plan.status, plan.expected_margin))
+                return plan
+
+            plan_remaining, configuration = make_mode_plan_remaining(
+                p, _coefficients(), days, mode=mode, path=path
+            )
+            with mock.patch.object(
+                planning_common, "solve_stochastic_plan", side_effect=wrapped
+            ):
+                plan_remaining(0, 0.0, 0.0)
+            return seen[0], configuration
+
+        (affine_on, affine_status, affine_margin), adaptive_config = margins("adaptive_mpc")
+        (two_stage_on, two_status, two_margin), _ = margins("stochastic_mpc")
+        self.assertTrue(affine_on)
+        self.assertFalse(two_stage_on)
+        self.assertEqual(affine_status, "optimal")
+        self.assertEqual(two_status, "optimal")
+        self.assertGreaterEqual(affine_margin, two_margin - 1e-6)
+        self.assertTrue(adaptive_config.affine_active)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,23 @@
 # Plan 04-04 Summary — parity/determinism gate
 
+> **Superseded in review cycle 2 (2026-08-11).** Kept as the execution record, per this repo's
+> convention of recording superseded work. The numbers below are from the pre-review gate and no
+> longer match `outputs/planning/affine_parity_gate.json`. What changed and why is in
+> `04-REVIEW.md`; the short version:
+> - The gate proved a *private copy* of the harness planner, not the shipped one. It now calls
+>   `planning_common.make_mode_plan_remaining`.
+> - `+1.673` was an in-sample relaxation gap, non-negative by construction. Out of sample the
+>   unrestricted rule **loses** to the two-stage plan (`-22.908` vs `-22.420`). The affine rule is
+>   now restricted by `affine_lookback_regimes` (gate value `2`), which wins out of sample
+>   (`-21.240`, `+1.180` paired).
+> - `+0.313` (ensemble arm) sat below its own noise floor and its comparison varied four factors.
+>   The noise floor was n=1; it is now 12 replicates (`sd 0.5855`).
+> - `b_norm 803.93` was solver-dependent and non-identified; replaced by `lever_spread 93.4782`.
+> - Only the first three checks ran on the 112-day instance. The closed-loop arm runs a
+>   **substituted** 28-day instance (`cdd 140` vs the study's `300`, one obligation replacing
+>   nine) on a **linear surrogate plant** — now serialized in the artifact's provenance.
+> - "~92.5 s" is stale; the current gate does more work and records `total_s ≈ 153 s`.
+
 ## What this plan did
 
 Wrote and ran the Phase 4 parity/determinism gate (`examples/run_affine_parity_gate.py`), which

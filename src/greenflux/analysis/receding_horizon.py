@@ -27,6 +27,27 @@ MODES = ("open_loop", "stochastic_mpc", "deterministic_mpc", "adaptive_mpc")
 SETTLEMENTS = ("incremental", "cumulative_offtake")
 
 
+def raising_plan_remaining(
+    mode: str = "open_loop",
+) -> Callable[[int, float, float], "WeekSetpoints"]:
+    """A ``plan_remaining`` stand-in for modes that must never invoke a planner.
+
+    ``open_loop`` runs from ``plan_open_loop``'s fixed schedule, so ``run_closed_loop`` never
+    calls its ``plan_remaining``. Handing it a fully functional ``stochastic_mpc`` planner
+    instead — as every call site used to — is correct only for as long as that dispatch holds:
+    a future change would silently produce an ``open_loop`` result that is really
+    ``stochastic_mpc``, and ``value_of_feedback`` would collapse to ~0 with nothing raised.
+    """
+
+    def plan_remaining(week: int, initial_biomass: float, initial_degree_days: float):
+        raise AssertionError(
+            f"plan_remaining was invoked for mode '{mode}', which must run from the open-loop "
+            f"schedule; run_closed_loop's dispatch has changed (week={week})"
+        )
+
+    return plan_remaining
+
+
 @dataclass(frozen=True)
 class WeekSetpoints:
     """One week's committed management targets."""
@@ -160,7 +181,7 @@ def run_closed_loop(
     week_days: float,
     settlement: str = "incremental",
 ) -> RecedingHorizonResult:
-    """Run the season under one of the three modes and score the realized trajectory.
+    """Run the season under one of :data:`MODES` and score the realized trajectory.
 
     ``settlement`` must match the one the planner optimised (see
     ``stochastic_planning.SETTLEMENTS``). ``incremental`` scores the season total against a
@@ -266,12 +287,16 @@ def run_closed_loop(
 
 @dataclass(frozen=True)
 class MonteCarloResult:
-    """Aggregated realized outcomes of the three modes over many realized paths.
+    """Aggregated realized outcomes of :data:`MODES` over many realized paths.
 
     ``per_mode_reliability`` carries the *constraint-satisfaction* view of the same runs — how
     often a delivery date is missed, rather than how much money the average season made. On this
     repository's evidence that view survives plant changes that move the margin freely, so it is
     reported alongside the margin rather than derived from it.
+
+    ``per_mode_configuration`` records HOW each mode's planner was configured (conditioned
+    ensemble? affine rule actually active?). Without it a reader of the aggregate cannot tell
+    whether the adaptive arm was conditioned or was a duplicate of ``stochastic_mpc``.
 
     ``adaptive_mpc`` (the affine-rule mode) is aggregated alongside the other modes
     (per_mode_mean/std/worst, economics, reliability) but is NOT yet differenced here — the
@@ -289,6 +314,7 @@ class MonteCarloResult:
     per_mode_reliability: dict | None = None
     value_of_feedback_se: float = 0.0
     value_of_stochastic_in_loop_se: float = 0.0
+    per_mode_configuration: dict | None = None
 
 
 def _paired_standard_error(differences) -> float:
@@ -363,28 +389,42 @@ def monte_carlo_modes(
     n_weeks: int,
     initial_state,
 ) -> MonteCarloResult:
-    """Run open_loop/stochastic_mpc/deterministic_mpc over each realized path; aggregate."""
+    """Run every mode in :data:`MODES` over each realized path; aggregate.
+
+    ``make_plan_remaining(mode, path)`` must return ``(plan_remaining, configuration)``.
+    ``configuration`` is either ``None`` or an object exposing ``signature()`` (the build-time
+    facts, compared across paths) and ``static_mapping()`` (the reportable view) — duck-typed so
+    that ``analysis`` keeps no dependency on ``studies``.
+    """
 
     paths = list(realized_paths)
     if not paths:
         raise ValueError("realized_paths must be non-empty")
 
-    runs = {
-        "open_loop": [],
-        "stochastic_mpc": [],
-        "deterministic_mpc": [],
-        "adaptive_mpc": [],
-    }
+    runs = {mode: [] for mode in MODES}
+    configurations: dict = {}
     for path in paths:
         step_week = make_step_week(path)
         economics = economics_for_path(path)
         for mode in MODES:
-            # open_loop never invokes plan_remaining (run_closed_loop uses the open schedule),
-            # so it is given a stochastic plan_remaining as a never-used stand-in; the adaptive
-            # and incumbent replanning modes pass their mode string to the planner builder.
-            plan_remaining = make_plan_remaining(
-                "stochastic_mpc" if mode == "open_loop" else mode, path
-            )
+            if mode == "open_loop":
+                # open_loop runs from the fixed schedule; a real planner here would silently
+                # cover for a dispatch regression (see raising_plan_remaining)
+                plan_remaining, configuration = raising_plan_remaining(mode), None
+            else:
+                plan_remaining, configuration = make_plan_remaining(mode, path)
+            if configuration is not None:
+                previous = configurations.get(mode)
+                if previous is not None and previous[0] != configuration.signature():
+                    raise ValueError(
+                        f"mode '{mode}' was configured differently across realized paths "
+                        f"({previous[0]} vs {configuration.signature()}); the paired comparison "
+                        "would confound configuration with weather"
+                    )
+                configurations[mode] = (
+                    configuration.signature(),
+                    configuration.static_mapping(),
+                )
             r = run_closed_loop(
                 mode=mode,
                 n_weeks=n_weeks,
@@ -421,4 +461,9 @@ def monte_carlo_modes(
         stochastic_win_rate=wins / len(paths),
         per_mode_economics={m: summarize_mode_economics(v) for m, v in runs.items()},
         per_mode_reliability={m: summarize_mode_reliability(v) for m, v in runs.items()},
+        per_mode_configuration=(
+            {mode: mapping for mode, (_sig, mapping) in configurations.items()}
+            if configurations
+            else None
+        ),
     )
