@@ -1,6 +1,18 @@
 # Plan 04-04 Result
 
-**Status**: Complete (PASS)
+> **Superseded by review cycles 2-3 (2026-08-11).** Kept as the execution record. Every number in
+> "Measured Evidence" below predates the review; the current values are in
+> `outputs/planning/affine_parity_gate.json`, and `04-REVIEW.md` records what changed. Specifically:
+> `margin -21.147…` → the gate now runs at `affine_lookback_regimes = 2` (`-21.189…`); `~92.5 s` →
+> `total_s ≈ 341`; `||B|| = 803.93` → recorded as **not identified** (solver-dependent) and
+> superseded by `lever_spread = 93.4782`; `+1.673` → renamed `affine_relaxation_gap_in_sample` and
+> shown non-negative by construction, replaced as the headline by the out-of-sample arm
+> (`+1.388 [1.200, 1.577]`, t=16.18, n=12); `+0.313` → a single-path, sign-reversing value,
+> superseded by a 12-path between-path statistic; `0.811` → an n=1 baseline, superseded by
+> `sd 0.5855` over 12 replicates. "Issues: None — all blockers cleared" was not true: the review
+> found 8 blockers in cycle 1 and 3 more in cycle 2.
+
+**Status**: Complete (PASS) — see the banner above
 
 ## Files
 

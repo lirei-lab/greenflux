@@ -1,20 +1,37 @@
 # Project State
 
 ## Current Position
-- **Phase**: 4 of 5 planned (Phases 6-8 cut)
-- **Status**: Phase 4 executed — all 4 plans complete, pending review
-- **Last Activity**: Phase 4 execution (2026-08-07)
+- **Phase**: 4 of 5 planned (Phases 6-8 cut) — **complete**
+- **Status**: Phase 4 complete — review passed (3 cycles)
+- **Last Activity**: Phase 4 review passed (2026-08-11)
 
 ## Status
 
-Phase 4 executed — 4/4 plans complete (affine decision rules). The Plan 04-04 parity/determinism
-gate PASSED on the real 112-day instance: two-stage reproduces the pre-Phase-4 reference
-bit-for-bit, affine-on-zero equals off, affine stays LP, and `adaptive_vs_stochastic_mpc_differ`
-is true (hard gate). Next action: run `/legion:review` to verify Phase 4.
+Phase 4 complete — 4/4 plans executed, review passed after 3 cycles. 11 blockers and 27 warnings
+found and resolved; see `.planning/phases/04-affine-decision-rules/04-REVIEW.md`.
+
+The gate (`outputs/planning/affine_parity_gate.json`) is PASS. Scope of each arm, stated precisely
+because the original summary conflated them:
+
+- **On the real 112-day instance** (`n_scenarios=20`, seed 7): two-stage reproduces the pre-Phase-4
+  reference bit-for-bit (`-22.820502837750922`, delta `0.0` on all 112 regimes), affine-on-zero
+  equals off, the affine problem is a genuine LP (`is_dcp`, piecewise-linear objective, 0 of 28
+  non-affine constraints), and the out-of-sample arm selects `affine_lookback_regimes = 2`.
+- **On a substituted 28-day instance** (`cdd 140` vs the study's `300`, one obligation replacing
+  nine) run against a **linear surrogate plant** (`n_physics_paths = 0`):
+  `adaptive_vs_stochastic_mpc_differ` is true — a **structural existence** claim, not a measurement.
+
+**The headline correction.** As executed, the affine rule was unidentifiable against a 20-scenario
+tree — rank saturates at `n_scenarios − 1` by regime 15 of 112 — so it captured 99.74 % of the
+wait-and-see bound, and the reported `+1.673` was an in-sample relaxation gap that is non-negative
+by construction. Out of sample the unrestricted rule **loses** to the two-stage plan. Restricted to
+a 2-regime lookback it wins by `+1.388` (95 % CI `[+1.200, +1.577]`, t = 16.18, n = 12). Rank
+saturation turned out to be sufficient for collapse but not necessary, so the gate selects on the
+**overfit gap** instead.
 
 ## Last Activity
 
-Phase 4 execution (2026-08-07).
+Phase 4 review passed (2026-08-11), 3 cycles.
 
 ## Phase 4 Plan
 
@@ -152,4 +169,17 @@ silently degenerate to the incumbent; and both R6 arms must use the same sampler
 difference measures sampler-plus-planner rather than the planner alone.
 
 ## Next Action
-Run `/legion:build` to execute Phase 4: Affine decision rules.
+Run `/legion:plan 5` to plan Phase 5: Value of multistage — the first number.
+
+**Carry into Phase 5** (in addition to the per-day-surrogate note above):
+- Use `affine_lookback_regimes = 2`. The unrestricted rule is overfit and loses out of sample; the
+  gate's `phase_5_handoff` carries the decision with its evidence.
+- The R6 paired difference is on the **closed-loop** unit (`margin_closed_loop_28d`, revenue −
+  cost − penalty, positive), not the open-loop one (`margin_open_loop_112d`, cost-and-penalty,
+  negative). The artifact's `margin_unit_map` assigns them; mixing them is a real hazard.
+- Phase 4 measured **no** closed-loop outcome effect: the plans differ while the realized margins
+  do not (`+0.005484`, 0.49 SE, 0.12 % of margin, n=2). Phase 5 is measuring something Phase 4 has
+  not shown to be non-zero.
+- Two open record-level defects in the gate artifact, both in `04-REVIEW.md`: it claims
+  reproducibility from a commit although its instance is gitignored and unhashed, and it contains
+  18 bare `NaN` literals that make it invalid JSON for non-Python consumers.

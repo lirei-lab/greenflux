@@ -108,6 +108,14 @@ recoverable analytically from the CV table, and that its headline "ceiling" inte
 - The existing two-stage path is bit-for-bit unchanged when the option is off.
 **Plans**: 4 (all complete — 04-01 affine LP, 04-02 conditioned ensemble, 04-03 adaptive_mpc
 mode, 04-04 parity gate PASSED)
+**Review**: passed 2026-08-11 after 3 cycles; 11 blockers, 27 warnings resolved
+(`04-REVIEW.md`). One scope change the review forced: the rule is **restricted by
+`affine_lookback_regimes` (gate value 2)**. Unrestricted, it was unidentifiable against the
+20-scenario tree, captured 99.74 % of the wait-and-see bound in sample, and **lost** to the
+two-stage plan out of sample. Restricted, it wins by `+1.388` (95 % CI `[+1.200, +1.577]`,
+t = 16.18, n = 12). Also settled: the `differ` hard gate is a structural-existence claim on a
+substituted 28-day instance against a linear surrogate plant — Phase 4 measured no closed-loop
+outcome effect.
 
 ### Phase 5: Value of multistage — the first number
 **Goal**: Measure what going multistage is worth, before investing in SDDP.
@@ -188,13 +196,15 @@ manuscript's own undeclared approximation.
 | 1 | 4 | 4 | Complete — verdict `NON_CONVEX` |
 | 2 | 3 | 3 | Complete — verdict `AFFINE_ONLY` |
 | 3 | 2 | 2 | Complete |
-| 4 | 4 | 0 | Pending |
+| 4 | 4 | 4 | Complete — review passed (3 cycles); affine restricted to a 2-regime lookback |
 | 5 | 3 | 0 | Pending |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
 | ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
 | ~~8~~ | ~~3~~ | 0 | **CUT** — R10 deliverable on the affine planner if reinstated |
 
-**Live scope: 13 plans across Phases 1-5.** 7 complete (54 %).
+**Live scope: 16 plans across Phases 1-5.** 13 complete (81 %). *(Corrected 2026-08-11 — the
+previous line read "13 plans … 7 complete", which counted neither the phase totals above
+(4+3+2+4+3 = 16) nor the plans actually finished.)*
 
 ## Milestones
 
@@ -203,8 +213,8 @@ manuscript's own undeclared approximation.
 **Goal**: Settle the convexity gate, resolve the stage-transition reformulation it forced, build the
 stagewise weather process and affine decision rules, and produce the first measured value of going
 multistage — with an explicit go/no-go on SDDP.
-**Status**: In progress — Phases 1-3 complete. **The go/no-go is answered: no-go.** Phases 4-5
-remain and are unaffected by the re-scope.
+**Status**: In progress — Phases 1-4 complete. **The go/no-go is answered: no-go.** Phase 5
+remains and is unaffected by the re-scope.
 
 ### Milestone 2: A genuinely multistage planner — **CUT 2026-08-06**
 **Phases**: ~~6-8~~
