@@ -126,7 +126,19 @@ outcome effect.
 - `mode_divergence` confirms the modes commit different plans.
 - An explicit go/no-go on Phase 5: if affine rules already capture most of the gap, SDDP is not
   justified and the project ends here with a defensible answer.
-**Plans**: 3
+  > **Split at planning, 2026-08-11.** The *decision* is satisfied in advance — Phases 1 and 2
+  > refuted convexity and the user cut Phases 6-8 on that evidence; SDDP is out on convexity, not
+  > on the size of the affine gap. The *gap fraction* is not, and no first-draft plan produced it,
+  > which would have left a null uninterpretable. Phase 5 reports the EVPI/VSS headroom per sigma
+  > as the denominator "most of the gap" requires.
+**Plans**: 4 (was 3; the plan critique moved physics support into Wave 1 — it was unreachable
+through the shipped API — and split the synthesis from the physics run so the physics arm can run
+concurrently with the surrogate sweep)
+**Design** *(measured, not extrapolated)*: physics n≈65 at the calibrated sigma; surrogate n=24
+across all four sensitivity sigmas at `L=2` with a shared baseline; an `L=2` vs `L=1` lookback cell;
+EVPI/VSS headroom throughout. ≈16-19 h. The first draft's basis was wrong by ~30×: the closed loop
+runs `112 // 1 = 112` replans per path per mode, and the affine LP is strongly superlinear in
+`n_regimes` — measured 91 s / 339 s / 3319 s per path for two-stage / `L=2` / `L=None`.
 
 ### Phase 6: SDDP — **CUT**
 > **CUT 2026-08-06 by user decision, on the evidence of Phases 1 and 2.** Retained rather than
@@ -197,12 +209,12 @@ manuscript's own undeclared approximation.
 | 2 | 3 | 3 | Complete — verdict `AFFINE_ONLY` |
 | 3 | 2 | 2 | Complete |
 | 4 | 4 | 4 | Complete — review passed (3 cycles); affine restricted to a 2-regime lookback |
-| 5 | 3 | 0 | Pending |
+| 5 | 4 | 0 | Planned — 3 waves, physics and surrogate arms concurrent |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
 | ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
 | ~~8~~ | ~~3~~ | 0 | **CUT** — R10 deliverable on the affine planner if reinstated |
 
-**Live scope: 16 plans across Phases 1-5.** 13 complete (81 %). *(Corrected 2026-08-11 — the
+**Live scope: 17 plans across Phases 1-5.** 13 complete (76 %). *(Corrected 2026-08-11 — the
 previous line read "13 plans … 7 complete", which counted neither the phase totals above
 (4+3+2+4+3 = 16) nor the plans actually finished.)*
 

@@ -1,9 +1,9 @@
 # Project State
 
 ## Current Position
-- **Phase**: 4 of 5 planned (Phases 6-8 cut) — **complete**
-- **Status**: Phase 4 complete — review passed (3 cycles)
-- **Last Activity**: Phase 4 review passed (2026-08-11)
+- **Phase**: 5 of 5 (Phases 6-8 cut) — **planned**
+- **Status**: Phase 5 planned — 4 plans across 3 waves (waves 2a/2b run concurrently)
+- **Last Activity**: Phase 5 planning (2026-08-11)
 
 ## Status
 
@@ -168,18 +168,70 @@ double-count against `advance`; `runners.py` has `path=None` call sites where th
 silently degenerate to the incumbent; and both R6 arms must use the same sampler, or the paired
 difference measures sampler-plus-planner rather than the planner alone.
 
-## Next Action
-Run `/legion:plan 5` to plan Phase 5: Value of multistage — the first number.
+## Phase 5 Plan (2026-08-11)
 
-**Carry into Phase 5** (in addition to the per-day-surrogate note above):
-- Use `affine_lookback_regimes = 2`. The unrestricted rule is overfit and loses out of sample; the
-  gate's `phase_5_handoff` carries the decision with its evidence.
-- The R6 paired difference is on the **closed-loop** unit (`margin_closed_loop_28d`, revenue −
-  cost − penalty, positive), not the open-loop one (`margin_open_loop_112d`, cost-and-penalty,
-  negative). The artifact's `margin_unit_map` assigns them; mixing them is a real hazard.
-- Phase 4 measured **no** closed-loop outcome effect: the plans differ while the realized margins
-  do not (`+0.005484`, 0.49 SE, 0.12 % of margin, n=2). Phase 5 is measuring something Phase 4 has
-  not shown to be non-zero.
-- Two open record-level defects in the gate artifact, both in `04-REVIEW.md`: it claims
-  reproducibility from a commit although its instance is gitignored and unhashed, and it contains
-  18 bare `NaN` literals that make it invalid JSON for non-Python consumers.
+**Phase 5: Value of multistage — the first number**, 4 plans across 3 waves. R6.
+
+- **05-01 (Wave 1)**: repair the handoff inputs (`study_sha256`, `allow_nan=False`) and re-verify
+  the reference on this backend; three narrow additive harness changes; the paired runner for
+  **both plants**; the pilot, timing both lookbacks and both plants and sizing on a confidence
+  interval for the paired sd.
+- **05-02 (Wave 2)**: the surrogate arm — 4-sigma sweep at `L=2` with a shared baseline, the `L=1`
+  lookback cell, the EVPI/VSS headroom, `mode_divergence` on the real configuration.
+- **05-03 (Wave 2, concurrent with 05-02)**: the physics arm at n≈65, calibrated sigma, `L=2`.
+  Depends only on 05-01. Disjoint writes from 05-02.
+- **05-04 (Wave 3)**: the conditional second physics sigma against a pre-committed threshold, the
+  R6 synthesis across both plants, `docs/affine_decision_rule_value.md`, Milestone 1 close.
+
+**The plan critique returned REWORK for the fifth time in five phases, and it was right again.**
+Both agents verified their decisive findings by running code:
+
+- **The compute basis was wrong by ~30×.** The closed loop runs `112 // 1 = 112` replans per path
+  per mode (`runners.py:352`), not the 16 I assumed, and the affine LP is strongly superlinear in
+  `n_regimes`. Measured per path: two-stage **91 s**, `L=2` **339 s**, `L=None` **3319 s** — a
+  single week-0 `L=None` replan is 132 s. The first draft's Wave 2 was a **256-hour** run against a
+  projected 8.5 h, 88.8 % of it in the `L=None` cells I had made mandatory.
+- **The pilot could not have caught it** — I pinned it to `L=2`, the one cheap configuration. It
+  would have projected `PROCEED` and sent Wave 2 into a run that cannot finish. That is the
+  "metric that cannot fire" pattern from the Phase 4 review, reproduced one phase later.
+- **The physics arm was unreachable.** `run_physics_sweep` discards `per_path`,
+  `aggregate_physics_results` computes no adaptive paired difference, and the last wave forbade
+  `src/` — so R6's physics half, the half handoff risk 1 says the value claim depends on, could not
+  have been produced.
+- **`use_weather_process` was never set** by any plan. It defaults to `False` and is absent from
+  `study.json`; at `False`, Phase 3 contributes nothing to R6 and Phase 4's closed-loop
+  configuration is not reproduced. Now `True` on both arms, with the consequence recorded.
+- **Physics n=24 near-predetermined a null** (MDE ≈ 1.65× the only effect estimate). Now n≈65.
+- **The baseline was being re-run per lookback** — it is lookback-invariant by construction, the
+  exact pooling defect `04-REVIEW.md` criticised in Phase 4. Now shared.
+- **No headroom denominator.** Without EVPI/VSS a null cannot distinguish "captured nothing
+  available" from "nothing was available". `stochastic_value_metrics` already ships; now reported.
+
+Also corrected: the lookback comparison is `L=2` vs `L=1` (both beat two-stage out of sample)
+rather than `L=2` vs `L=None` (the known worst, and 10× the cost); the SE convention is pinned to
+sample sd after finding two conventions coexisting in the repo; an infeasible replan's silent 16 °C
+fallback now surfaces as `solve_status`; the sigma sweep is labelled matched-belief-and-truth
+(0 of 60 realized paths are shared between the 0.352 and 2.0 cells); and the deliverables are
+renamed for the measured quantity — one restricted affine rule of which only `a_0` is committed —
+rather than "the value of multistage", since the repo is public.
+
+**My framing of the first scope decision was also unfair** and was re-presented: I gave the user
+hours when the governing axis was power, and called the surrogate "the cheap plant" when it was
+~87 % of the budget.
+
+Design as re-decided: physics n≈65 at the calibrated sigma (~3.5 h); surrogate n=24 across all four
+sigmas (~11.5 h); `L=1` cell (~1 h); EVPI/VSS headroom. ≈16-19 h.
+
+## Next Action
+Run `/legion:build` to execute Phase 5: Value of multistage — the first number.
+
+**Standing carry-ins** (unchanged):
+- R6 is on the **closed-loop** margin unit, never the open-loop one; the gate's `margin_unit_map`
+  assigns every block and mixing them is a real hazard.
+- Phase 4 measured **no** closed-loop outcome effect (`+0.005484`, 0.49 SE, 0.12 % of margin, n=2),
+  and handoff risk 3 — only `a_0` is committed, so the rule reaches the applied action solely
+  through recourse valuation — means **a near-null is the prior expectation**, not a harness
+  failure.
+- If the per-day surrogate is ever adopted in any arm, a third arm (`stochastic_mpc` on the per-day
+  form) becomes mandatory or R6 confounds *multistage-vs-two-stage* with
+  *daily-vs-cumulative surrogate*.
