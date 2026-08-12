@@ -102,3 +102,11 @@ site/
 # Phase 5 affine-value pilot (Plan 05-01): the paired sd, its CI, the MDE interval and the
 # measured per-cell rates that Plans 05-02 and 05-03 read for their n and their budget.
 !outputs/planning/affine_value_pilot.json
+
+# Phase 5 surrogate-plant arm (Plan 05-02): the 4-sigma sweep, the L=2 vs L=1 lookback cell,
+# EVPI/VSS headroom, and mode divergence on the real configuration.
+!outputs/planning/affine_value_surrogate.json
+
+# Phase 5 physics-plant arm (Plan 05-03): the paired difference at design n, on the plant the
+# value claim actually rests on.
+!outputs/planning/affine_value_physics.json
