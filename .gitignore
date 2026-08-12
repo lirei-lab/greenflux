@@ -98,3 +98,7 @@ site/
 
 # Phase 4 affine parity gate (Plan 04-04): the two-stage bit-for-bit and mode-divergence record.
 !outputs/planning/affine_parity_gate.json
+
+# Phase 5 affine-value pilot (Plan 05-01): the paired sd, its CI, the MDE interval and the
+# measured per-cell rates that Plans 05-02 and 05-03 read for their n and their budget.
+!outputs/planning/affine_value_pilot.json
