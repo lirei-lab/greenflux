@@ -278,6 +278,97 @@ def required_sample_size(
     return low
 
 
+# --- precision (the R6 sizing basis: "a paired difference with a standard error") --------------
+
+
+def ci95_half_width(*, sd: float, n: int, confidence: float = 0.95) -> float | None:
+    """Half-width of the t interval on a paired mean at ``n``, i.e. ``t * sd / sqrt(n)``.
+
+    This is the ESTIMATION counterpart of :func:`minimum_detectable_effect`, and the two answer
+    different questions. The MDE asks "how big must an effect be before this design would reject
+    zero?" — a detection question, which needs a target effect declared in advance. The half-width
+    asks "how tightly would this design pin the effect down?" — an estimation question, which
+    needs no target. R6 asks for a paired difference WITH A STANDARD ERROR, which is the second
+    question, so the design is sized on this.
+
+    Returns ``None`` when the sample cannot support the calculation, matching the MDE's contract.
+    """
+
+    from scipy import stats as scipy_stats
+
+    if n < 2 or sd < 0.0 or not math.isfinite(sd):
+        return None
+    tail = (1.0 - confidence) / 2.0
+    critical = float(scipy_stats.t.ppf(1.0 - tail, n - 1))
+    return critical * sd / math.sqrt(n)
+
+
+def relative_precision(
+    *, sd: float, n: int, effect: float, confidence: float = 0.95
+) -> float | None:
+    """``ci95_half_width / |effect|`` — the interval's width as a fraction of the effect.
+
+    CONDITIONAL ON ``effect``, and that is the whole difference between this and an a-priori
+    materiality anchor. A relative-precision criterion cannot say "the effect is too small to
+    matter"; it can only say "given an effect of about this size, the design would pin it down to
+    within X%". Its denominator is normally the pilot's own observed mean, which is itself
+    estimated, so a caller that wants a non-circular reading should also evaluate it at the
+    pessimistic end of the mean's confidence interval. The verdict in
+    ``examples/run_affine_value_pilot.py`` does exactly that and reports both.
+
+    Returns ``None`` for a zero or non-finite effect: a relative precision about a zero effect is
+    not a large number, it is undefined, and returning ``inf`` would serialise as a bare
+    ``Infinity`` literal that the artifact's strict re-read rejects.
+    """
+
+    if effect == 0.0 or not math.isfinite(effect):
+        return None
+    half = ci95_half_width(sd=sd, n=n, confidence=confidence)
+    return None if half is None else half / abs(effect)
+
+
+def required_sample_size_for_precision(
+    *,
+    sd: float,
+    effect: float,
+    target_relative_precision: float,
+    confidence: float = 0.95,
+    cap: int = 10**7,
+) -> int | None:
+    """Smallest ``n`` reaching ``target_relative_precision`` on an effect of size ``effect``.
+
+    ``t(n-1) / sqrt(n)`` is strictly decreasing in ``n``, so the predicate is monotone and a
+    doubling-then-bisect search is exact. The cap is higher than
+    :func:`required_sample_size`'s because a tight precision target on a small effect runs into
+    the millions long before it runs into anything physical, and silently returning the cap would
+    read as an achievable design.
+    """
+
+    if target_relative_precision <= 0.0 or sd <= 0.0 or not math.isfinite(sd):
+        return None
+    if effect == 0.0 or not math.isfinite(effect):
+        return None
+
+    def reached(n: int) -> bool:
+        value = relative_precision(sd=sd, n=n, effect=effect, confidence=confidence)
+        return value is not None and value <= target_relative_precision
+
+    low, high = 2, 2
+    while high <= cap:
+        if reached(high):
+            break
+        low, high = high, high * 2
+    else:
+        return None
+    while low < high:
+        mid = (low + high) // 2
+        if reached(mid):
+            high = mid
+        else:
+            low = mid + 1
+    return low
+
+
 @dataclass(frozen=True, kw_only=True)
 class PairedStatistics:
     """The paired sample and everything an interval-bearing claim needs to be checked.

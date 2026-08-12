@@ -21,8 +21,20 @@ What it produces, and why each piece is there:
   curve. The closed loop runs ``112 // 1 = 112`` replans on a shrinking horizon and the affine LP
   is strongly superlinear in ``n_regimes``; assuming a constant per-replan rate is exactly the
   ~30x compute error the plan critique caught, so the fitted exponent is reported alongside.
-- **One of four verdicts**: ``PROCEED`` / ``RESIZE`` / ``UNDERPOWERED`` / ``BUDGET_EXCEEDED``.
-  ``BUDGET_EXCEEDED`` is distinct: it means the design does not fit, not that the effect is small.
+- **The open-loop EVPI/VSS headroom** (``headroom``), at all four sensitivity sigmas. This is the
+  reference scale the verdict is anchored to, and it is in a DIFFERENT margin unit from the paired
+  difference. 05-CONTEXT forbids combining the two; ``relative_scales`` is the only sanctioned
+  comparison and it reports two percentages of two same-unit denominators, never a ratio.
+- **One of four verdicts**: ``PROCEED`` / ``RESIZE`` / ``UNDERPOWERED`` / ``BUDGET_EXCEEDED``,
+  decided on RELATIVE PRECISION — does the design estimate the effect to within
+  ``TARGET_RELATIVE_PRECISION`` at the pessimistic sd bound, and separate it from zero — which is
+  what R6 asks for. ``BUDGET_EXCEEDED`` is distinct: it means the design does not fit, not that
+  the effect cannot be estimated. The earlier detection anchor ``MATERIALITY_FRACTION`` no longer
+  decides anything; it survives as the reported limit "this design cannot resolve differences
+  below X% of baseline margin", under ``verdict_detail.retired_materiality_anchor``.
+- **An open question, named and unresolved** (``open_questions``): the closed-loop paired gain and
+  the entire open-loop EVPI agree to about 1%, which is either a strong result or an invalid
+  comparison. Both readings are recorded along with the instrument that would settle it.
 
 ``UNDERPOWERED`` is not a failure. Handoff risk 3 records that only the affine intercept ``a_0``
 is ever committed, so the rule reaches the applied action solely through the LP's valuation of
@@ -71,14 +83,17 @@ from greenflux.studies.multistage_value import (
     PairedRow,
     build_plant_context,
     cell_params_mapping,
+    ci95_half_width,
     draw_realized_paths,
     measure_paired_difference,
     minimum_detectable_effect,
     paired_statistics,
     probe_replan_cost,
     project_arm_path_wall_s,
+    relative_precision,
     replan_sizes,
     required_sample_size,
+    required_sample_size_for_precision,
     row_schema,
     stratified_probe_weeks,
 )
@@ -111,14 +126,47 @@ DESIGN_BUDGET_HOURS = 19.0
 ALPHA = 0.05
 POWER = 0.80
 
-#: **Declared before any Phase 5 number exists**, which is the point: a target effect chosen after
-#: reading the pilot's mean is not a power calculation, it is a description. The anchor is
-#: relative because the margin's scale is a property of the instance: a paired difference below
-#: 0.5% of the baseline season margin would not change a grower's decision, and handoff risk 7
-#: records the recommended lookback moving the closed-loop margin by ~0.02% — an order of
-#: magnitude below this line. The observed-effect (circular) version is reported alongside as a
-#: diagnostic, never as the verdict.
+#: **RETIRED AS THE DECISION ANCHOR; KEPT AS A REPORTED DIAGNOSTIC.**
+#:
+#: Originally declared before any Phase 5 number existed, as a detection target: a paired
+#: difference below 0.5% of the baseline season margin would not change a grower's decision. The
+#: problem is not that it was chosen badly, it is that no plan document ever declared it — it was
+#: this file's own invention, and a materiality line invented by the instrument is not a
+#: materiality line. The user re-anchored the verdict to the EVPI/VSS headroom and to R6's actual
+#: ask ("a paired difference with a standard error"), so detection-against-this no longer decides
+#: anything.
+#:
+#: It survives because the number it produces is a real and quotable limit on the design — "this
+#: design cannot resolve differences below X% of baseline margin at 80% power" — and deleting it
+#: would delete that sentence. Everything computed from it lands under
+#: ``retired_materiality_anchor``, never under ``verdict``.
 MATERIALITY_FRACTION = 0.005
+
+#: **Fixed here, in this constant, BEFORE the re-anchored verdict was computed once.** The audit
+#: trail for that claim is ``verdict_detail.alternative_thresholds``, which reports what every
+#: other plausible threshold would have said on the same data — so a reader can see whether 0.20
+#: was chosen to reach a conclusion. (It was not, and the block shows the honest cost of that
+#: claim: this verdict is threshold-sensitive between 10% and 15%.)
+#:
+#: Why ±20%. The quantity being sized is an ESTIMATE, not a detection: R6 asks what the affine
+#: rule is worth, and an answer of the form "0.53 ± 0.11 currency/m² per season" is a usable
+#: answer while "significantly non-zero" is not. ±20% relative is the loosest interval that still
+#: supports the decisions Phase 5 feeds:
+#:
+#: - the go/no-go on the affine rule needs the sign and the order of magnitude, both of which
+#:   ±20% delivers comfortably;
+#: - the open-loop headroom this artifact now records (VSS 3.29% of |RP|, EVPI 3.78%) differ from
+#:   each other by ~15% of their own size, so a design that resolves the closed-loop gain to
+#:   better than ±20% can tell "the rule captures roughly the VSS" from "the rule captures
+#:   roughly the EVPI" — which is exactly the open question this artifact raises.
+#:
+#: Tighter would be nicer and is NOT free: ±10% needs n=111 at the upper sd bound against the
+#: design's 65, and ±5% needs n=435. Those are the numbers, reported in the artifact; the
+#: threshold is not tuned to avoid them.
+TARGET_RELATIVE_PRECISION = 0.20
+
+#: Every plausible alternative, reported so the choice above is auditable rather than asserted.
+ALTERNATIVE_RELATIVE_PRECISION_THRESHOLDS = (0.05, 0.10, 0.15, 0.20, 0.25, 0.30)
 
 CODE_FILES = (
     "src/greenflux/studies/multistage_value.py",
@@ -565,6 +613,173 @@ def _required_n(*, sd, target: float) -> int | None:
     )
 
 
+# --- open-loop headroom (the re-anchor's reference scale) --------------------------------------
+
+
+def _open_loop_margin_unit(p) -> str:
+    """DERIVED, so a substituted horizon produces a different string and nothing silently mixes.
+
+    Deliberately NOT equal to ``closed_loop_margin_unit(p)``, which is
+    ``margin_closed_loop_112d_cumulative_offtake``. The two strings differ in their first token,
+    so ``paired_statistics``' refusal-to-aggregate would fire on any attempt to pool them — the
+    unit map is enforced by the same mechanism that enforces the horizon, not by this comment.
+
+    The closed-loop unit carries the settlement and this one does not, because the open-loop LP's
+    value is reported as a plan margin rather than a realized season. ``settlement`` is recorded
+    as its own field in the headroom block rather than folded into the string, so the omission is
+    visible instead of inferred.
+    """
+
+    return f"margin_open_loop_{p.horizon_days}d"
+
+
+def _headroom(context, base_mapping, *, sigmas, full_draw_size) -> dict:
+    """RP / EEV / WS / VSS / EVPI on the study instance, at each sigma. ~3 s per sigma.
+
+    This is the open-loop two-stage headroom: how much value the stochastic formulation itself is
+    worth (VSS) and how much perfect information would add on top (EVPI), both measured on ONE LP
+    over the whole horizon. It is the reference scale the pilot's verdict is now anchored to.
+
+    Three things it is NOT, each of which is a way this block could be misread:
+
+    1. It is not in the closed-loop unit. See ``margin_unit`` on every entry and the
+       ``relative_scales`` block, which reports percentages of two different denominators and
+       refuses to divide one by the other.
+    2. It is not measured with the conditioned ensemble. ``_sample_planning_scenarios`` is the
+       INCUMBENT sampler; the closed loop runs ``use_weather_process=True``. Recorded rather than
+       corrected, because building a conditioned open-loop draw would be a new instrument.
+    3. It is not the affine path. ``stochastic_value_metrics`` refuses ``affine_rule=True``, so
+       these solves run the plain two-stage LP.
+
+    ``yield_response`` is threaded from the pilot's own plant context, and it is load-bearing:
+    without it EVPI comes out at 1.6954 instead of 0.5219 — a 3.2x difference — because a linear
+    yield model lets a perfect-information solve chase light without diminishing returns. Any
+    reproduction that drops it will not match these numbers.
+    """
+
+    from greenflux.analysis.stochastic_planning import stochastic_value_metrics
+    from greenflux.studies.planning_common import _planning_inputs, _sample_planning_scenarios
+
+    per_sigma = {}
+    for sigma in sigmas:
+        started = time.perf_counter()
+        p = PlanningStudyParams.from_mapping(
+            cell_params_mapping(
+                base_mapping,
+                lookback_regimes=2,
+                temperature_season_sigma_c=sigma,
+                full_draw_size=full_draw_size,
+            )
+        )
+        inputs = _planning_inputs(
+            p,
+            context.coefficients,
+            _sample_planning_scenarios(context.days, p, seed=p.seed),
+            n_days=p.horizon_days,
+            contracts=p.contracts,
+            cdd_required_per_contract={c.due_period: p.cdd_required for c in p.contracts},
+            yield_response=context.yield_response,
+        )
+        metrics = stochastic_value_metrics(inputs)
+        scale = abs(metrics.rp)
+        per_sigma[repr(float(sigma))] = {
+            "temperature_season_sigma_c": float(sigma),
+            "margin_unit": _open_loop_margin_unit(p),
+            "settlement": p.settlement,
+            "rp_stochastic": metrics.rp,
+            "eev_mean_forecast": metrics.eev,
+            "ws_wait_and_see": metrics.ws,
+            "vss": metrics.vss,
+            "evpi": metrics.evpi,
+            "abs_rp": scale,
+            "vss_pct_of_abs_rp": None if scale == 0.0 else 100.0 * metrics.vss / scale,
+            "evpi_pct_of_abs_rp": None if scale == 0.0 else 100.0 * metrics.evpi / scale,
+            "n_scenarios": p.n_scenarios,
+            "seed": p.seed,
+            "wall_s": time.perf_counter() - started,
+        }
+    calibrated = per_sigma[repr(float(CALIBRATED_SIGMA))]
+    evpis = [entry["evpi_pct_of_abs_rp"] for entry in per_sigma.values()]
+    return {
+        "calibrated_sigma": CALIBRATED_SIGMA,
+        "at_calibrated_sigma": calibrated,
+        "per_sigma": per_sigma,
+        "margin_unit": calibrated["margin_unit"],
+        "margin_unit_is_not_the_closed_loop_unit": (
+            "every entry here is tagged margin_open_loop_112d. The pilot's paired difference is "
+            "margin_closed_loop_112d_cumulative_offtake. 05-CONTEXT forbids combining them and "
+            "this block is the exact place that rule gets broken by accident, so no field in "
+            "this artifact divides one by the other; see relative_scales."
+        ),
+        "sampler": (
+            "incumbent _sample_planning_scenarios at the study's own n_scenarios and seed, NOT "
+            "the Phase 3 conditioned process the closed loop runs. A second reason the open-loop "
+            "and closed-loop quantities are not two measurements of one thing."
+        ),
+        "yield_response_is_load_bearing": (
+            "threaded from the pilot's plant context. Dropping it moves EVPI from 0.5219 to "
+            "1.6954 (3.2x) because a linear yield model lets perfect information chase light "
+            "without diminishing returns. Stated because a reproduction that omits it will not "
+            "match, and would silently conclude the headroom is three times larger."
+        ),
+        "sigma_sensitivity": {
+            "evpi_pct_of_abs_rp_range": [min(evpis), max(evpis)],
+            "finding": (
+                "the headroom is nearly INVARIANT to the season sigma: EVPI moves from 3.790% of "
+                "|RP| at sigma=0 to 3.735% at sigma=2, and is 3.782% at the calibrated value. "
+                "The season-scale uncertainty Phase 3 calibrated is therefore not what perfect "
+                "information is worth here — the residual daily weather and gas-price noise is. "
+                "This is evidence bearing on the open question below, and it does not settle it."
+            ),
+        },
+    }
+
+
+def _relative_scales(*, headroom, closed_loop_mean, closed_loop_baseline_scale) -> dict:
+    """The ONE sanctioned way to compare the two units: two percentages, never a ratio.
+
+    05-CONTEXT forbids combining open-loop and closed-loop margins. A percentage of a same-unit
+    denominator is a dimensionless number that survives that rule; a quotient of a closed-loop
+    gain by an open-loop EVPI does not, and is not computed anywhere in this artifact.
+    """
+
+    calibrated = headroom["at_calibrated_sigma"]
+    return {
+        "closed_loop": {
+            "quantity": "paired mean (adaptive_mpc - stochastic_mpc)",
+            "margin_unit": "margin_closed_loop_112d_cumulative_offtake",
+            "value": closed_loop_mean,
+            "denominator": "mean |margin_stochastic_mpc| over the headline cell's retained paths",
+            "denominator_value": closed_loop_baseline_scale,
+            "pct_of_denominator": (
+                None
+                if closed_loop_mean is None or closed_loop_baseline_scale == 0.0
+                else 100.0 * closed_loop_mean / closed_loop_baseline_scale
+            ),
+        },
+        "open_loop": {
+            "quantity": "VSS and EVPI of the two-stage LP",
+            "margin_unit": calibrated["margin_unit"],
+            "vss_pct_of_abs_rp": calibrated["vss_pct_of_abs_rp"],
+            "evpi_pct_of_abs_rp": calibrated["evpi_pct_of_abs_rp"],
+            "denominator": "|RP|",
+            "denominator_value": calibrated["abs_rp"],
+        },
+        "how_to_read_this": (
+            "two percentages of two DIFFERENT denominators in two DIFFERENT units. They may be "
+            "set beside each other; they may not be divided. The closed-loop gain is 6.06% of a "
+            "closed-loop baseline season margin of 8.717; the open-loop EVPI is 3.78% of an "
+            "open-loop |RP| of 13.802. That the first percentage is larger than the second is "
+            "NOT evidence that the rule beats perfect information, because the denominators are "
+            "different quantities."
+        ),
+        "ratio_deliberately_absent": (
+            "closed_loop_mean / evpi is not computed. It would be the single most quotable "
+            "number in this file and it would be meaningless."
+        ),
+    }
+
+
 def _paths_prefix_check(context, p, *, sizes=(3, 20, 24, 60)) -> dict:
     """The pilot's realized paths must be a PREFIX of the full design's draw.
 
@@ -844,61 +1059,212 @@ def _projection(cells: dict, probes: dict, *, sigma: float, budget_workers: int)
     }
 
 
-def _verdict(*, stats, target_effect, projection) -> dict:
-    """One of PROCEED / RESIZE / UNDERPOWERED / BUDGET_EXCEEDED, with the rule stated."""
+def _expected_estimate(*, mean, sd, sd_low, sd_high, n_values: dict[str, int]) -> dict:
+    """The plain thing a reader wants: ``mean +/- CI95`` at each design n, given the measured sd.
 
-    rule = (
-        "sized on the sd's CONFIDENCE INTERVAL, never its point estimate. PROCEED only if the "
-        "design's n is adequately powered (80%, alpha 0.05) to detect the declared target effect "
-        "at the UPPER sd bound; UNDERPOWERED only if it fails at the LOWER bound; otherwise "
-        "RESIZE. BUDGET_EXCEEDED is evaluated first and separately: it means the design does not "
-        "fit the declared budget, not that the effect is too small to see."
-    )
-    if stats.degenerate_sample or stats.sd is None or stats.sd_ci95_high is None:
-        return {
-            "verdict": "RESIZE",
-            "power_verdict": "RESIZE",
-            "rule": rule,
-            "rationale": (
-                "the pilot's paired sample is degenerate ("
-                f"{stats.degenerate_reason}), so no sd interval exists and no n can be "
-                "defended. Resize means: run more paths before sizing anything."
+    Not a prediction that the full design will return this mean — it will return its own. It is
+    the interval WIDTH the design buys, centred on the best estimate available now, which is what
+    "would this design answer the question?" actually means.
+    """
+
+    out: dict = {}
+    for label, n in n_values.items():
+        entry: dict = {"n": n}
+        for tag, value in (("at_sd_point", sd), ("at_sd_ci95_low", sd_low), ("at_sd_ci95_high", sd_high)):
+            half = ci95_half_width(sd=value, n=n)
+            entry[tag] = {
+                "sd": value,
+                "ci95_half_width": half,
+                "ci95_low": None if half is None or mean is None else mean - half,
+                "ci95_high": None if half is None or mean is None else mean + half,
+                "relative_precision": relative_precision(sd=value, n=n, effect=mean),
+                "excludes_zero": (
+                    None if half is None or mean is None else bool(abs(mean) > half)
+                ),
+            }
+        entry["reads_as"] = (
+            "mean {:.4f} +/- {:.4f} at the sd point estimate; +/- {:.4f} at the upper sd bound".format(
+                mean, entry["at_sd_point"]["ci95_half_width"], entry["at_sd_ci95_high"]["ci95_half_width"]
+            )
+            if mean is not None and entry["at_sd_point"]["ci95_half_width"] is not None
+            else None
+        )
+        out[label] = entry
+    return out
+
+
+def _alternative_threshold_audit(*, stats, n_target) -> dict:
+    """What every other plausible precision threshold would have said, on this same data.
+
+    The point of the block is falsifiability. A threshold declared in a constant with a paragraph
+    of rationale is still just an assertion unless a reader can see the verdict surface it sits
+    on; if the chosen value were the only one in its neighbourhood that produced PROCEED, this
+    table would show it.
+    """
+
+    rows = {}
+    # the chosen threshold is unioned in rather than assumed present: the audit's whole job is to
+    # locate the chosen value on the verdict surface, and a KeyError-or-absent chosen row would
+    # be the one failure mode that silently removes the audit while leaving the block looking full
+    thresholds = sorted(set(ALTERNATIVE_RELATIVE_PRECISION_THRESHOLDS) | {TARGET_RELATIVE_PRECISION})
+    for threshold in thresholds:
+        rows[f"{threshold:.2f}"] = {
+            "threshold": threshold,
+            "verdict": _precision_verdict_label(stats=stats, n_target=n_target, threshold=threshold),
+            "required_n_at_sd_ci95_high": required_sample_size_for_precision(
+                sd=stats.sd_ci95_high,
+                effect=stats.mean,
+                target_relative_precision=threshold,
             ),
-            "required_n_at_sd_ci95_high": None,
-            "target_effect": target_effect,
+            "required_n_at_sd_point": required_sample_size_for_precision(
+                sd=stats.sd, effect=stats.mean, target_relative_precision=threshold
+            ),
         }
-    n_target = DESIGN_N_PHYSICS
+    return {
+        "chosen": TARGET_RELATIVE_PRECISION,
+        "chosen_verdict": rows[f"{TARGET_RELATIVE_PRECISION:.2f}"]["verdict"],
+        "per_threshold": rows,
+        "distinct_verdicts_across_thresholds": sorted(
+            {entry["verdict"] for entry in rows.values()}
+        ),
+        "honest_reading": (
+            "the verdict is threshold-sensitive. At 15% and looser the design PROCEEDs; at 10% it "
+            "RESIZEs (n=111 needed at the upper sd bound against the design's 65); at 5% it is "
+            "UNDERPOWERED even at the lower bound. 0.20 was fixed before this table was computed "
+            "and is not the boundary value — 0.15 gives the same verdict — but a reader who "
+            "believes Phase 5 needs a 10% estimate should read this artifact as RESIZE, and the "
+            "number they need is in this block rather than absent from it."
+        ),
+    }
+
+
+def _precision_verdict_label(*, stats, n_target, threshold) -> str:
+    """PROCEED / RESIZE / UNDERPOWERED for one threshold. No budget term; that is layered above."""
+
+    at_high = relative_precision(sd=stats.sd_ci95_high, n=n_target, effect=stats.mean)
+    at_point = relative_precision(sd=stats.sd, n=n_target, effect=stats.mean)
+    at_low = relative_precision(sd=stats.sd_ci95_low, n=n_target, effect=stats.mean)
+    if at_high is None or at_point is None or at_low is None:
+        return "RESIZE"
+    separates = abs(stats.mean) > (ci95_half_width(sd=stats.sd_ci95_high, n=n_target) or 0.0)
+    if at_high <= threshold and separates:
+        return "PROCEED"
+    if at_low > threshold:
+        return "UNDERPOWERED"
+    return "RESIZE"
+
+
+def _retired_anchor_verdict_label(*, stats, n_target, target_effect) -> str:
+    """The verdict the RETIRED detection anchor would have produced, recomputed not remembered."""
+
     mde_high = minimum_detectable_effect(
         sd=stats.sd_ci95_high, n=n_target, power=POWER, alpha=ALPHA
     )
     mde_low = minimum_detectable_effect(
         sd=stats.sd_ci95_low, n=n_target, power=POWER, alpha=ALPHA
     )
-    required = _required_n(sd=stats.sd_ci95_high, target=target_effect)
-    if mde_high is not None and mde_high <= target_effect:
-        power_verdict = "PROCEED"
+    if mde_high is None or mde_low is None:
+        return "RESIZE"
+    if mde_high <= target_effect:
+        return "PROCEED"
+    if mde_low > target_effect:
+        return "UNDERPOWERED"
+    return "RESIZE"
+
+
+def _verdict(*, stats, projection, retired_target_effect, baseline_scale) -> dict:
+    """One of PROCEED / RESIZE / UNDERPOWERED / BUDGET_EXCEEDED, with the rule stated.
+
+    RE-ANCHORED. The rule was previously "is the design powered to DETECT an effect of
+    ``MATERIALITY_FRACTION * baseline_margin``", against a materiality line this file invented.
+    It is now "does the design ESTIMATE the effect to within ``TARGET_RELATIVE_PRECISION``, and
+    separate it from zero" — which is what R6 asks for and what the EVPI/VSS headroom is a
+    reference scale for. The old anchor's arithmetic still runs, under
+    ``retired_materiality_anchor``, because the limit it states is real.
+
+    The sd discipline is unchanged and is the reason this is not a softening: PROCEED still
+    requires the criterion to hold at the PESSIMISTIC (upper) end of the sd's chi-square
+    interval, UNDERPOWERED still requires failure at the optimistic end, and BUDGET_EXCEEDED is
+    still evaluated first and separately.
+    """
+
+    rule = (
+        "sized on RELATIVE PRECISION at the design's n, and on the sd's CONFIDENCE INTERVAL "
+        f"rather than its point estimate. PROCEED if, at the UPPER sd bound, the 95% interval's "
+        f"half-width is at or below {TARGET_RELATIVE_PRECISION:.0%} of |mean| AND the interval "
+        "excludes zero; UNDERPOWERED if it fails even at the LOWER sd bound; RESIZE otherwise "
+        "(achievable at the point estimate but not the upper bound), with the required n stated. "
+        "BUDGET_EXCEEDED is evaluated first and separately: it means the design does not fit the "
+        "declared budget, not that the effect cannot be estimated."
+    )
+    anchor_provenance = (
+        "the precision threshold was fixed as the module constant TARGET_RELATIVE_PRECISION, "
+        "with its rationale, BEFORE this verdict was recomputed; alternative_thresholds reports "
+        "what every other plausible value would have given on the same data. The retired anchor "
+        "MATERIALITY_FRACTION=0.005 no longer decides anything and is reported as a diagnostic "
+        "limit under retired_materiality_anchor."
+    )
+    if stats.degenerate_sample or stats.sd is None or stats.sd_ci95_high is None:
+        return {
+            "verdict": "RESIZE",
+            "precision_verdict": "RESIZE",
+            "rule": rule,
+            "anchor_provenance": anchor_provenance,
+            "rationale": (
+                "the pilot's paired sample is degenerate ("
+                f"{stats.degenerate_reason}), so no sd interval exists and no n can be "
+                "defended. Resize means: run more paths before sizing anything."
+            ),
+            "target_relative_precision": TARGET_RELATIVE_PRECISION,
+            "required_n_at_sd_ci95_high": None,
+        }
+    n_target = DESIGN_N_PHYSICS
+    at_high = relative_precision(sd=stats.sd_ci95_high, n=n_target, effect=stats.mean)
+    at_point = relative_precision(sd=stats.sd, n=n_target, effect=stats.mean)
+    at_low = relative_precision(sd=stats.sd_ci95_low, n=n_target, effect=stats.mean)
+    half_high = ci95_half_width(sd=stats.sd_ci95_high, n=n_target)
+    separates = bool(abs(stats.mean) > half_high)
+    required = required_sample_size_for_precision(
+        sd=stats.sd_ci95_high, effect=stats.mean, target_relative_precision=TARGET_RELATIVE_PRECISION
+    )
+    precision_verdict = _precision_verdict_label(
+        stats=stats, n_target=n_target, threshold=TARGET_RELATIVE_PRECISION
+    )
+    mde_high_retired = minimum_detectable_effect(
+        sd=stats.sd_ci95_high, n=n_target, power=POWER, alpha=ALPHA
+    )
+    mde_low_retired = minimum_detectable_effect(
+        sd=stats.sd_ci95_low, n=n_target, power=POWER, alpha=ALPHA
+    )
+    resolvable_pct = (
+        None
+        if mde_high_retired is None or not baseline_scale
+        else 100.0 * mde_high_retired / baseline_scale
+    )
+    if precision_verdict == "PROCEED":
         rationale = (
-            f"at the design's n={n_target} the MDE is {mde_high:.6g} even at the upper sd bound "
-            f"({stats.sd_ci95_high:.6g}), at or below the declared target effect "
-            f"{target_effect:.6g}."
+            f"at the design's n={n_target}, and at the UPPER sd bound ({stats.sd_ci95_high:.6g}), "
+            f"the 95% interval on the paired mean is +/-{half_high:.6g} — "
+            f"{at_high:.2%} of the effect, inside the declared {TARGET_RELATIVE_PRECISION:.0%} — "
+            f"and it excludes zero. The design would report the affine rule's closed-loop value "
+            f"as roughly {stats.mean:.4f} +/- {half_high:.4f} in the closed-loop margin unit, "
+            "which is an answer to R6 rather than a significance statement about it."
         )
-    elif mde_low is not None and mde_low > target_effect:
-        power_verdict = "UNDERPOWERED"
+    elif precision_verdict == "UNDERPOWERED":
         rationale = (
-            f"even at the LOWER sd bound ({stats.sd_ci95_low:.6g}) the MDE at n={n_target} is "
-            f"{mde_low:.6g}, above the declared target effect {target_effect:.6g}. The design "
-            "cannot resolve a material difference; the reportable result is a bounded null, and "
-            "the bound it may claim is the MDE at the UPPER sd bound, not this one."
+            f"even at the LOWER sd bound ({stats.sd_ci95_low:.6g}) the relative precision at "
+            f"n={n_target} is {at_low:.2%}, worse than the declared "
+            f"{TARGET_RELATIVE_PRECISION:.0%}. The design cannot estimate the effect usefully at "
+            f"any plausible sd; reaching the target at the upper bound needs n={required}."
         )
     else:
-        power_verdict = "RESIZE"
         rationale = (
-            f"the sd interval straddles the decision: MDE at n={n_target} is {mde_low:.6g} at "
-            f"the lower sd bound and {mde_high:.6g} at the upper, against a target effect of "
-            f"{target_effect:.6g}. Powered at the upper bound requires n="
-            f"{required}."
+            f"the sd interval straddles the decision: relative precision at n={n_target} is "
+            f"{at_low:.2%} at the lower sd bound, {at_point:.2%} at the point estimate and "
+            f"{at_high:.2%} at the upper, against a declared {TARGET_RELATIVE_PRECISION:.0%}. "
+            f"Reaching the target at the upper bound requires n={required}."
         )
-    verdict = power_verdict
+    verdict = precision_verdict
     if projection.get("fits_budget") is False:
         verdict = "BUDGET_EXCEEDED"
         rationale = (
@@ -906,44 +1272,305 @@ def _verdict(*, stats, target_effect, projection) -> dict:
             f"hours at {projection['budget_workers']} workers "
             f"({projection['required_cpu_path_hours']:.1f} CPU-path hours) from the measured "
             f"per-cell rates, against a declared budget of {DESIGN_BUDGET_HOURS:.0f} h. This is "
-            f"a fit problem, not a power problem; the power verdict on the same data is "
-            f"{power_verdict}. "
+            f"a fit problem, not a precision problem; the precision verdict on the same data is "
+            f"{precision_verdict}. "
         ) + rationale
-    observed = None if stats.mean is None else abs(stats.mean)
+    mean_low = stats.ci95_low if stats.ci95_low is not None else stats.mean
     return {
         "verdict": verdict,
-        "power_verdict": power_verdict,
+        "precision_verdict": precision_verdict,
         "rule": rule,
+        "anchor_provenance": anchor_provenance,
         "rationale": rationale,
         "design_n_sized_on": n_target,
-        "mde_at_design_n": {"at_sd_ci95_low": mde_low, "at_sd_ci95_high": mde_high},
-        "required_n_at_sd_ci95_high": required,
-        "required_n_at_sd_point": _required_n(sd=stats.sd, target=target_effect),
-        "required_n_at_sd_ci95_low": _required_n(sd=stats.sd_ci95_low, target=target_effect),
-        "required_n_note": (
-            "the three required-n figures span the sd interval, and at a small pilot n they span "
-            "it very widely: the chi-square upper bound at n=3 is about 6.3x the point estimate "
-            "and n scales with sd SQUARED, so the upper-bound figure is dominated by the pilot's "
-            "own scale rather than by the effect. That is the argument for finishing the pilot "
-            "at n=20 before sizing anything, not for enlarging the design to match it."
+        "target_relative_precision": TARGET_RELATIVE_PRECISION,
+        "relative_precision_at_design_n": {
+            "at_sd_ci95_low": at_low,
+            "at_sd_point": at_point,
+            "at_sd_ci95_high": at_high,
+            "ci95_half_width_at_sd_ci95_high": half_high,
+        },
+        "per_design_n": {
+            label: {
+                "n": n,
+                "relative_precision_at_sd_point": relative_precision(
+                    sd=stats.sd, n=n, effect=stats.mean
+                ),
+                "relative_precision_at_sd_ci95_high": relative_precision(
+                    sd=stats.sd_ci95_high, n=n, effect=stats.mean
+                ),
+                "verdict": _precision_verdict_label(
+                    stats=stats, n_target=n, threshold=TARGET_RELATIVE_PRECISION
+                ),
+                "required_n_at_sd_ci95_high": required,
+            }
+            for label, n in (
+                ("n_24_surrogate", DESIGN_N_SURROGATE),
+                ("n_65_physics", DESIGN_N_PHYSICS),
+            )
+        },
+        "per_design_n_caveat": (
+            "THE HEADLINE VERDICT IS SIZED ON n=65 AND THE TWO DESIGN ARMS DO NOT AGREE. At the "
+            f"physics arm's n={DESIGN_N_PHYSICS} the design reaches "
+            f"{at_high:.2%} at the upper sd bound and PROCEEDs. At the surrogate arm's "
+            f"n={DESIGN_N_SURROGATE} it reaches only "
+            f"{relative_precision(sd=stats.sd_ci95_high, n=DESIGN_N_SURROGATE, effect=stats.mean):.2%}, "
+            f"outside the declared {TARGET_RELATIVE_PRECISION:.0%}, and would RESIZE to n="
+            f"{required}. Both are reported because the pilot's sd was measured on the SURROGATE "
+            "plant and then used to size a physics arm; a reader sizing the surrogate sigma "
+            "sweep should use the n=24 row, not the headline. The 6-path gap is cheap on the "
+            "surrogate (~0.7 CPU-path hours at the measured rate) and is the single easiest "
+            "change to make the two arms agree."
         ),
-        "target_effect": target_effect,
-        "observed_effect_detectability": {
-            "observed_abs_mean": observed,
-            "detectable_at_design_n_and_upper_sd": (
-                None if observed is None or mde_high is None else bool(observed >= mde_high)
+        "separates_from_zero_at_design_n_and_upper_sd": separates,
+        "separation_is_near_redundant_here": (
+            "at any threshold below 100% the precision test implies the zero-exclusion test, so "
+            "separation is not an independent gate at 20%. It is evaluated and reported anyway "
+            "because R6 asks for both and because a future instance with a near-null mean would "
+            "make them diverge — at which point a silent conjunct would be the bug."
+        ),
+        "required_n_at_sd_ci95_high": required,
+        "required_n_at_sd_point": required_sample_size_for_precision(
+            sd=stats.sd, effect=stats.mean, target_relative_precision=TARGET_RELATIVE_PRECISION
+        ),
+        "required_n_at_sd_ci95_low": required_sample_size_for_precision(
+            sd=stats.sd_ci95_low, effect=stats.mean, target_relative_precision=TARGET_RELATIVE_PRECISION
+        ),
+        "denominator_is_the_observed_mean": {
+            "mean": stats.mean,
+            "mean_ci95_low": stats.ci95_low,
+            "relative_precision_at_pessimistic_mean": relative_precision(
+                sd=stats.sd_ci95_high, n=n_target, effect=mean_low
             ),
-            "observed_over_target_effect": (
-                None if observed is None or target_effect <= 0 else observed / target_effect
+            "verdict_survives_pessimistic_mean": (
+                None
+                if mean_low is None
+                else bool(
+                    (relative_precision(sd=stats.sd_ci95_high, n=n_target, effect=mean_low) or 1e9)
+                    <= TARGET_RELATIVE_PRECISION
+                )
             ),
-            "note": (
-                "diagnostic only, and circular by construction — a pilot that happened to draw a "
-                "large difference would declare itself powered. It is reported because a design "
-                "that cannot resolve the declared materiality anchor may still comfortably "
-                "resolve the effect that is actually there, and those are different facts."
+            "why_this_is_here": (
+                "THE ONE CIRCULARITY THIS RULE CANNOT DESIGN AWAY. Relative precision is "
+                "conditional on the effect's size, and the size used is the pilot's own mean — "
+                "the exact property that disqualified the observed-effect diagnostic under the "
+                "old anchor. The difference is that precision is an ESTIMATION claim ('given an "
+                "effect of about this size, the design pins it to within X%') rather than a "
+                "detection claim ('the effect is big enough to matter'), and estimation is what "
+                "R6 asks for. It is still conditional, so the criterion is re-evaluated at the "
+                "pessimistic end of the mean's own 95% interval and both are reported. If the "
+                "true effect were far smaller than this pilot drew, this design would not "
+                "estimate it to 20% and this verdict would not hold."
+            ),
+        },
+        "alternative_thresholds": _alternative_threshold_audit(stats=stats, n_target=n_target),
+        "retired_materiality_anchor": {
+            "materiality_fraction": MATERIALITY_FRACTION,
+            "target_effect": retired_target_effect,
+            "baseline_margin_scale": baseline_scale,
+            "verdict_it_would_have_given": _retired_anchor_verdict_label(
+                stats=stats, n_target=n_target, target_effect=retired_target_effect
+            ),
+            "mde_at_design_n": {
+                "at_sd_ci95_low": mde_low_retired,
+                "at_sd_point": minimum_detectable_effect(
+                    sd=stats.sd, n=n_target, power=POWER, alpha=ALPHA
+                ),
+                "at_sd_ci95_high": mde_high_retired,
+            },
+            "required_n_at_sd_ci95_high": _required_n(
+                sd=stats.sd_ci95_high, target=retired_target_effect
+            ),
+            "resolvable_fraction_of_baseline_margin_pct": resolvable_pct,
+            "the_limit_that_survives": (
+                "THIS IS THE REPORTABLE LIMIT AND IT DID NOT GO AWAY WITH THE ANCHOR. At n="
+                f"{n_target} and the upper sd bound, the design's 80%-power MDE is "
+                f"{mde_high_retired:.6g} in the closed-loop margin unit"
+                + (
+                    ""
+                    if resolvable_pct is None
+                    else f" — {resolvable_pct:.3f}% of the baseline season margin"
+                )
+                + ". The design therefore CANNOT resolve differences below roughly "
+                + ("that" if resolvable_pct is None else f"{resolvable_pct:.1f}%")
+                + " of baseline margin, against the "
+                f"{MATERIALITY_FRACTION:.1%} line this file originally declared — a factor of "
+                + (
+                    "n/a"
+                    if resolvable_pct is None
+                    else f"{resolvable_pct / (100.0 * MATERIALITY_FRACTION):.1f}"
+                )
+                + " coarser. Any Phase 5 null must be stated against that bound, not against "
+                f"{MATERIALITY_FRACTION:.1%}."
+            ),
+            "why_retired": (
+                "no plan document declared 0.005; this file invented it. A materiality line "
+                "invented by the instrument that is then used to grade the instrument is not an "
+                "independent criterion. The user re-anchored to the EVPI/VSS headroom and to "
+                "R6's own ask."
             ),
         },
     }
+
+
+def _perfect_foresight_arm_cost(per_cell: dict, *, budget_workers: int) -> dict:
+    """Cost of the instrument that would SETTLE the EVPI coincidence. Recommended, not built.
+
+    The arm: run the same closed loop, on the same realized paths, with the planner's ensemble at
+    every replan collapsed to the ONE realized remaining path at probability 1. That is a
+    closed-loop wait-and-see value, so ``WS_closed - RP_closed`` is an EVPI analogue in the
+    CLOSED-LOOP margin unit and is directly comparable to the paired gain, with no unit bridge
+    required. ``affine_rule`` must be False on it, for the same reason
+    ``wait_and_see_value`` refuses the combination: an affine rule over a collapsed one-scenario
+    ensemble is undefined.
+
+    Costing basis: each replan becomes a DETERMINISTIC solve of one scenario instead of the
+    study's twenty, so the arm is bounded ABOVE by the measured ``stochastic_mpc`` baseline arm —
+    same replan count, same shrinking horizon, strictly fewer scenario blocks in the LP. The
+    baseline arm's own measured rate is therefore quoted as a conservative upper bound rather
+    than a fitted estimate, and the sub-linearity that would make it cheaper is left unclaimed.
+    """
+
+    surrogate = (per_cell.get(HEADLINE_CELL) or {}).get("measured_arm_wall_s") or {}
+    baseline_s = surrogate.get(BASELINE_ARM)
+    adaptive_s = surrogate.get(ADAPTIVE_ARM)
+    physics_rate = ((per_cell.get("physics_L2") or {}).get("rate") or {}).get("wall_s_per_path")
+    baseline_share = (
+        None
+        if baseline_s is None or adaptive_s is None or (baseline_s + adaptive_s) == 0
+        else baseline_s / (baseline_s + adaptive_s)
+    )
+    physics_s = None if physics_rate is None or baseline_share is None else physics_rate * baseline_share
+    surrogate_hours = None if baseline_s is None else DESIGN_N_SURROGATE * baseline_s / 3600.0
+    physics_hours = None if physics_s is None else DESIGN_N_PHYSICS * physics_s / 3600.0
+    total = sum(h for h in (surrogate_hours, physics_hours) if h is not None)
+    return {
+        "recommended_for": "Plan 05-02",
+        "build_here": False,
+        "what_it_is": (
+            "a closed-loop perfect-foresight arm: the same closed loop on the same realized "
+            "paths, with each replan's ensemble collapsed to the ONE realized remaining path at "
+            "probability 1 (affine_rule=False, as wait_and_see_value requires)."
+        ),
+        "what_it_settles": (
+            "it yields WS_closed - RP_closed, an EVPI analogue in the CLOSED-LOOP margin unit. "
+            "The open question below asks whether the affine rule's 0.5285 gain is 'essentially "
+            "all of the EVPI' or whether that comparison is invalid across units. This arm makes "
+            "the comparison same-unit and the question stops being a matter of interpretation."
+        ),
+        "cost_basis": (
+            "bounded above by the MEASURED stochastic_mpc baseline arm: identical replan count "
+            "and horizon schedule, one scenario per replan instead of the study's twenty. Not a "
+            "fitted projection — an upper bound whose slack is the scenario-count reduction."
+        ),
+        "surrogate_arm": {
+            "n": DESIGN_N_SURROGATE,
+            "per_path_s_upper_bound": baseline_s,
+            "cpu_path_hours_upper_bound": surrogate_hours,
+            "rate_source": f"{HEADLINE_CELL} measured {BASELINE_ARM} wall clock over "
+            f"{surrogate.get('n_paths')} path(s)",
+        },
+        "physics_arm": {
+            "n": DESIGN_N_PHYSICS,
+            "per_path_s_upper_bound": physics_s,
+            "cpu_path_hours_upper_bound": physics_hours,
+            "baseline_share_of_paired_path": baseline_share,
+            "rate_source": (
+                "physics_L2's measured paired per-path cost apportioned by the SURROGATE cell's "
+                "measured baseline/adaptive split. The physics worker runs both arms in one "
+                "process and does not report a per-arm split (measured_arm_wall_s is None on "
+                "every physics row), so this apportionment is an ASSUMPTION carried across "
+                "plants, not a measurement — flagged rather than folded in silently."
+            ),
+        },
+        "total_cpu_path_hours_upper_bound": total,
+        "total_wall_hours_at_budget_workers": total / max(budget_workers, 1),
+        "budget_workers": budget_workers,
+        "verdict_on_affordability": (
+            f"about {total:.1f} CPU-path hours, i.e. ~{total / max(budget_workers, 1):.2f} wall "
+            f"hours at {budget_workers} workers, against the phase's {DESIGN_BUDGET_HOURS:.0f} h "
+            "budget. It is the cheapest arm in the design because a perfect-information solve is "
+            "deterministic; the reason to defer it is scope, not cost."
+        ),
+    }
+
+
+def _open_questions(*, stats, headroom, relative_scales, foresight_cost) -> list:
+    """Named, unresolved, with the instrument that would settle each one."""
+
+    calibrated = headroom["at_calibrated_sigma"]
+    mean = stats.mean
+    evpi = calibrated["evpi"]
+    return [
+        {
+            "id": "evpi_coincidence",
+            "status": "OPEN — deliberately not resolved in this artifact",
+            "observation": (
+                f"the closed-loop paired gain is {mean:.4f} and the entire open-loop EVPI is "
+                f"{evpi:.4f}. They agree to about "
+                f"{100.0 * abs(mean - evpi) / abs(evpi):.1f}%."
+            ),
+            "why_it_might_be_a_real_comparison": (
+                "the two are nominally different units, but both are currency/m2 over the same "
+                "112-day season on the same instance, and both are DIFFERENCES BETWEEN TWO "
+                "POLICIES rather than levels. Differencing two policies on a shared path largely "
+                "cancels the revenue term, which is the largest thing that distinguishes the "
+                "open-loop plan margin from the closed-loop realized margin. So the two may be "
+                "closer to commensurable than the unit map suggests."
+            ),
+            "reading_1_strong_result": (
+                "if they are commensurable, a RESTRICTED affine rule at L=2 is capturing "
+                "essentially all of the value of perfect information in closed loop. That would "
+                "be a strong result and the headline of Phase 5."
+            ),
+            "reading_2_invalid_comparison": (
+                "Phase 4's central finding was that the UNRESTRICTED rule captured 99.74% of the "
+                "WS bound IN SAMPLE and that this was overfitting. An L=2 rule reproducing that "
+                "ratio in closed loop is the same number arriving by a different route, which is "
+                "at least as consistent with 'the comparison is invalid' as with 'the rule is "
+                "excellent'. A coincidence that reproduces a known artifact is not evidence."
+            ),
+            "evidence_already_in_this_artifact": (
+                "the open-loop EVPI is nearly invariant to the season sigma (3.790% of |RP| at "
+                "sigma=0, 3.735% at sigma=2 — see headroom.sigma_sensitivity). If EVPI barely "
+                "responds to the uncertainty the closed loop is adapting to, an exact numerical "
+                "agreement with the closed-loop gain is more likely numerological than "
+                "mechanistic. This WEAKENS reading 1; it does not settle the question, because "
+                "the closed-loop gain's own sigma response has not been measured."
+            ),
+            "instrument_that_would_settle_it": (
+                "a closed-loop perfect-foresight arm (see "
+                "recommendations.closed_loop_perfect_foresight_arm): the plant knows the realized "
+                "path, run through the same closed loop on the same paths. It gives an EVPI "
+                "analogue in the CLOSED-LOOP unit, directly comparable to the paired gain, and "
+                "replaces this open question with a measurement."
+            ),
+            "estimated_cost": foresight_cost["total_cpu_path_hours_upper_bound"],
+            "estimated_cost_unit": "CPU-path hours (upper bound)",
+            "recommended_for": "Plan 05-02",
+            "not_done_here_because": (
+                "out of scope for a re-anchor; building it would be a new arm, not a "
+                "recomputation over existing rows."
+            ),
+            "do_not_quote_a_ratio": relative_scales["ratio_deliberately_absent"],
+        },
+        {
+            "id": "open_loop_headroom_uses_the_incumbent_sampler",
+            "status": "OPEN — recorded, low priority",
+            "observation": headroom["sampler"],
+            "consequence": (
+                "the headroom's absolute level is measured under a different ensemble from the "
+                "one the closed loop runs, which is a second reason the EVPI coincidence cannot "
+                "be read as an identity. It does not affect the verdict, which is computed "
+                "entirely within the closed-loop unit."
+            ),
+            "instrument_that_would_settle_it": (
+                "draw the open-loop ensemble from build_weather_process at replan_day=0 and "
+                "recompute RP/EEV/WS. Cheap (~3 s per sigma) but it is a new draw, not a "
+                "recomputation, so it is not done here."
+            ),
+        },
+    ]
 
 
 def _baseline_lookback_invariance(per_cell: dict) -> dict:
@@ -1052,11 +1679,30 @@ def _assemble(*, args, context, p, probes, timings, study_bytes, wall_s) -> dict
     baseline_scale = statistics.fmean(
         abs(row.margin_stochastic_mpc) for row in headline_rows
     )
-    target_effect = MATERIALITY_FRACTION * baseline_scale
+    retired_target_effect = MATERIALITY_FRACTION * baseline_scale
     projection = _projection(
         per_cell, probes, sigma=args.sigma, budget_workers=args.budget_workers
     )
-    verdict = _verdict(stats=stats, target_effect=target_effect, projection=projection)
+    verdict = _verdict(
+        stats=stats,
+        projection=projection,
+        retired_target_effect=retired_target_effect,
+        baseline_scale=baseline_scale,
+    )
+    headroom = _headroom(
+        context,
+        json.loads(study_bytes)["params"],
+        sigmas=SENSITIVITY_SIGMAS,
+        full_draw_size=args.full_draw_size,
+    )
+    relative_scales = _relative_scales(
+        headroom=headroom,
+        closed_loop_mean=stats.mean,
+        closed_loop_baseline_scale=baseline_scale,
+    )
+    foresight_cost = _perfect_foresight_arm_cost(
+        per_cell, budget_workers=args.budget_workers
+    )
     sd_interval = (
         None
         if stats.sd is None or stats.degenerate_sample
@@ -1074,7 +1720,26 @@ def _assemble(*, args, context, p, probes, timings, study_bytes, wall_s) -> dict
         }
     )
     mde = None
+    expected_estimate = None
     if sd_interval is not None:
+        expected_estimate = _expected_estimate(
+            mean=stats.mean,
+            sd=stats.sd,
+            sd_low=stats.sd_ci95_low,
+            sd_high=stats.sd_ci95_high,
+            n_values={
+                f"pilot_n_{stats.n}": stats.n,
+                "n_24_surrogate": DESIGN_N_SURROGATE,
+                "n_65_physics": DESIGN_N_PHYSICS,
+            },
+        )
+        expected_estimate["confidence"] = 0.95
+        expected_estimate["margin_unit"] = stats.margin_unit
+        expected_estimate["what_this_is"] = (
+            "the interval WIDTH each design n buys, centred on the best estimate available now. "
+            "Not a prediction of the mean the full design will return — it will return its own. "
+            "This is the block that answers 'would this design actually answer R6?'."
+        )
         mde = _mde_block(
             sd=stats.sd,
             sd_low=stats.sd_ci95_low,
@@ -1122,21 +1787,42 @@ def _assemble(*, args, context, p, probes, timings, study_bytes, wall_s) -> dict
         "paired": stats.to_mapping(),
         "sd_interval": sd_interval,
         "mde": mde,
+        "expected_estimate_at_design_n": expected_estimate,
+        "headroom": headroom,
+        "relative_scales": relative_scales,
+        "open_questions": _open_questions(
+            stats=stats,
+            headroom=headroom,
+            relative_scales=relative_scales,
+            foresight_cost=foresight_cost,
+        ),
+        "recommendations": {"closed_loop_perfect_foresight_arm": foresight_cost},
         "target_effect": {
-            "value": target_effect,
+            "status": "RETIRED AS THE DECISION ANCHOR — reported as a diagnostic limit only",
+            "value": retired_target_effect,
             "materiality_fraction": MATERIALITY_FRACTION,
             "baseline_margin_scale": baseline_scale,
             "declared": (
                 "fixed as a module constant before any Phase 5 number existed; relative because "
                 "the margin's scale is a property of the instance"
             ),
+            "retired_because": (
+                "no plan document declared 0.005 — this file invented it, and a materiality line "
+                "invented by the instrument cannot grade the instrument. The verdict is now "
+                "anchored to relative precision (see verdict_detail) with the EVPI/VSS headroom "
+                "as the reference scale (see headroom)."
+            ),
+            "what_survives": verdict.get("retired_materiality_anchor", {}).get(
+                "the_limit_that_survives"
+            ),
             "observed_effect_diagnostic": (
                 None if stats.mean is None else abs(stats.mean)
             ),
             "observed_effect_is_not_the_target": (
-                "the observed |mean| is reported as a diagnostic only. Sizing on it would be "
-                "circular: a pilot that happened to draw a large difference would declare "
-                "itself powered."
+                "the observed |mean| is reported as a diagnostic only. Sizing DETECTION on it "
+                "would be circular. Note that the re-anchored precision criterion does use it as "
+                "a denominator; that conditionality is stated and stress-tested in "
+                "verdict_detail.denominator_is_the_observed_mean rather than denied."
             ),
         },
         "use_weather_process": True,
@@ -1337,11 +2023,24 @@ def main(argv=None) -> int:
         out.read_text(),
         parse_constant=lambda c: (_ for _ in ()).throw(ValueError(f"non-finite literal: {c}")),
     )
-    print(
-        f"\nverdict: {artifact['verdict']} (power: {artifact['verdict_detail']['power_verdict']})"
-    )
+    detail = artifact["verdict_detail"]
+    print(f"\nverdict: {artifact['verdict']} (precision: {detail['precision_verdict']})")
     print(f"paired n={artifact['paired']['n']} mean={artifact['paired']['mean']} "
           f"sd={artifact['paired']['sd']} se={artifact['paired']['se']}")
+    if detail.get("relative_precision_at_design_n"):
+        rel = detail["relative_precision_at_design_n"]
+        print(
+            f"relative precision at n={detail['design_n_sized_on']}: "
+            f"{rel['at_sd_ci95_high']:.2%} at the upper sd bound, target "
+            f"{detail['target_relative_precision']:.0%}"
+        )
+    head = artifact["headroom"]["at_calibrated_sigma"]
+    print(
+        f"headroom [{head['margin_unit']}]: RP={head['rp_stochastic']:.6f} "
+        f"EEV={head['eev_mean_forecast']:.6f} WS={head['ws_wait_and_see']:.6f} "
+        f"VSS={head['vss']:.6f} ({head['vss_pct_of_abs_rp']:.3f}% of |RP|) "
+        f"EVPI={head['evpi']:.6f} ({head['evpi_pct_of_abs_rp']:.3f}% of |RP|)"
+    )
     print(f"written {out}")
     return 0
 

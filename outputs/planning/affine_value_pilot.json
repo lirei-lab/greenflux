@@ -6125,7 +6125,192 @@
   ],
   "cells_not_measured": [],
   "cells_not_measured_note": "a paired cell with no rows was not run. The use_weather_process=False sampler cell is not one of these: it is not a cell of this pilot at all, and 05-CONTEXT records it as optional \u2014 R6 as measured here is at ONE sampler setting.",
+  "expected_estimate_at_design_n": {
+    "confidence": 0.95,
+    "margin_unit": "margin_closed_loop_112d_cumulative_offtake",
+    "n_24_surrogate": {
+      "at_sd_ci95_high": {
+        "ci95_half_width": 0.11834205721873763,
+        "ci95_high": 0.646826062115167,
+        "ci95_low": 0.4101419476776918,
+        "excludes_zero": true,
+        "relative_precision": 0.22392741525248228,
+        "sd": 0.2802567750575574
+      },
+      "at_sd_ci95_low": {
+        "ci95_half_width": 0.061618338693207535,
+        "ci95_high": 0.590102343589637,
+        "ci95_low": 0.4668656662032219,
+        "excludes_zero": true,
+        "relative_precision": 0.1165945196492433,
+        "sd": 0.14592408897069925
+      },
+      "at_sd_point": {
+        "ci95_half_width": 0.08102447993114249,
+        "ci95_high": 0.6095084848275719,
+        "ci95_low": 0.44745952496528696,
+        "excludes_zero": true,
+        "relative_precision": 0.15331491432180885,
+        "sd": 0.19188156754995442
+      },
+      "n": 24,
+      "reads_as": "mean 0.5285 +/- 0.0810 at the sd point estimate; +/- 0.1183 at the upper sd bound"
+    },
+    "n_65_physics": {
+      "at_sd_ci95_high": {
+        "ci95_half_width": 0.06944422863112774,
+        "ci95_high": 0.5979282335275572,
+        "ci95_low": 0.4590397762653017,
+        "excludes_zero": true,
+        "relative_precision": 0.1314027065866207,
+        "sd": 0.2802567750575574
+      },
+      "at_sd_ci95_low": {
+        "ci95_half_width": 0.036158218816259094,
+        "ci95_high": 0.5646422237126886,
+        "ci95_low": 0.49232578608017036,
+        "excludes_zero": true,
+        "relative_precision": 0.0684187572022076,
+        "sd": 0.14592408897069925
+      },
+      "at_sd_point": {
+        "ci95_half_width": 0.047545924426988774,
+        "ci95_high": 0.5760299293234182,
+        "ci95_low": 0.48093808046944064,
+        "excludes_zero": true,
+        "relative_precision": 0.08996662904926833,
+        "sd": 0.19188156754995442
+      },
+      "n": 65,
+      "reads_as": "mean 0.5285 +/- 0.0475 at the sd point estimate; +/- 0.0694 at the upper sd bound"
+    },
+    "pilot_n_20": {
+      "at_sd_ci95_high": {
+        "ci95_half_width": 0.13116420822372368,
+        "ci95_high": 0.6596482131201531,
+        "ci95_low": 0.3973197966727058,
+        "excludes_zero": true,
+        "relative_precision": 0.24818955163918124,
+        "sd": 0.2802567750575574
+      },
+      "at_sd_ci95_low": {
+        "ci95_half_width": 0.06829457588198935,
+        "ci95_high": 0.5967785807784188,
+        "ci95_low": 0.4601894290144401,
+        "excludes_zero": true,
+        "relative_precision": 0.12922732807282125,
+        "sd": 0.14592408897069925
+      },
+      "at_sd_point": {
+        "ci95_half_width": 0.08980333793981564,
+        "ci95_high": 0.6182873428362451,
+        "ci95_low": 0.4386806669566138,
+        "excludes_zero": true,
+        "relative_precision": 0.16992631206958667,
+        "sd": 0.19188156754995442
+      },
+      "n": 20,
+      "reads_as": "mean 0.5285 +/- 0.0898 at the sd point estimate; +/- 0.1312 at the upper sd bound"
+    },
+    "what_this_is": "the interval WIDTH each design n buys, centred on the best estimate available now. Not a prediction of the mean the full design will return \u2014 it will return its own. This is the block that answers 'would this design actually answer R6?'."
+  },
   "headline_cell": "surrogate_L2",
+  "headroom": {
+    "at_calibrated_sigma": {
+      "abs_rp": 13.802155594067681,
+      "eev_mean_forecast": -14.256911001225452,
+      "evpi": 0.5219483858654517,
+      "evpi_pct_of_abs_rp": 3.7816439780594187,
+      "margin_unit": "margin_open_loop_112d",
+      "n_scenarios": 20,
+      "rp_stochastic": -13.802155594067681,
+      "seed": 7,
+      "settlement": "cumulative_offtake",
+      "temperature_season_sigma_c": 0.3521728515625,
+      "vss": 0.4547554071577711,
+      "vss_pct_of_abs_rp": 3.2948143792352984,
+      "wall_s": 3.182152525521815,
+      "ws_wait_and_see": -13.28020720820223
+    },
+    "calibrated_sigma": 0.3521728515625,
+    "margin_unit": "margin_open_loop_112d",
+    "margin_unit_is_not_the_closed_loop_unit": "every entry here is tagged margin_open_loop_112d. The pilot's paired difference is margin_closed_loop_112d_cumulative_offtake. 05-CONTEXT forbids combining them and this block is the exact place that rule gets broken by accident, so no field in this artifact divides one by the other; see relative_scales.",
+    "per_sigma": {
+      "0.0": {
+        "abs_rp": 13.719213605017984,
+        "eev_mean_forecast": -14.174575770408955,
+        "evpi": 0.5199850348423052,
+        "evpi_pct_of_abs_rp": 3.790195632292756,
+        "margin_unit": "margin_open_loop_112d",
+        "n_scenarios": 20,
+        "rp_stochastic": -13.719213605017984,
+        "seed": 7,
+        "settlement": "cumulative_offtake",
+        "temperature_season_sigma_c": 0.0,
+        "vss": 0.4553621653909712,
+        "vss_pct_of_abs_rp": 3.3191564655310595,
+        "wall_s": 3.1997973369434476,
+        "ws_wait_and_see": -13.199228570175679
+      },
+      "0.3521728515625": {
+        "abs_rp": 13.802155594067681,
+        "eev_mean_forecast": -14.256911001225452,
+        "evpi": 0.5219483858654517,
+        "evpi_pct_of_abs_rp": 3.7816439780594187,
+        "margin_unit": "margin_open_loop_112d",
+        "n_scenarios": 20,
+        "rp_stochastic": -13.802155594067681,
+        "seed": 7,
+        "settlement": "cumulative_offtake",
+        "temperature_season_sigma_c": 0.3521728515625,
+        "vss": 0.4547554071577711,
+        "vss_pct_of_abs_rp": 3.2948143792352984,
+        "wall_s": 3.182152525521815,
+        "ws_wait_and_see": -13.28020720820223
+      },
+      "1.0": {
+        "abs_rp": 13.954853402532642,
+        "eev_mean_forecast": -14.420478078185798,
+        "evpi": 0.525380035195683,
+        "evpi_pct_of_abs_rp": 3.764855280388203,
+        "margin_unit": "margin_open_loop_112d",
+        "n_scenarios": 20,
+        "rp_stochastic": -13.954853402532642,
+        "seed": 7,
+        "settlement": "cumulative_offtake",
+        "temperature_season_sigma_c": 1.0,
+        "vss": 0.4656246756531566,
+        "vss_pct_of_abs_rp": 3.336650427074004,
+        "wall_s": 3.1715665794909,
+        "ws_wait_and_see": -13.429473367336959
+      },
+      "2.0": {
+        "abs_rp": 14.192055344471607,
+        "eev_mean_forecast": -14.70353832401731,
+        "evpi": 0.5301340340841723,
+        "evpi_pct_of_abs_rp": 3.735428175952551,
+        "margin_unit": "margin_open_loop_112d",
+        "n_scenarios": 20,
+        "rp_stochastic": -14.192055344471607,
+        "seed": 7,
+        "settlement": "cumulative_offtake",
+        "temperature_season_sigma_c": 2.0,
+        "vss": 0.5114829795457041,
+        "vss_pct_of_abs_rp": 3.604009194798891,
+        "wall_s": 3.0053221713751554,
+        "ws_wait_and_see": -13.661921310387434
+      }
+    },
+    "sampler": "incumbent _sample_planning_scenarios at the study's own n_scenarios and seed, NOT the Phase 3 conditioned process the closed loop runs. A second reason the open-loop and closed-loop quantities are not two measurements of one thing.",
+    "sigma_sensitivity": {
+      "evpi_pct_of_abs_rp_range": [
+        3.735428175952551,
+        3.790195632292756
+      ],
+      "finding": "the headroom is nearly INVARIANT to the season sigma: EVPI moves from 3.790% of |RP| at sigma=0 to 3.735% at sigma=2, and is 3.782% at the calibrated value. The season-scale uncertainty Phase 3 calibrated is therefore not what perfect information is worth here \u2014 the residual daily weather and gas-price noise is. This is evidence bearing on the open question below, and it does not settle it."
+    },
+    "yield_response_is_load_bearing": "threaded from the pilot's plant context. Dropping it moves EVPI from 0.5219 to 1.6954 (3.2x) because a linear yield model lets perfect information chase light without diminishing returns. Stated because a reproduction that omits it will not match, and would silently conclude the headroom is three times larger."
+  },
   "instance": {
     "cdd_required": 300.0,
     "full_draw_size": 60,
@@ -6173,6 +6358,30 @@
     },
     "power": 0.8
   },
+  "open_questions": [
+    {
+      "do_not_quote_a_ratio": "closed_loop_mean / evpi is not computed. It would be the single most quotable number in this file and it would be meaningless.",
+      "estimated_cost": 5.465370510616669,
+      "estimated_cost_unit": "CPU-path hours (upper bound)",
+      "evidence_already_in_this_artifact": "the open-loop EVPI is nearly invariant to the season sigma (3.790% of |RP| at sigma=0, 3.735% at sigma=2 \u2014 see headroom.sigma_sensitivity). If EVPI barely responds to the uncertainty the closed loop is adapting to, an exact numerical agreement with the closed-loop gain is more likely numerological than mechanistic. This WEAKENS reading 1; it does not settle the question, because the closed-loop gain's own sigma response has not been measured.",
+      "id": "evpi_coincidence",
+      "instrument_that_would_settle_it": "a closed-loop perfect-foresight arm (see recommendations.closed_loop_perfect_foresight_arm): the plant knows the realized path, run through the same closed loop on the same paths. It gives an EVPI analogue in the CLOSED-LOOP unit, directly comparable to the paired gain, and replaces this open question with a measurement.",
+      "not_done_here_because": "out of scope for a re-anchor; building it would be a new arm, not a recomputation over existing rows.",
+      "observation": "the closed-loop paired gain is 0.5285 and the entire open-loop EVPI is 0.5219. They agree to about 1.3%.",
+      "reading_1_strong_result": "if they are commensurable, a RESTRICTED affine rule at L=2 is capturing essentially all of the value of perfect information in closed loop. That would be a strong result and the headline of Phase 5.",
+      "reading_2_invalid_comparison": "Phase 4's central finding was that the UNRESTRICTED rule captured 99.74% of the WS bound IN SAMPLE and that this was overfitting. An L=2 rule reproducing that ratio in closed loop is the same number arriving by a different route, which is at least as consistent with 'the comparison is invalid' as with 'the rule is excellent'. A coincidence that reproduces a known artifact is not evidence.",
+      "recommended_for": "Plan 05-02",
+      "status": "OPEN \u2014 deliberately not resolved in this artifact",
+      "why_it_might_be_a_real_comparison": "the two are nominally different units, but both are currency/m2 over the same 112-day season on the same instance, and both are DIFFERENCES BETWEEN TWO POLICIES rather than levels. Differencing two policies on a shared path largely cancels the revenue term, which is the largest thing that distinguishes the open-loop plan margin from the closed-loop realized margin. So the two may be closer to commensurable than the unit map suggests."
+    },
+    {
+      "consequence": "the headroom's absolute level is measured under a different ensemble from the one the closed loop runs, which is a second reason the EVPI coincidence cannot be read as an identity. It does not affect the verdict, which is computed entirely within the closed-loop unit.",
+      "id": "open_loop_headroom_uses_the_incumbent_sampler",
+      "instrument_that_would_settle_it": "draw the open-loop ensemble from build_weather_process at replan_day=0 and recompute RP/EEV/WS. Cheap (~3 s per sigma) but it is a new draw, not a recomputation, so it is not done here.",
+      "observation": "incumbent _sample_planning_scenarios at the study's own n_scenarios and seed, NOT the Phase 3 conditioned process the closed loop runs. A second reason the open-loop and closed-loop quantities are not two measurements of one thing.",
+      "status": "OPEN \u2014 recorded, low priority"
+    }
+  ],
   "paired": {
     "ci95_high": 0.6182873428362451,
     "ci95_low": 0.4386806669566138,
@@ -6648,18 +6857,18 @@
   },
   "provenance": {
     "code_sha256": {
-      "examples/run_affine_value_pilot.py": "27b3627b5a14a406bdc5921a9c740b672f85c2cc500276220d2d77bb2683ab2c",
+      "examples/run_affine_value_pilot.py": "5f30c899ab7c338cd20d0841436ee906f08042cb7c601891b93ac2074b2d3754",
       "src/greenflux/analysis/receding_horizon.py": "f0fbadb6f2d469ef8e24240d51d6e08086afa7a80d5130120503c6c55015d32c",
       "src/greenflux/analysis/stochastic_planning.py": "73cf05a12cdb72ef8833c210cc518e361abf0bb9fde771c9e2b7646b602f4085",
       "src/greenflux/analysis/weather_process.py": "d69faba77fa584b81a632e46bdc2917af7289a6d4770b8824049f83ad909516f",
       "src/greenflux/studies/mpc_physics_sweep.py": "cd2fe7a85c60ac2fa8d8d59faf8186a58c1c20613c5d8b08f931024c6e46980c",
-      "src/greenflux/studies/multistage_value.py": "be055ef8acc42bc626bc2457dfd0892925f25c89d1c1f40da611302090b4289e",
+      "src/greenflux/studies/multistage_value.py": "606c6b5bd575ba2388bf5e96075a64446aa7a9c2ee4178e103426199734a86c3",
       "src/greenflux/studies/planning_common.py": "8162bc1597e9c3225ff1f892a33bca5d735b97a9402766f2b060cc6b9781f5bb",
       "src/greenflux/studies/runners.py": "72aa1243d5b153c6c4eac9d94d21591b2c13e350f2b85f90e7ed048a933d0c44"
     },
     "cvxpy_version": "1.9.2",
-    "git_commit": "43c044c97b7e6b30b874083752d9d79b359ee9a4",
-    "git_dirty": false,
+    "git_commit": "61d2de263cebcf1a64581b8f5eb47c178ea8b499",
+    "git_dirty": true,
     "installed_solvers": [
       "CLARABEL",
       "HIGHS",
@@ -6681,6 +6890,52 @@
     "study_sha256_note": "recomputed here from the file's bytes, NOT copied from outputs/planning/affine_parity_gate.json \u2014 a copied hash re-checks nothing. The instance is gitignored, so this is the only guard against a substituted configuration and it must be re-verified in every wave.",
     "study_sha256_ok": true
   },
+  "recommendations": {
+    "closed_loop_perfect_foresight_arm": {
+      "budget_workers": 16,
+      "build_here": false,
+      "cost_basis": "bounded above by the MEASURED stochastic_mpc baseline arm: identical replan count and horizon schedule, one scenario per replan instead of the study's twenty. Not a fitted projection \u2014 an upper bound whose slack is the scenario-count reduction.",
+      "physics_arm": {
+        "baseline_share_of_paired_path": 0.23303070869023385,
+        "cpu_path_hours_upper_bound": 4.837721177527389,
+        "n": 65,
+        "per_path_s_upper_bound": 267.9353267553631,
+        "rate_source": "physics_L2's measured paired per-path cost apportioned by the SURROGATE cell's measured baseline/adaptive split. The physics worker runs both arms in one process and does not report a per-arm split (measured_arm_wall_s is None on every physics row), so this apportionment is an ASSUMPTION carried across plants, not a measurement \u2014 flagged rather than folded in silently."
+      },
+      "recommended_for": "Plan 05-02",
+      "surrogate_arm": {
+        "cpu_path_hours_upper_bound": 0.6276493330892797,
+        "n": 24,
+        "per_path_s_upper_bound": 94.14739996339195,
+        "rate_source": "surrogate_L2 measured stochastic_mpc wall clock over 20 path(s)"
+      },
+      "total_cpu_path_hours_upper_bound": 5.465370510616669,
+      "total_wall_hours_at_budget_workers": 0.3415856569135418,
+      "verdict_on_affordability": "about 5.5 CPU-path hours, i.e. ~0.34 wall hours at 16 workers, against the phase's 19 h budget. It is the cheapest arm in the design because a perfect-information solve is deterministic; the reason to defer it is scope, not cost.",
+      "what_it_is": "a closed-loop perfect-foresight arm: the same closed loop on the same realized paths, with each replan's ensemble collapsed to the ONE realized remaining path at probability 1 (affine_rule=False, as wait_and_see_value requires).",
+      "what_it_settles": "it yields WS_closed - RP_closed, an EVPI analogue in the CLOSED-LOOP margin unit. The open question below asks whether the affine rule's 0.5285 gain is 'essentially all of the EVPI' or whether that comparison is invalid across units. This arm makes the comparison same-unit and the question stops being a matter of interpretation."
+    }
+  },
+  "relative_scales": {
+    "closed_loop": {
+      "denominator": "mean |margin_stochastic_mpc| over the headline cell's retained paths",
+      "denominator_value": 8.717191279919502,
+      "margin_unit": "margin_closed_loop_112d_cumulative_offtake",
+      "pct_of_denominator": 6.062549139122591,
+      "quantity": "paired mean (adaptive_mpc - stochastic_mpc)",
+      "value": 0.5284840048964294
+    },
+    "how_to_read_this": "two percentages of two DIFFERENT denominators in two DIFFERENT units. They may be set beside each other; they may not be divided. The closed-loop gain is 6.06% of a closed-loop baseline season margin of 8.717; the open-loop EVPI is 3.78% of an open-loop |RP| of 13.802. That the first percentage is larger than the second is NOT evidence that the rule beats perfect information, because the denominators are different quantities.",
+    "open_loop": {
+      "denominator": "|RP|",
+      "denominator_value": 13.802155594067681,
+      "evpi_pct_of_abs_rp": 3.7816439780594187,
+      "margin_unit": "margin_open_loop_112d",
+      "quantity": "VSS and EVPI of the two-stage LP",
+      "vss_pct_of_abs_rp": 3.2948143792352984
+    },
+    "ratio_deliberately_absent": "closed_loop_mean / evpi is not computed. It would be the single most quotable number in this file and it would be meaningless."
+  },
   "sd_interval": {
     "ci95_high": 0.2802567750575574,
     "ci95_high_multiple": 1.4605716361192194,
@@ -6695,36 +6950,124 @@
     "declared": "fixed as a module constant before any Phase 5 number existed; relative because the margin's scale is a property of the instance",
     "materiality_fraction": 0.005,
     "observed_effect_diagnostic": 0.5284840048964294,
-    "observed_effect_is_not_the_target": "the observed |mean| is reported as a diagnostic only. Sizing on it would be circular: a pilot that happened to draw a large difference would declare itself powered.",
-    "value": 0.04358595639959751
+    "observed_effect_is_not_the_target": "the observed |mean| is reported as a diagnostic only. Sizing DETECTION on it would be circular. Note that the re-anchored precision criterion does use it as a denominator; that conditionality is stated and stress-tested in verdict_detail.denominator_is_the_observed_mean rather than denied.",
+    "retired_because": "no plan document declared 0.005 \u2014 this file invented it, and a materiality line invented by the instrument cannot grade the instrument. The verdict is now anchored to relative precision (see verdict_detail) with the EVPI/VSS headroom as the reference scale (see headroom).",
+    "status": "RETIRED AS THE DECISION ANCHOR \u2014 reported as a diagnostic limit only",
+    "value": 0.04358595639959751,
+    "what_survives": "THIS IS THE REPORTABLE LIMIT AND IT DID NOT GO AWAY WITH THE ANCHOR. At n=65 and the upper sd bound, the design's 80%-power MDE is 0.0988795 in the closed-loop margin unit \u2014 1.134% of the baseline season margin. The design therefore CANNOT resolve differences below roughly 1.1% of baseline margin, against the 0.5% line this file originally declared \u2014 a factor of 2.3 coarser. Any Phase 5 null must be stated against that bound, not against 0.5%."
   },
   "timing_s": {
     "per_cell": {},
-    "total": 0.0019608410075306892
+    "total": 0.0019355546683073044
   },
   "use_weather_process": true,
   "use_weather_process_consequence": "R6 is measured at ONE sampler setting. The use_weather_process=False cell is the optional sampler arm in 05-CONTEXT; if it is not run, that is stated rather than left to be inferred.",
-  "verdict": "UNDERPOWERED",
+  "verdict": "PROCEED",
   "verdict_detail": {
+    "alternative_thresholds": {
+      "chosen": 0.2,
+      "chosen_verdict": "PROCEED",
+      "distinct_verdicts_across_thresholds": [
+        "PROCEED",
+        "RESIZE",
+        "UNDERPOWERED"
+      ],
+      "honest_reading": "the verdict is threshold-sensitive. At 15% and looser the design PROCEEDs; at 10% it RESIZEs (n=111 needed at the upper sd bound against the design's 65); at 5% it is UNDERPOWERED even at the lower bound. 0.20 was fixed before this table was computed and is not the boundary value \u2014 0.15 gives the same verdict \u2014 but a reader who believes Phase 5 needs a 10% estimate should read this artifact as RESIZE, and the number they need is in this block rather than absent from it.",
+      "per_threshold": {
+        "0.05": {
+          "required_n_at_sd_ci95_high": 435,
+          "required_n_at_sd_point": 205,
+          "threshold": 0.05,
+          "verdict": "UNDERPOWERED"
+        },
+        "0.10": {
+          "required_n_at_sd_ci95_high": 111,
+          "required_n_at_sd_point": 54,
+          "threshold": 0.1,
+          "verdict": "RESIZE"
+        },
+        "0.15": {
+          "required_n_at_sd_ci95_high": 51,
+          "required_n_at_sd_point": 25,
+          "threshold": 0.15,
+          "verdict": "PROCEED"
+        },
+        "0.20": {
+          "required_n_at_sd_ci95_high": 30,
+          "required_n_at_sd_point": 16,
+          "threshold": 0.2,
+          "verdict": "PROCEED"
+        },
+        "0.25": {
+          "required_n_at_sd_ci95_high": 20,
+          "required_n_at_sd_point": 11,
+          "threshold": 0.25,
+          "verdict": "PROCEED"
+        },
+        "0.30": {
+          "required_n_at_sd_ci95_high": 15,
+          "required_n_at_sd_point": 9,
+          "threshold": 0.3,
+          "verdict": "PROCEED"
+        }
+      }
+    },
+    "anchor_provenance": "the precision threshold was fixed as the module constant TARGET_RELATIVE_PRECISION, with its rationale, BEFORE this verdict was recomputed; alternative_thresholds reports what every other plausible value would have given on the same data. The retired anchor MATERIALITY_FRACTION=0.005 no longer decides anything and is reported as a diagnostic limit under retired_materiality_anchor.",
+    "denominator_is_the_observed_mean": {
+      "mean": 0.5284840048964294,
+      "mean_ci95_low": 0.4386806669566138,
+      "relative_precision_at_pessimistic_mean": 0.1583024597662424,
+      "verdict_survives_pessimistic_mean": true,
+      "why_this_is_here": "THE ONE CIRCULARITY THIS RULE CANNOT DESIGN AWAY. Relative precision is conditional on the effect's size, and the size used is the pilot's own mean \u2014 the exact property that disqualified the observed-effect diagnostic under the old anchor. The difference is that precision is an ESTIMATION claim ('given an effect of about this size, the design pins it to within X%') rather than a detection claim ('the effect is big enough to matter'), and estimation is what R6 asks for. It is still conditional, so the criterion is re-evaluated at the pessimistic end of the mean's own 95% interval and both are reported. If the true effect were far smaller than this pilot drew, this design would not estimate it to 20% and this verdict would not hold."
+    },
     "design_n_sized_on": 65,
-    "mde_at_design_n": {
-      "at_sd_ci95_high": 0.09887948106091526,
-      "at_sd_ci95_low": 0.051484565141186156
+    "per_design_n": {
+      "n_24_surrogate": {
+        "n": 24,
+        "relative_precision_at_sd_ci95_high": 0.22392741525248228,
+        "relative_precision_at_sd_point": 0.15331491432180885,
+        "required_n_at_sd_ci95_high": 30,
+        "verdict": "RESIZE"
+      },
+      "n_65_physics": {
+        "n": 65,
+        "relative_precision_at_sd_ci95_high": 0.1314027065866207,
+        "relative_precision_at_sd_point": 0.08996662904926833,
+        "required_n_at_sd_ci95_high": 30,
+        "verdict": "PROCEED"
+      }
     },
-    "observed_effect_detectability": {
-      "detectable_at_design_n_and_upper_sd": true,
-      "note": "diagnostic only, and circular by construction \u2014 a pilot that happened to draw a large difference would declare itself powered. It is reported because a design that cannot resolve the declared materiality anchor may still comfortably resolve the effect that is actually there, and those are different facts.",
-      "observed_abs_mean": 0.5284840048964294,
-      "observed_over_target_effect": 12.125098278245185
+    "per_design_n_caveat": "THE HEADLINE VERDICT IS SIZED ON n=65 AND THE TWO DESIGN ARMS DO NOT AGREE. At the physics arm's n=65 the design reaches 13.14% at the upper sd bound and PROCEEDs. At the surrogate arm's n=24 it reaches only 22.39%, outside the declared 20%, and would RESIZE to n=30. Both are reported because the pilot's sd was measured on the SURROGATE plant and then used to size a physics arm; a reader sizing the surrogate sigma sweep should use the n=24 row, not the headline. The 6-path gap is cheap on the surrogate (~0.7 CPU-path hours at the measured rate) and is the single easiest change to make the two arms agree.",
+    "precision_verdict": "PROCEED",
+    "rationale": "at the design's n=65, and at the UPPER sd bound (0.280257), the 95% interval on the paired mean is +/-0.0694442 \u2014 13.14% of the effect, inside the declared 20% \u2014 and it excludes zero. The design would report the affine rule's closed-loop value as roughly 0.5285 +/- 0.0694 in the closed-loop margin unit, which is an answer to R6 rather than a significance statement about it.",
+    "relative_precision_at_design_n": {
+      "at_sd_ci95_high": 0.1314027065866207,
+      "at_sd_ci95_low": 0.0684187572022076,
+      "at_sd_point": 0.08996662904926833,
+      "ci95_half_width_at_sd_ci95_high": 0.06944422863112774
     },
-    "power_verdict": "UNDERPOWERED",
-    "rationale": "even at the LOWER sd bound (0.145924) the MDE at n=65 is 0.0514846, above the declared target effect 0.043586. The design cannot resolve a material difference; the reportable result is a bounded null, and the bound it may claim is the MDE at the UPPER sd bound, not this one.",
-    "required_n_at_sd_ci95_high": 327,
-    "required_n_at_sd_ci95_low": 90,
-    "required_n_at_sd_point": 155,
-    "required_n_note": "the three required-n figures span the sd interval, and at a small pilot n they span it very widely: the chi-square upper bound at n=3 is about 6.3x the point estimate and n scales with sd SQUARED, so the upper-bound figure is dominated by the pilot's own scale rather than by the effect. That is the argument for finishing the pilot at n=20 before sizing anything, not for enlarging the design to match it.",
-    "rule": "sized on the sd's CONFIDENCE INTERVAL, never its point estimate. PROCEED only if the design's n is adequately powered (80%, alpha 0.05) to detect the declared target effect at the UPPER sd bound; UNDERPOWERED only if it fails at the LOWER bound; otherwise RESIZE. BUDGET_EXCEEDED is evaluated first and separately: it means the design does not fit the declared budget, not that the effect is too small to see.",
-    "target_effect": 0.04358595639959751,
-    "verdict": "UNDERPOWERED"
+    "required_n_at_sd_ci95_high": 30,
+    "required_n_at_sd_ci95_low": 10,
+    "required_n_at_sd_point": 16,
+    "retired_materiality_anchor": {
+      "baseline_margin_scale": 8.717191279919502,
+      "materiality_fraction": 0.005,
+      "mde_at_design_n": {
+        "at_sd_ci95_high": 0.09887948106091526,
+        "at_sd_ci95_low": 0.051484565141186156,
+        "at_sd_point": 0.06769916559768399
+      },
+      "required_n_at_sd_ci95_high": 327,
+      "resolvable_fraction_of_baseline_margin_pct": 1.1343043634787415,
+      "target_effect": 0.04358595639959751,
+      "the_limit_that_survives": "THIS IS THE REPORTABLE LIMIT AND IT DID NOT GO AWAY WITH THE ANCHOR. At n=65 and the upper sd bound, the design's 80%-power MDE is 0.0988795 in the closed-loop margin unit \u2014 1.134% of the baseline season margin. The design therefore CANNOT resolve differences below roughly 1.1% of baseline margin, against the 0.5% line this file originally declared \u2014 a factor of 2.3 coarser. Any Phase 5 null must be stated against that bound, not against 0.5%.",
+      "verdict_it_would_have_given": "UNDERPOWERED",
+      "why_retired": "no plan document declared 0.005; this file invented it. A materiality line invented by the instrument that is then used to grade the instrument is not an independent criterion. The user re-anchored to the EVPI/VSS headroom and to R6's own ask."
+    },
+    "rule": "sized on RELATIVE PRECISION at the design's n, and on the sd's CONFIDENCE INTERVAL rather than its point estimate. PROCEED if, at the UPPER sd bound, the 95% interval's half-width is at or below 20% of |mean| AND the interval excludes zero; UNDERPOWERED if it fails even at the LOWER sd bound; RESIZE otherwise (achievable at the point estimate but not the upper bound), with the required n stated. BUDGET_EXCEEDED is evaluated first and separately: it means the design does not fit the declared budget, not that the effect cannot be estimated.",
+    "separates_from_zero_at_design_n_and_upper_sd": true,
+    "separation_is_near_redundant_here": "at any threshold below 100% the precision test implies the zero-exclusion test, so separation is not an independent gate at 20%. It is evaluated and reported anyway because R6 asks for both and because a future instance with a near-null mean would make them diverge \u2014 at which point a silent conjunct would be the bug.",
+    "target_relative_precision": 0.2,
+    "verdict": "PROCEED"
   }
 }

@@ -35,6 +35,7 @@ from greenflux.studies.multistage_value import (
     arm_parameters,
     assert_arms_share_sampler,
     cell_params_mapping,
+    ci95_half_width,
     closed_loop_margin_unit,
     draw_realized_paths,
     fit_replan_cost_curve,
@@ -44,9 +45,11 @@ from greenflux.studies.multistage_value import (
     paired_statistics,
     physics_row_from_payload,
     project_arm_path_wall_s,
+    relative_precision,
     replan_sizes,
     require_weather_process,
     required_sample_size,
+    required_sample_size_for_precision,
     row_schema,
     sample_standard_error,
     sd_confidence_interval,
@@ -691,6 +694,105 @@ class CostProjectionTest(unittest.TestCase):
         )
         self.assertIsNone(required_sample_size(sd=0.0, target_effect=0.05))
         self.assertIsNone(required_sample_size(sd=0.15, target_effect=0.0))
+
+
+# --- precision: the estimation basis the re-anchored verdict is sized on ------------------------
+
+
+class RelativePrecisionTest(unittest.TestCase):
+    """``ci95_half_width`` / ``relative_precision`` / ``required_sample_size_for_precision``."""
+
+    def test_the_half_width_is_the_t_interval_the_paired_statistic_already_reports(self):
+        # the primitive must reproduce the CI paired_statistics computes, or the verdict would be
+        # sized on a different interval from the one the artifact publishes
+        rows = [
+            _row(path_index=0, adaptive=1.0),
+            _row(path_index=1, adaptive=1.4),
+            _row(path_index=2, adaptive=0.7),
+        ]
+        stats = paired_statistics(rows)
+        half = ci95_half_width(sd=stats.sd, n=stats.n)
+        self.assertAlmostEqual(stats.ci95_high - stats.mean, half, places=12)
+        self.assertAlmostEqual(stats.mean - stats.ci95_low, half, places=12)
+
+    def test_the_half_width_shrinks_with_n_and_grows_with_the_sd(self):
+        self.assertLess(ci95_half_width(sd=1.0, n=65), ci95_half_width(sd=1.0, n=24))
+        self.assertLess(ci95_half_width(sd=0.5, n=24), ci95_half_width(sd=1.0, n=24))
+        self.assertIsNone(ci95_half_width(sd=1.0, n=1))
+
+    def test_relative_precision_is_the_half_width_over_the_effect(self):
+        half = ci95_half_width(sd=0.19188156754995442, n=65)
+        self.assertAlmostEqual(
+            half / 0.5284840048964294,
+            relative_precision(sd=0.19188156754995442, n=65, effect=0.5284840048964294),
+            places=15,
+        )
+        # sign of the effect must not matter: the pilot's mean could have come out negative and
+        # the design's precision would be identical
+        self.assertAlmostEqual(
+            relative_precision(sd=0.2, n=24, effect=0.5),
+            relative_precision(sd=0.2, n=24, effect=-0.5),
+            places=15,
+        )
+
+    def test_a_zero_effect_is_undefined_rather_than_infinite(self):
+        # returning inf would serialise as a bare Infinity literal and the artifact re-reads
+        # itself with parse_constant raising, so this None is load-bearing, not defensive
+        self.assertIsNone(relative_precision(sd=0.2, n=24, effect=0.0))
+        self.assertIsNone(relative_precision(sd=0.2, n=24, effect=float("nan")))
+        self.assertIsNone(
+            required_sample_size_for_precision(
+                sd=0.2, effect=0.0, target_relative_precision=0.2
+            )
+        )
+
+    def test_required_n_for_precision_is_the_exact_inverse(self):
+        n = required_sample_size_for_precision(
+            sd=0.2802567750575574, effect=0.5284840048964294, target_relative_precision=0.20
+        )
+        self.assertIsNotNone(n)
+        self.assertLessEqual(
+            relative_precision(sd=0.2802567750575574, n=n, effect=0.5284840048964294), 0.20
+        )
+        # exact: n-1 must FAIL, which is what makes the reported "required n" a boundary and not
+        # merely a sufficient number
+        self.assertGreater(
+            relative_precision(sd=0.2802567750575574, n=n - 1, effect=0.5284840048964294), 0.20
+        )
+
+    def test_required_n_is_monotone_in_the_sd_and_in_the_target(self):
+        wider = required_sample_size_for_precision(
+            sd=0.4, effect=0.5, target_relative_precision=0.20
+        )
+        narrower = required_sample_size_for_precision(
+            sd=0.2, effect=0.5, target_relative_precision=0.20
+        )
+        self.assertGreater(wider, narrower)
+        tighter = required_sample_size_for_precision(
+            sd=0.2, effect=0.5, target_relative_precision=0.10
+        )
+        self.assertGreater(tighter, narrower)
+        self.assertIsNone(
+            required_sample_size_for_precision(
+                sd=0.0, effect=0.5, target_relative_precision=0.20
+            )
+        )
+
+    def test_precision_and_detection_are_different_questions(self):
+        """A design can be well-powered against a small target yet estimate the effect loosely.
+
+        This is the whole reason the anchor moved. The MDE needs a declared target effect; the
+        half-width needs none, and the two orderings do not track each other.
+        """
+
+        sd, n = 0.19188156754995442, 65
+        mde = minimum_detectable_effect(sd=sd, n=n)
+        half = ci95_half_width(sd=sd, n=n)
+        # the 80%-power MDE is materially WIDER than the 95% interval's half-width: a design that
+        # can just barely reject zero against an effect of MDE size still reports that effect with
+        # an interval of roughly +/- 70% of it
+        self.assertGreater(mde, half)
+        self.assertGreater(relative_precision(sd=sd, n=n, effect=mde), 0.5)
 
 
 # --- the macro plant: bit-for-bit, and the week==0 reset guard ---------------------------------
