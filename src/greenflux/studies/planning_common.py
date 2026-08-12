@@ -699,6 +699,16 @@ class ReplanDiagnostics:
     #: cross-scenario std of each disturbance channel, per regime (regime-major, in the pinned
     #: ``DISTURBANCE_CHANNELS`` order); empty when the replan formed no disturbances.
     channel_spread: tuple[tuple[float, ...], ...] = ()
+    #: the solver status of THIS replan's LP, as reported by ``PlanningResult.status``.
+    #:
+    #: An infeasible replan is not loud anywhere else: :func:`make_mode_plan_remaining` falls back
+    #: to ``p.min_temperature_c`` when the plan comes back empty, and ``run_closed_loop`` returns
+    #: a literal ``status="ok"`` regardless, so a season that was never planned commits 16 degC
+    #: and is indistinguishable from one that found a legitimate optimum. Any consumer averaging
+    #: realized margins across paths must read this and exclude the rows that are not
+    #: ``"optimal"``. ``"unknown"`` is the default for records built without a solve (fixtures,
+    #: and any replan whose solve raised before the record was written).
+    solve_status: str = "unknown"
 
     def dead_columns(self, *, tolerance: float = 1e-9) -> tuple[tuple[int, int], ...]:
         """``(regime, channel)`` pairs whose cross-scenario spread has collapsed.
@@ -746,6 +756,7 @@ class ReplanDiagnostics:
             "n_scenarios": self.n_scenarios,
             "conditioned": self.conditioned,
             "affine_active": self.affine_active,
+            "solve_status": self.solve_status,
             "min_channel_spread": [
                 min(row[c] for row in self.channel_spread)
                 for c in range(N_DISTURBANCE_CHANNELS)
@@ -930,18 +941,12 @@ def make_mode_plan_remaining(
             scenarios = _sample_planning_scenarios(forecast_days, p, seed=p.seed + week)
             disturbances = ensemble_disturbances(scenarios, p, n_days=n_remaining)
         n_regimes = (n_remaining + p.regime_length_days - 1) // p.regime_length_days
-        # recorded for EVERY arm, before the mean collapse, so the drawn ensemble's spread is
-        # comparable across modes rather than being reported only where the rule consumed it
-        configuration.record(
-            ReplanDiagnostics(
-                week=week,
-                n_regimes=n_regimes,
-                n_scenarios=len(scenarios),
-                conditioned=conditioned,
-                affine_active=affine_active,
-                channel_spread=disturbance_spread(disturbances, n_regimes=n_regimes),
-            )
-        )
+        # measured for EVERY arm, BEFORE the mean collapse, so the drawn ensemble's spread is
+        # comparable across modes rather than being reported only where the rule consumed it.
+        # The record itself is appended after the solve, because it also carries that solve's
+        # status; the values below are the pre-collapse ones either way.
+        drawn_n_scenarios = len(scenarios)
+        drawn_channel_spread = disturbance_spread(disturbances, n_regimes=n_regimes)
         if not stochastic:
             # a one-scenario ensemble cannot carry a rule; the collapse drops the disturbances
             # explicitly rather than leaving the LP to notice
@@ -975,6 +980,21 @@ def make_mode_plan_remaining(
             affine_lookback_regimes=p.affine_lookback_regimes if affine_active else None,
         )
         plan = solve_stochastic_plan(inputs)
+        configuration.record(
+            ReplanDiagnostics(
+                week=week,
+                n_regimes=n_regimes,
+                n_scenarios=drawn_n_scenarios,
+                conditioned=conditioned,
+                affine_active=affine_active,
+                channel_spread=drawn_channel_spread,
+                solve_status=plan.status,
+            )
+        )
+        # an EMPTY plan here is what an infeasible or failed solve looks like, and the fallback
+        # below commits p.min_temperature_c for the week. That is a legitimate-looking setpoint,
+        # so the only trace it leaves is the solve_status just recorded — read it before
+        # averaging a season's realized margin.
         setpoints = WeekSetpoints(
             temperature_c=plan.temperature_c[0] if plan.temperature_c else p.min_temperature_c,
             light_w_m2=plan.light_w_m2[0] if plan.light_w_m2 else 0.0,

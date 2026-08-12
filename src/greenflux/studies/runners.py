@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import statistics
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -525,6 +526,71 @@ def _attach_surrogate_bias(result: dict, physics: dict) -> None:
         result["surrogate_bias_skipped_modes"] = omitted
 
 
+def make_macro_step_week(
+    *,
+    path,
+    p: PlanningStudyParams,
+    coefficients,
+    yield_response=None,
+) -> Callable[[object, WeekSetpoints, int], StepOutcome]:
+    """Build the macro-surrogate ``step_week`` plant for ONE realized path.
+
+    Extracted from :func:`_mpc_monte_carlo`, where it was a nested closure and therefore
+    unimportable: every other consumer that wanted the macro plant had to re-implement it, and one
+    inline copy already exists in ``examples/run_affine_parity_gate.py``. A third would be the
+    drift hazard that made the Phase 4 gate prove a private copy of the planner instead of the
+    shipped one.
+
+    The plant must follow the SAME production model as the planner, or a sweep that executes it
+    measures a model mismatch instead of the value of information it exists to measure.
+
+    Returns ``step_week(state, setpoints, week) -> StepOutcome``, the callable
+    :func:`greenflux.analysis.receding_horizon.run_closed_loop` expects. The returned callable
+    carries cumulative light/yield state across weeks, so ONE instance is one season per mode —
+    see the ``week == 0`` reset inside.
+    """
+
+    outdoor = path.period_outdoor_temperature_c
+    solar = path.period_solar_light_sum_mol_m2_day
+    banked = {"light_mol": 0.0, "yield_kg_m2": 0.0}
+
+    def step_week(state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
+        lo = week * p.regime_length_days
+        hi = lo + p.regime_length_days
+        if week == 0:
+            # monte_carlo_modes builds ONE step_week per path and reuses it for every mode in
+            # MODES, so this cumulative state must reset when a season restarts; carrying it
+            # across modes starves every mode after the first
+            banked["light_mol"] = 0.0
+            banked["yield_kg_m2"] = 0.0
+        biomass, gas, dd = macro_week_outcome(
+            temperature_c=setpoints.temperature_c,
+            light_w_m2=setpoints.light_w_m2,
+            co2_ppm=setpoints.co2_ppm,
+            outdoor_temperature_c=outdoor[lo:hi],
+            solar_dli=solar[lo:hi],
+            coefficients=coefficients,
+            base_temperature_c=p.base_temperature_c,
+            light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
+        )
+        if yield_response is not None:
+            banked["light_mol"] += sum(solar[lo:hi]) + (
+                p.light_w_to_mol_m2_day * setpoints.light_w_m2 * p.regime_length_days
+            )
+            biomass = macro_yield_gain_from_response(
+                response=yield_response,
+                day=hi,
+                cumulative_light_mol=banked["light_mol"],
+                banked_yield_kg_m2=banked["yield_kg_m2"],
+            )
+            banked["yield_kg_m2"] += biomass
+        return StepOutcome(
+            new_state=None, biomass_gain_kg_m2=biomass, gas_kwh_m2=gas, degree_days=dd
+        )
+
+    return step_week
+
+
 def _mpc_monte_carlo(
     p, coeffs, days, n_weeks, plan_open_loop, make_plan_remaining, yield_response=None
 ) -> dict:
@@ -545,47 +611,9 @@ def _mpc_monte_carlo(
     )
 
     def make_step_week(path):
-        outdoor = path.period_outdoor_temperature_c
-        solar = path.period_solar_light_sum_mol_m2_day
-        # the macro plant must follow the SAME production model as the planner, or this sweep
-        # measures a model mismatch instead of the value of information it is meant to measure
-        banked = {"light_mol": 0.0, "yield_kg_m2": 0.0}
-
-        def step_week(state, setpoints: WeekSetpoints, week: int) -> StepOutcome:
-            lo = week * p.regime_length_days
-            hi = lo + p.regime_length_days
-            if week == 0:
-                # monte_carlo_modes builds ONE step_week per path and reuses it for every mode in
-                # MODES, so this cumulative state must reset when a season restarts; carrying it
-                # across modes starves every mode after the first
-                banked["light_mol"] = 0.0
-                banked["yield_kg_m2"] = 0.0
-            biomass, gas, dd = macro_week_outcome(
-                temperature_c=setpoints.temperature_c,
-                light_w_m2=setpoints.light_w_m2,
-                co2_ppm=setpoints.co2_ppm,
-                outdoor_temperature_c=outdoor[lo:hi],
-                solar_dli=solar[lo:hi],
-                coefficients=coeffs,
-                base_temperature_c=p.base_temperature_c,
-                light_w_to_mol_m2_day=p.light_w_to_mol_m2_day,
-            )
-            if yield_response is not None:
-                banked["light_mol"] += sum(solar[lo:hi]) + (
-                    p.light_w_to_mol_m2_day * setpoints.light_w_m2 * p.regime_length_days
-                )
-                biomass = macro_yield_gain_from_response(
-                    response=yield_response,
-                    day=hi,
-                    cumulative_light_mol=banked["light_mol"],
-                    banked_yield_kg_m2=banked["yield_kg_m2"],
-                )
-                banked["yield_kg_m2"] += biomass
-            return StepOutcome(
-                new_state=None, biomass_gain_kg_m2=biomass, gas_kwh_m2=gas, degree_days=dd
-            )
-
-        return step_week
+        return make_macro_step_week(
+            path=path, p=p, coefficients=coeffs, yield_response=yield_response
+        )
 
     def economics_for_path(path):
         return dict(

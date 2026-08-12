@@ -170,6 +170,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 4,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 0
             },
             {
@@ -191,6 +192,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 3,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 1
             },
             {
@@ -211,6 +213,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 2,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 2
             },
             {
@@ -230,6 +233,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 1,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 3
             }
           ],
@@ -333,6 +337,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 4,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 0
             },
             {
@@ -354,6 +359,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 3,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 1
             },
             {
@@ -374,6 +380,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 2,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 2
             },
             {
@@ -393,6 +400,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 1,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 3
             }
           ],
@@ -498,6 +506,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 4,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 0
             },
             {
@@ -519,6 +528,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 3,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 1
             },
             {
@@ -539,6 +549,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 2,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 2
             },
             {
@@ -558,6 +569,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 1,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 3
             }
           ],
@@ -661,6 +673,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 4,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 0
             },
             {
@@ -682,6 +695,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 3,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 1
             },
             {
@@ -702,6 +716,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 2,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 2
             },
             {
@@ -721,6 +736,7 @@
               "n_degenerate_regimes": 0,
               "n_regimes": 1,
               "n_scenarios": 20,
+              "solve_status": "optimal",
               "week": 3
             }
           ],
@@ -1025,6 +1041,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 0
               },
               {
@@ -1046,6 +1063,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 1
               },
               {
@@ -1066,6 +1084,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 2
               },
               {
@@ -1085,6 +1104,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 3
               }
             ],
@@ -1188,6 +1208,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 0
               },
               {
@@ -1209,6 +1230,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 1
               },
               {
@@ -1229,6 +1251,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 2
               },
               {
@@ -1248,6 +1271,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 3
               }
             ],
@@ -1353,6 +1377,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 0
               },
               {
@@ -1374,6 +1399,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 1
               },
               {
@@ -1394,6 +1420,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 2
               },
               {
@@ -1413,6 +1440,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 3
               }
             ],
@@ -1516,6 +1544,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 0
               },
               {
@@ -1537,6 +1566,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 1
               },
               {
@@ -1557,6 +1587,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 2
               },
               {
@@ -1576,6 +1607,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 3
               }
             ],
@@ -1765,6 +1797,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 0
               },
               {
@@ -1786,6 +1819,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 1
               },
               {
@@ -1806,6 +1840,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 2
               },
               {
@@ -1825,6 +1860,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 3
               }
             ],
@@ -1928,6 +1964,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 0
               },
               {
@@ -1949,6 +1986,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 1
               },
               {
@@ -1969,6 +2007,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 2
               },
               {
@@ -1988,6 +2027,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 3
               }
             ],
@@ -2093,6 +2133,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 0
               },
               {
@@ -2114,6 +2155,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 1
               },
               {
@@ -2134,6 +2176,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 2
               },
               {
@@ -2153,6 +2196,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 3
               }
             ],
@@ -2256,6 +2300,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 4,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 0
               },
               {
@@ -2277,6 +2322,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 3,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 1
               },
               {
@@ -2297,6 +2343,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 2,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 2
               },
               {
@@ -2316,6 +2363,7 @@
                 "n_degenerate_regimes": 0,
                 "n_regimes": 1,
                 "n_scenarios": 20,
+                "solve_status": "optimal",
                 "week": 3
               }
             ],
@@ -2477,35 +2525,35 @@
         "above_unpaired_noise_p95": false,
         "all_optimal": true,
         "between_path_effect": {
-          "ci95_high": NaN,
-          "ci95_low": NaN,
+          "ci95_high": null,
+          "ci95_low": null,
           "degenerate_sample": true,
           "df": 1,
           "max": 0.0,
           "mean": 0.0,
           "min": 0.0,
           "n": 2,
-          "p_two_sided": NaN,
+          "p_two_sided": null,
           "sd": 0.0,
           "se": 0.0,
           "significant_at_2se": false,
-          "t": NaN,
+          "t": null,
           "values": [
             0.0,
             0.0
           ]
         },
         "between_path_effect_is_the_headline": true,
-        "between_path_se_over_incumbent_within_path_se": NaN,
+        "between_path_se_over_incumbent_within_path_se": null,
         "control_role": "ONE-FACTOR CONTROL. At the prior state the conditioned sampler must reproduce the incumbent sampler's margin exactly on every replicate seed; it does (all 12 differences are identically zero, verified path-invariant across 2 paths). That is what makes the depth sweep a one-factor sweep: the sampler swap on its own contributes nothing, so everything the deeper points show is the state advance. The arm's design string used to ASSERT this; here it is measured. Between-path sd is 0 by construction at this depth, so its t/p/CI are NaN rather than infinite.",
         "effect_sign_by_path": {
           "1": 0,
           "424242": 0
         },
         "effect_vs_season_offset_shift": {
-          "correlation": NaN,
+          "correlation": null,
           "n": 2,
-          "slope": NaN
+          "slope": null
         },
         "margin_unit": "margin_open_loop_112d",
         "n_conditioning_paths": 2,
@@ -2518,19 +2566,19 @@
             "conditioning_path_seed": 424242,
             "season_offset_shift_c": 0.0,
             "within_path_paired_difference": {
-              "ci95_high": NaN,
-              "ci95_low": NaN,
+              "ci95_high": null,
+              "ci95_low": null,
               "degenerate_sample": true,
               "df": 11,
               "max": 0.0,
               "mean": 0.0,
               "min": 0.0,
               "n": 12,
-              "p_two_sided": NaN,
+              "p_two_sided": null,
               "sd": 0.0,
               "se": 0.0,
               "significant_at_2se": false,
-              "t": NaN,
+              "t": null,
               "values": [
                 0.0,
                 0.0,
@@ -2552,19 +2600,19 @@
             "conditioning_path_seed": 1,
             "season_offset_shift_c": 0.0,
             "within_path_paired_difference": {
-              "ci95_high": NaN,
-              "ci95_low": NaN,
+              "ci95_high": null,
+              "ci95_low": null,
               "degenerate_sample": true,
               "df": 11,
               "max": 0.0,
               "mean": 0.0,
               "min": 0.0,
               "n": 12,
-              "p_two_sided": NaN,
+              "p_two_sided": null,
               "sd": 0.0,
               "se": 0.0,
               "significant_at_2se": false,
-              "t": NaN,
+              "t": null,
               "values": [
                 0.0,
                 0.0,
@@ -4160,7 +4208,7 @@
       }
     },
     "se_understatement_by_depth": {
-      "0": NaN,
+      "0": null,
       "1": 3.7472756715253044,
       "28": 2.4694513257822313,
       "56": 2.7571165898966346
@@ -5322,7 +5370,7 @@
     }
   },
   "provenance": {
-    "all_code_sha256_match_commit": true,
+    "all_code_sha256_match_commit": false,
     "closed_loop_reduced_config": {
       "instance_selection": {
         "claim_scope": "EXISTENCE only. Because the instance was probed for divergence before being fixed, `differ=true` licenses 'there exists an instance where the mechanism changes the committed plan'. It does NOT license 'the value premise is verified'.",
@@ -5483,27 +5531,27 @@
     },
     "code_sha256": {
       "examples/capture_two_stage_reference.py": "0296200ec96c246b4ace23e1d86c3758c36ae946e0faec076fbda5af92d1946c",
-      "examples/run_affine_parity_gate.py": "c8cf25e043d0c256571e400a332eff692e8a93aec0c139ce01d4475a16e8c1ef",
+      "examples/run_affine_parity_gate.py": "659c84c0399dea6759f3d961f5e158d58ba73df486808dd0b754acd09f96bae0",
       "src/greenflux/analysis/receding_horizon.py": "f0fbadb6f2d469ef8e24240d51d6e08086afa7a80d5130120503c6c55015d32c",
       "src/greenflux/analysis/scenarios.py": "e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065",
       "src/greenflux/analysis/stochastic_planning.py": "73cf05a12cdb72ef8833c210cc518e361abf0bb9fde771c9e2b7646b602f4085",
       "src/greenflux/analysis/weather_process.py": "d69faba77fa584b81a632e46bdc2917af7289a6d4770b8824049f83ad909516f",
-      "src/greenflux/studies/planning_common.py": "4d0fcc97b45ef625aebf60766609e3e08617ba6c3b443f17fa3dabb2b678470e"
+      "src/greenflux/studies/planning_common.py": "8162bc1597e9c3225ff1f892a33bca5d735b97a9402766f2b060cc6b9781f5bb"
     },
     "code_sha256_matches_commit": {
       "examples/capture_two_stage_reference.py": true,
-      "examples/run_affine_parity_gate.py": true,
+      "examples/run_affine_parity_gate.py": false,
       "src/greenflux/analysis/receding_horizon.py": true,
       "src/greenflux/analysis/scenarios.py": true,
       "src/greenflux/analysis/stochastic_planning.py": true,
       "src/greenflux/analysis/weather_process.py": true,
-      "src/greenflux/studies/planning_common.py": true
+      "src/greenflux/studies/planning_common.py": false
     },
-    "code_sha256_matches_commit_note": "each entry compares the working-tree SHA-256 under code_sha256 against the blob at environment.git_commit. When all of them are true, environment.git_dirty refers only to files this gate does not read and the artifact IS reproducible from that commit; when any is false, it is not, and the commit reference is decorative.",
+    "code_sha256_matches_commit_note": "each entry compares the working-tree SHA-256 under code_sha256 against the blob at environment.git_commit. When all of them are true, environment.git_dirty refers only to files this gate does not read, and the artifact is reproducible from that commit PLUS THE UNTRACKED INSTANCE INPUTS \u2014 studies/offtake_two_layer/study.json and data/raw are both gitignored, so the commit alone does not determine this artifact. The study's hash is recorded and blocked on under provenance.study_sha256; the weather's is under reference_integrity.days_sha256_*. Reproducing this run therefore requires the commit AND both of those inputs at those hashes. When any entry is false, even that is not enough and the commit reference is decorative.",
     "environment": {
       "cvxpy_version": "1.9.2",
-      "git_commit": "619657298334befd3e9894234100678f4ea128d7",
-      "git_dirty": false,
+      "git_commit": "0401e5070a165e1b90f63e3fba4bb75861392710",
+      "git_dirty": true,
       "installed_solvers": [
         "CLARABEL",
         "HIGHS",
@@ -5522,6 +5570,7 @@
     "generated_by": "examples/run_affine_parity_gate.py",
     "n_days": 112,
     "n_scenarios": 20,
+    "non_finite_serialization": "this file is written with json.dumps(allow_nan=False) and every non-finite float is emitted as null. A null t / p_two_sided / ci95_low / ci95_high / correlation / slope means the statistic is UNDEFINED on a degenerate sample (n < 2, or zero spread \u2014 the depth-0 control's differences are identically zero, so its t is 0/0), not that it is zero or missing; the block carrying it also carries degenerate_sample. The previous revision emitted bare NaN tokens, which are not JSON and which only CPython accepts. Any arm the gate GATES on going non-finite is still a blocker, taken before serialization \u2014 see the nan_checks entries in blocked_reasons.",
     "phase": "04-affine-decision-rules",
     "plan": "04-04",
     "project_id": "greenlight_led_bleiswijk",
@@ -5541,6 +5590,10 @@
     },
     "seed": 7,
     "study": "studies/offtake_two_layer/study.json",
+    "study_sha256": "34b735f3af4b705644cc72b830c2b57d791a932cf77ba6ccfb9defcc13fdeb59",
+    "study_sha256_note": "studies/offtake_two_layer/study.json is GITIGNORED, so git cannot show that the instance changed. This hash is the only guard on the seed, n_scenarios, cdd_required, the nine contracts, the lever bounds and tie_break_weight, and the gate BLOCKS on a mismatch exactly as it does on the weather hash. Every wave that consumes this artifact must re-check it against the file on disk, not just read it once.",
+    "study_sha256_ok": true,
+    "study_sha256_pinned": "34b735f3af4b705644cc72b830c2b57d791a932cf77ba6ccfb9defcc13fdeb59",
     "units": {
       "b_norm_frobenius": "lever-units per unit disturbance, summed in quadrature (NOT identified)",
       "co2_ppm": "ppm above ambient",
@@ -5564,17 +5617,20 @@
     "pinned_pre_phase_4_commit": "4cbd35f4ed295c1bdf070db2fc4c3b53e7230a66",
     "self_hash_computed": "c86b433fa7619864edb5129aa766de61da9304473ab33d9ef4bec11941ee7a62",
     "self_hash_ok": true,
-    "self_hash_recorded": "c86b433fa7619864edb5129aa766de61da9304473ab33d9ef4bec11941ee7a62"
+    "self_hash_recorded": "c86b433fa7619864edb5129aa766de61da9304473ab33d9ef4bec11941ee7a62",
+    "study_sha256_computed": "34b735f3af4b705644cc72b830c2b57d791a932cf77ba6ccfb9defcc13fdeb59",
+    "study_sha256_ok": true,
+    "study_sha256_pinned": "34b735f3af4b705644cc72b830c2b57d791a932cf77ba6ccfb9defcc13fdeb59"
   },
   "status": "PASS",
   "timing_s": {
-    "affine_fit_L14_s": 13.056586265563965,
-    "affine_fit_L1_s": 2.2799389362335205,
-    "affine_fit_L2_s": 3.7389748096466064,
-    "affine_fit_L7_s": 13.005704641342163,
-    "affine_fit_LNone_s": 58.70562195777893,
-    "affine_on_zero_s": 25.12114381790161,
-    "affine_repeat_solve_s": 3.662895441055298,
+    "affine_fit_L14_s": 13.364678382873535,
+    "affine_fit_L1_s": 2.305095672607422,
+    "affine_fit_L2_s": 3.932624340057373,
+    "affine_fit_L7_s": 13.515677452087402,
+    "affine_fit_LNone_s": 61.029000759124756,
+    "affine_on_zero_s": 26.15745186805725,
+    "affine_repeat_solve_s": 3.7775871753692627,
     "breaches": {},
     "budgets_s": {
       "affine_fit_restricted": 60.0,
@@ -5586,15 +5642,15 @@
       "total": 1800.0,
       "two_stage_solve": 10.0
     },
-    "closed_loop_L2_s": 2.9603781700134277,
-    "closed_loop_LNone_s": 2.9805314540863037,
-    "ensemble_arm_s": 183.1024968624115,
+    "closed_loop_L2_s": 3.0099005699157715,
+    "closed_loop_LNone_s": 3.020479917526245,
+    "ensemble_arm_s": 196.27891063690186,
     "excluded_from_determinism_comparison": true,
-    "noise_floor_s": 4.633642911911011,
-    "out_of_sample_s": 25.68152928352356,
-    "total_s": 341.43449783325195,
-    "two_stage_repeat_solve_s": 0.3984050750732422,
-    "two_stage_solve_s": 0.9811234474182129
+    "noise_floor_s": 4.77395486831665,
+    "out_of_sample_s": 26.324138879776,
+    "total_s": 360.0281970500946,
+    "two_stage_repeat_solve_s": 0.4030938148498535,
+    "two_stage_solve_s": 0.9965536594390869
   },
   "two_stage_off_stable": {
     "deterministic": true,

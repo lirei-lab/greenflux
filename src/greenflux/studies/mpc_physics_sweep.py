@@ -337,6 +337,15 @@ def _picklable_outcome(result, *, configuration=None) -> dict:
     ``configuration`` is the arm's ``PlanConfiguration``; its mapping travels with the season so
     the aggregator (and therefore the study JSON) can say whether the adaptive arm was actually
     conditioned and actually affine, rather than leaving the reader to guess.
+
+    KNOWN LIMITATION, recorded rather than worked around: ``result.weekly_setpoints`` is NOT
+    carried. The committed plans therefore do not cross the process-pool boundary, so a
+    physics-side ``mode_divergence`` — "did adaptive_mpc commit a different plan from
+    stochastic_mpc?" — cannot be computed from this payload, and ROADMAP criterion 2 is a
+    SURROGATE-ONLY claim. ``plan_configuration.replans`` does cross, so per-replan diagnostics
+    (including ``solve_status`` and the disturbance spread the rule was fitted against) are
+    available; the setpoints are not. Adding them would change every consumer's payload size and
+    the study JSON's shape, which is not a Phase 5 change.
     """
 
     payload = {
@@ -374,8 +383,22 @@ def run_physics_sweep(
     n_realized_paths,
     seed,
     max_workers=None,
-) -> dict:
-    """Run ``n_physics_paths`` full-physics paths in parallel and aggregate them."""
+    return_per_path: bool = False,
+) -> dict | tuple[dict, dict]:
+    """Run ``n_physics_paths`` full-physics paths in parallel and aggregate them.
+
+    With ``return_per_path=True`` the un-aggregated rows are returned alongside the aggregate as
+    ``(aggregate, per_path)``, where ``per_path[path_index][mode]`` is one
+    :func:`_picklable_outcome` season record. The default return is the aggregate dict alone and
+    is unchanged.
+
+    The rows are needed because :func:`aggregate_physics_results` computes no ``adaptive_mpc``
+    paired difference — it pairs ``stochastic_mpc`` against ``open_loop`` and
+    ``deterministic_mpc`` only — so the physics half of the R6 measurement is not reachable
+    through the aggregate. Pairing is by ``path_index``: every mode ran on the same realized path
+    (common random numbers), which is what makes a modest number of expensive paths informative.
+    See :func:`_picklable_outcome` for what a row does NOT carry.
+    """
 
     import os
     from concurrent.futures import ProcessPoolExecutor
@@ -401,4 +424,7 @@ def run_physics_sweep(
     with ProcessPoolExecutor(max_workers=workers) as pool:
         for index, margins in pool.map(_run_one_path, payloads):
             per_path[index] = margins
-    return aggregate_physics_results(per_path)
+    aggregated = aggregate_physics_results(per_path)
+    if return_per_path:
+        return aggregated, per_path
+    return aggregated

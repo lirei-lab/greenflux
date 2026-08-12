@@ -83,6 +83,7 @@ import hashlib
 import importlib.util
 import itertools
 import json
+import math
 import platform
 import statistics
 import subprocess
@@ -133,6 +134,14 @@ PROJECT_ID = "greenlight_led_bleiswijk"
 DATA_ROOT = Path("data/raw")
 PROJECTS_ROOT = Path("projects")
 REFERENCE_TOLERANCE = 1e-6
+
+#: SHA-256 of the study instance this gate's numbers were produced from. ``STUDY_PATH`` is
+#: GITIGNORED (`.gitignore:66`), as is ``data/raw``, so ``git diff`` cannot detect a substituted
+#: configuration: the seed, ``n_scenarios``, ``cdd_required``, the nine contracts, the lever
+#: bounds and ``tie_break_weight`` all live in an untracked file. This pin is the only real guard,
+#: and it is BLOCKED on exactly as ``days_sha256_ok`` is (Phase 4 review, open item 1). Re-pin it
+#: only together with a re-run of the whole gate.
+STUDY_SHA256 = "34b735f3af4b705644cc72b830c2b57d791a932cf77ba6ccfb9defcc13fdeb59"
 
 #: Objective spread observed across cvxpy backends on this instance. It EXCEEDS
 #: ``REFERENCE_TOLERANCE``, so ``two_stage_off_stable`` would fail on a different solver build:
@@ -442,6 +451,33 @@ def _pairwise_abs_deltas(values) -> dict:
     }
 
 
+def _null_for_non_finite(node):
+    """Recursively replace non-finite floats with ``None`` so the artifact is VALID JSON.
+
+    ``json.dumps`` emits bare ``NaN`` tokens by default, which CPython reads back happily and
+    every other JSON parser rejects — ``JSON.parse`` included. The previous artifact carried 18 of
+    them, all of them the ``t`` / ``p_two_sided`` / ``ci95_*`` / ``correlation`` / ``slope``
+    statistics of samples the record ALREADY labels ``degenerate_sample: true`` (the depth-0
+    control, whose differences are identically zero, so a t statistic is 0/0). This is the Phase 5
+    handoff artifact, so a non-Python consumer rejecting it is not a footnote (Phase 4 review,
+    open item 2).
+
+    This is a SERIALIZATION step only, applied at the write. Every gate decision — including the
+    ``nan_checks`` blockers, which fail the run when an arm the gate reads has gone non-finite —
+    is taken on the in-memory payload beforehand, so nulling here cannot launder a NaN past a
+    blocker. ``allow_nan=False`` at the write is the belt on those braces: it raises rather than
+    emitting an invalid token if anything ever escapes this walk.
+    """
+
+    if isinstance(node, float):
+        return node if math.isfinite(node) else None
+    if isinstance(node, dict):
+        return {key: _null_for_non_finite(value) for key, value in node.items()}
+    if isinstance(node, (list, tuple)):
+        return [_null_for_non_finite(value) for value in node]
+    return node
+
+
 def _finite(value) -> bool:
     try:
         return bool(np.isfinite(float(value)))
@@ -482,12 +518,31 @@ def _instance():
     ``reference["expected_margin"]``, so without the self-hash and the code pin a
     consistent-but-wrong pair would certify itself. See
     ``examples/capture_two_stage_reference.py``.
+
+    The STUDY instance is hashed here too, against :data:`STUDY_SHA256`. It is gitignored, so a
+    substituted obligation or seed would otherwise leave no trace anywhere in the record — the
+    weather was hash-guarded and the configuration that prices it was not.
     """
 
-    study = json.loads(STUDY_PATH.read_text())
+    study_bytes = STUDY_PATH.read_bytes()
+    study = json.loads(study_bytes)
     p = PlanningStudyParams.from_mapping(study["params"])
     reference = json.loads(REFERENCE_PATH.read_text())
     integrity = capture.verify_reference_integrity(reference)
+    integrity = dict(integrity)
+    computed_study_sha = hashlib.sha256(study_bytes).hexdigest()
+    integrity["study_sha256_pinned"] = STUDY_SHA256
+    integrity["study_sha256_computed"] = computed_study_sha
+    integrity["study_sha256_ok"] = computed_study_sha == STUDY_SHA256
+    if not integrity["study_sha256_ok"]:
+        integrity["findings"] = [
+            *integrity["findings"],
+            f"the study instance at {STUDY_PATH} does not match the pinned configuration this "
+            f"gate's numbers were produced from (pinned {STUDY_SHA256!r}, computed "
+            f"{computed_study_sha!r}). The file is gitignored, so nothing else can detect a "
+            "substituted obligation, seed or lever bound",
+        ]
+        integrity["intact"] = False
     project = _resolve_project(PROJECT_ID, projects_root=PROJECTS_ROOT)
     weather = _resolve_weather(project, data_root=DATA_ROOT, forcing_source=p.forcing_source)
     days = tuple(
@@ -497,7 +552,6 @@ def _instance():
     )
     recorded_days_sha = reference.get("forcing", {}).get("days_sha256")
     computed_days_sha = capture.days_sha256(days)
-    integrity = dict(integrity)
     integrity["days_sha256_recorded"] = recorded_days_sha
     integrity["days_sha256_computed"] = computed_days_sha
     integrity["days_sha256_ok"] = recorded_days_sha == computed_days_sha
@@ -1889,8 +1943,14 @@ def _code_commit_agreement() -> dict:
         "code_sha256_matches_commit_note": (
             "each entry compares the working-tree SHA-256 under code_sha256 against the blob at "
             "environment.git_commit. When all of them are true, environment.git_dirty refers "
-            "only to files this gate does not read and the artifact IS reproducible from that "
-            "commit; when any is false, it is not, and the commit reference is decorative."
+            "only to files this gate does not read, and the artifact is reproducible from that "
+            "commit PLUS THE UNTRACKED INSTANCE INPUTS — studies/offtake_two_layer/study.json "
+            "and data/raw are both gitignored, so the commit alone does not determine this "
+            "artifact. The study's hash is recorded and blocked on under "
+            "provenance.study_sha256; the weather's is under reference_integrity.days_sha256_*. "
+            "Reproducing this run therefore requires the commit AND both of those inputs at "
+            "those hashes. When any entry is false, even that is not enough and the commit "
+            "reference is decorative."
         ),
     }
 
@@ -2097,7 +2157,9 @@ def _gate_payload(*, lookbacks) -> dict:
 
     p, days, coefficients, reference, integrity = _instance()
     if not integrity["intact"]:
-        blockers.extend(f"reference integrity: {f}" for f in integrity["findings"])
+        # "input integrity", not "reference integrity": this list now also carries the study
+        # instance's hash, which is not part of the two-stage reference
+        blockers.extend(f"input integrity: {f}" for f in integrity["findings"])
 
     two_stage_off_stable, off = _step_two_stage_reference(
         p, coefficients, days, reference, timing
@@ -2337,6 +2399,27 @@ def _gate_payload(*, lookbacks) -> dict:
         "provenance": {
             "generated_by": "examples/run_affine_parity_gate.py",
             "study": str(STUDY_PATH),
+            "study_sha256": integrity["study_sha256_computed"],
+            "study_sha256_pinned": STUDY_SHA256,
+            "study_sha256_ok": integrity["study_sha256_ok"],
+            "study_sha256_note": (
+                f"{STUDY_PATH} is GITIGNORED, so git cannot show that the instance changed. This "
+                "hash is the only guard on the seed, n_scenarios, cdd_required, the nine "
+                "contracts, the lever bounds and tie_break_weight, and the gate BLOCKS on a "
+                "mismatch exactly as it does on the weather hash. Every wave that consumes this "
+                "artifact must re-check it against the file on disk, not just read it once."
+            ),
+            "non_finite_serialization": (
+                "this file is written with json.dumps(allow_nan=False) and every non-finite "
+                "float is emitted as null. A null t / p_two_sided / ci95_low / ci95_high / "
+                "correlation / slope means the statistic is UNDEFINED on a degenerate sample "
+                "(n < 2, or zero spread — the depth-0 control's differences are identically "
+                "zero, so its t is 0/0), not that it is zero or missing; the block carrying it "
+                "also carries degenerate_sample. The previous revision emitted bare NaN tokens, "
+                "which are not JSON and which only CPython accepts. Any arm the gate GATES on "
+                "going non-finite is still a blocker, taken before serialization — see the "
+                "nan_checks entries in blocked_reasons."
+            ),
             "project_id": PROJECT_ID,
             "phase": "04-affine-decision-rules",
             "plan": "04-04",
@@ -2756,7 +2839,13 @@ def main() -> int:
 
     payload = _gate_payload(lookbacks=lookbacks)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    # allow_nan=False + the null walk: the artifact must parse in a NON-Python consumer
+    args.output.write_text(
+        json.dumps(
+            _null_for_non_finite(payload), indent=2, sort_keys=True, allow_nan=False
+        )
+        + "\n"
+    )
     _print_report(payload)
     print(f"  written to {args.output}")
 
