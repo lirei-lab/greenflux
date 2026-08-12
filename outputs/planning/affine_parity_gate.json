@@ -5370,7 +5370,7 @@
     }
   },
   "provenance": {
-    "all_code_sha256_match_commit": false,
+    "all_code_sha256_match_commit": true,
     "closed_loop_reduced_config": {
       "instance_selection": {
         "claim_scope": "EXISTENCE only. Because the instance was probed for divergence before being fixed, `differ=true` licenses 'there exists an instance where the mechanism changes the committed plan'. It does NOT license 'the value premise is verified'.",
@@ -5540,18 +5540,18 @@
     },
     "code_sha256_matches_commit": {
       "examples/capture_two_stage_reference.py": true,
-      "examples/run_affine_parity_gate.py": false,
+      "examples/run_affine_parity_gate.py": true,
       "src/greenflux/analysis/receding_horizon.py": true,
       "src/greenflux/analysis/scenarios.py": true,
       "src/greenflux/analysis/stochastic_planning.py": true,
       "src/greenflux/analysis/weather_process.py": true,
-      "src/greenflux/studies/planning_common.py": false
+      "src/greenflux/studies/planning_common.py": true
     },
     "code_sha256_matches_commit_note": "each entry compares the working-tree SHA-256 under code_sha256 against the blob at environment.git_commit. When all of them are true, environment.git_dirty refers only to files this gate does not read, and the artifact is reproducible from that commit PLUS THE UNTRACKED INSTANCE INPUTS \u2014 studies/offtake_two_layer/study.json and data/raw are both gitignored, so the commit alone does not determine this artifact. The study's hash is recorded and blocked on under provenance.study_sha256; the weather's is under reference_integrity.days_sha256_*. Reproducing this run therefore requires the commit AND both of those inputs at those hashes. When any entry is false, even that is not enough and the commit reference is decorative.",
     "environment": {
       "cvxpy_version": "1.9.2",
-      "git_commit": "0401e5070a165e1b90f63e3fba4bb75861392710",
-      "git_dirty": true,
+      "git_commit": "3545194e6b565f8a98443c12acd1fa50917c5988",
+      "git_dirty": false,
       "installed_solvers": [
         "CLARABEL",
         "HIGHS",
@@ -5624,13 +5624,13 @@
   },
   "status": "PASS",
   "timing_s": {
-    "affine_fit_L14_s": 13.364678382873535,
-    "affine_fit_L1_s": 2.305095672607422,
-    "affine_fit_L2_s": 3.932624340057373,
-    "affine_fit_L7_s": 13.515677452087402,
-    "affine_fit_LNone_s": 61.029000759124756,
-    "affine_on_zero_s": 26.15745186805725,
-    "affine_repeat_solve_s": 3.7775871753692627,
+    "affine_fit_L14_s": 14.671751499176025,
+    "affine_fit_L1_s": 2.2772810459136963,
+    "affine_fit_L2_s": 3.8097445964813232,
+    "affine_fit_L7_s": 13.58127737045288,
+    "affine_fit_LNone_s": 63.61273956298828,
+    "affine_on_zero_s": 26.66728711128235,
+    "affine_repeat_solve_s": 3.8158788681030273,
     "breaches": {},
     "budgets_s": {
       "affine_fit_restricted": 60.0,
@@ -5642,15 +5642,15 @@
       "total": 1800.0,
       "two_stage_solve": 10.0
     },
-    "closed_loop_L2_s": 3.0099005699157715,
-    "closed_loop_LNone_s": 3.020479917526245,
-    "ensemble_arm_s": 196.27891063690186,
+    "closed_loop_L2_s": 3.144883155822754,
+    "closed_loop_LNone_s": 3.1423635482788086,
+    "ensemble_arm_s": 214.14744663238525,
     "excluded_from_determinism_comparison": true,
-    "noise_floor_s": 4.77395486831665,
-    "out_of_sample_s": 26.324138879776,
-    "total_s": 360.0281970500946,
-    "two_stage_repeat_solve_s": 0.4030938148498535,
-    "two_stage_solve_s": 0.9965536594390869
+    "noise_floor_s": 5.509335041046143,
+    "out_of_sample_s": 29.404218435287476,
+    "total_s": 386.62506198883057,
+    "two_stage_repeat_solve_s": 0.4119737148284912,
+    "two_stage_solve_s": 1.2251238822937012
   },
   "two_stage_off_stable": {
     "deterministic": true,

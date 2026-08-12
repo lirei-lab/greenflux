@@ -1,9 +1,64 @@
 # Project State
 
 ## Current Position
-- **Phase**: 5 of 5 (Phases 6-8 cut) — **planned**
-- **Status**: Phase 5 planned — 4 plans across 3 waves (waves 2a/2b run concurrently)
-- **Last Activity**: Phase 5 planning (2026-08-11)
+- **Phase**: 5 of 5 (Phases 6-8 cut) — **Wave 1 complete**, Waves 2-3 pending
+- **Status**: Plan 05-01 complete (1 of 4). Pilot verdict **PROCEED**, with the surrogate arm
+  resized 24 → 30. Handoff risk 6 refuted on this instance.
+- **Last Activity**: Phase 5 Wave 1 execution (2026-08-12)
+
+## Phase 5 Wave 1 result (2026-08-12)
+
+**Plan 05-01 complete.** See `.planning/phases/05-value-of-multistage/05-01-SUMMARY.md`.
+
+**The headline measurement**, surrogate `L=2`, n=20, on the study's own 112-day configuration with
+its nine contracts, `use_weather_process=True`, calibrated sigma:
+
+> mean **+0.5284840048964294**, sd `0.19188`, se `0.04291`, **t = 12.317**, p = `1.67e-10`,
+> 95 % CI `[+0.4387, +0.6183]` — **6.06 % of the 8.717 baseline season margin**. 20/20 rows
+> optimal in both arms, zero exclusions.
+
+**Handoff risk 6 is refuted on this instance.** Phase 4 told Phase 5 to expect a near-null and to
+"power the design accordingly rather than assuming the effect is there to be found". That rested on
+per-path differences of ±0.006-0.017 measured on a **substituted** 28-day instance with one terminal
+obligation. On the study's own configuration every `L=2` and `L=1` path is positive, +0.217 to
++1.067, 2-12 % of season margin, **on both plants**. The substitution appears to have removed most
+of the effect along with the intertemporal shaping its own artifact warned about. Waves 2-3 are
+sized for a measurement, not a bounded null.
+
+Corroborating: `L=None` goes **negative** (−0.072) on the same path where `L=2` gives +0.306 —
+independently consistent with Phase 4's out-of-sample `loses` verdict for the unrestricted rule.
+
+**The verdict was re-anchored mid-wave (user decision).** The pilot first returned `UNDERPOWERED`
+against a `MATERIALITY_FRACTION = 0.005` anchor the executing agent had to invent because no plan
+specifies one — correct against its rule, and misleading as an instruction at t=12.3. Re-anchored to
+R6's own criterion (relative precision at the upper sd bound, threshold declared before
+recomputation and audited across alternatives). **The retired anchor survives as a recorded limit:
+any Phase 5 null must be stated against 1.1 % of baseline margin, not 0.5 %.**
+
+**Per-arm sizing — the headline conceals it.** Physics n=65 reaches 13.14 % relative precision;
+surrogate n=24 reaches only 22.39 % and needs **n = 30**. Plan 05-02 updated. Read
+`verdict_detail.per_design_n`, not `verdict`.
+
+**Headroom** (open-loop unit, calibrated sigma): `RP −13.802`, `EEV −14.257`, `WS −13.280`,
+**VSS 0.4548** (3.295 % of |RP|), **EVPI 0.5219** (3.782 % of |RP|). The closed-loop gain (0.5285)
+nearly equals the open-loop EVPI (0.5219); the artifact records this as an open question and
+**refuses to compute the ratio**. The evidence says it is not meaningful — EVPI is nearly invariant
+to the season sigma (3.790 % → 3.735 %) and moves 3.2× on whether `yield_response` is threaded into
+the LP. The correct instrument is a **closed-loop perfect-foresight arm**, recommended to 05-02
+(~0.63 CPU-path h surrogate measured, ~4.84 h physics apportioned).
+
+**Compute, measured on this host** — two corrections to 05-CONTEXT: the physics estimate was wrong
+by 5.9× (it mixed a serial-CPU surrogate figure with a parallel-wall physics one), and Phase 4's
+per-path rates do not transfer across hosts in either direction (`L=None` whole path 2341 s here vs
+3319 s there, while week-0 is 27 % *slower*). Revised total **≈36 CPU-path h ≈ 2.3 wall hours at
+16 workers**.
+
+**Also delivered**: `studies/multistage_value.py` (seven mutation-verified invariants); 43 tests
+including the macro-plant digest `_mpc_monte_carlo` never had — it had **zero coverage**, and the
+`week == 0 → banked.reset()` guard whose removal starves every mode after the first was protected by
+nothing; three additive harness changes proven bit-for-bit; and the gate repaired (`study_sha256`
+pinned with a tamper-demonstrated blocker, `allow_nan=False` so the handoff artifact is valid JSON,
+regenerated clean with all seven code hashes matching).
 
 ## Status
 
@@ -52,7 +107,7 @@ Phase 4 review passed (2026-08-11), 3 cycles.
 
 ## Progress
 ```
-[####################] 100% — 13/13 plans complete (live scope: Phases 1-5)
+[################    ] 82% — 14/17 plans complete (live scope: Phases 1-5)
 ```
 
 ## What was settled, and how
@@ -223,7 +278,15 @@ Design as re-decided: physics n≈65 at the calibrated sigma (~3.5 h); surrogate
 sigmas (~11.5 h); `L=1` cell (~1 h); EVPI/VSS headroom. ≈16-19 h.
 
 ## Next Action
-Run `/legion:build` to execute Phase 5: Value of multistage — the first number.
+Run `/legion:build` to execute Phase 5 Waves 2-3 (plans 05-02, 05-03 concurrent, then 05-04).
+Estimated ≈36 CPU-path h ≈ 2.3 wall hours at 16 workers.
+
+**Wave 1 hands over**: surrogate n=30, physics n=65; size for a measurement, not a bounded null;
+state any null against 1.1 % of baseline margin; physics-side `mode_divergence` is unavailable
+(`_picklable_outcome` drops `weekly_setpoints`), so ROADMAP criterion 2 is surrogate-only, where it
+holds (3 of 3 `L=2` paths diverged). One open risk: **the sd sizing the physics arm was measured on
+the surrogate plant** — the two physics rows cannot yield one — so 05-03 should re-check the physics
+paired sd early rather than at the end.
 
 **Standing carry-ins** (unchanged):
 - R6 is on the **closed-loop** margin unit, never the open-loop one; the gate's `margin_unit_map`

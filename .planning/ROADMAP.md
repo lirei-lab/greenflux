@@ -209,7 +209,7 @@ manuscript's own undeclared approximation.
 | 2 | 3 | 3 | Complete — verdict `AFFINE_ONLY` |
 | 3 | 2 | 2 | Complete |
 | 4 | 4 | 4 | Complete — review passed (3 cycles); affine restricted to a 2-regime lookback |
-| 5 | 4 | 0 | Planned — 3 waves, physics and surrogate arms concurrent |
+| 5 | 4 | 1 | Wave 1 complete — pilot PROCEED, effect measured at t=12.3; Waves 2-3 pending |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
 | ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
 | ~~8~~ | ~~3~~ | 0 | **CUT** — R10 deliverable on the affine planner if reinstated |
