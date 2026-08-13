@@ -9,7 +9,7 @@
 - [x] Phase 5: Value of multistage — the first number
 - ~~Phase 6: SDDP~~ — **CUT** (Phases 1 and 2 closed both routes to a convex stage problem)
 - ~~Phase 7: Exact validation reference~~ — **CUT** (its second arm was SDDP)
-- ~~Phase 8: Re-run the off-take studies~~ — **CUT** (R10 stays deliverable on the affine planner)
+- [ ] Phase 8: Re-run the off-take studies — **REINSTATED 2026-08-13**, not yet planned
 
 ## Phase Details
 
@@ -183,23 +183,28 @@ runs `112 // 1 = 112` replans per path per mode, and the affine LP is strongly s
 computable, to check both approximations against.
 **Requirements**: R9 — closed as not-pursued
 
-### Phase 8: Re-run the off-take studies — **CUT**
-> **CUT 2026-08-06 with Phase 6, and this is the cut that costs the most.**
+### Phase 8: Re-run the off-take studies — **REINSTATED 2026-08-13**
+> **CUT 2026-08-06 with Phase 6** (history kept, not deleted, per this repository's convention).
+> `.planning/PROJECT.md` named this phase's outcome the project's **Core Value**: the two off-take
+> studies and the external manuscript share the two-stage approximation, and rebuilding the
+> replication on a formulation that does not was "the one axis on which this repository can say
+> something the manuscript cannot". Ending after Phase 5 delivered the *measurement* of what going
+> multistage is worth (R6) but not the *replication rebuild* (R10) — recorded then so reinstating
+> it would stay a one-line decision rather than an archaeology exercise.
 >
-> `.planning/PROJECT.md` names this phase's outcome as the project's **Core Value**: the two
-> off-take studies and the external manuscript share the two-stage approximation, and rebuilding
-> the replication on a formulation that does not was "the one axis on which this repository can say
-> something the manuscript cannot".
->
-> Ending after Phase 5 delivers the *measurement* of what going multistage is worth (R6) but not
-> the *replication rebuild* (R10). Note that affine decision rules ARE a multistage formulation —
-> a restricted one — so R10 remains deliverable on the affine planner without any SDDP. That is a
-> cheap follow-up relative to what was cut, and it is recorded here so reinstating it stays a
-> one-line decision rather than an archaeology exercise.
+> **Reinstated 2026-08-13, on Phase 5's evidence.** `AFFINE_VALUE_MEASURED` on both plants
+> (surrogate t=10.32 p=3.2e-11 n=30; physics t=15.41 p=3.19e-23 n=65) is the precondition the cut
+> note was waiting on. One correction Phase 8 must not inherit unexamined: Phase 5 found `L=1`
+> significantly beats the gate's `L=2` selection in closed loop (p=2.1e-8) — `L=2` was selected in
+> Phase 4 in-sample on the open-loop objective and that selection did not transfer. Phase 8 rebuilds
+> on `L=1`, not `L=2`, unless its own evidence says otherwise.
 
-**Goal** *(not pursued)*: Rebuild the external replication on a formulation that does not share the
-manuscript's own undeclared approximation.
-**Requirements**: R10 — closed as not-pursued; deliverable on the affine planner if reinstated
+**Goal**: Rebuild `studies/offtake_two_layer` and `studies/offtake_two_layer_agc` on the affine
+planner (`adaptive_mpc`) instead of the two-stage `stochastic_mpc`, and report what the two-stage
+approximation was costing — on the studies themselves, not on Phase 5's separate controlled
+instance.
+**Requirements**: R10 (reinstated)
+**Status**: Not yet planned. Run `/legion:plan 8` (or the next open phase number) to decompose.
 
 ## Progress
 
@@ -212,9 +217,11 @@ manuscript's own undeclared approximation.
 | 5 | 4 | 4 | Complete — verdict `AFFINE_VALUE_MEASURED` on both plants; Milestone 1 closed |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
 | ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
-| ~~8~~ | ~~3~~ | 0 | **CUT** — R10 deliverable on the affine planner if reinstated |
+| 8 | — | 0 | **Reinstated 2026-08-13** — not yet planned, run `/legion:plan 8` |
 
 **Live scope: 17 plans across Phases 1-5.** 17 complete (100 %). Milestone 1 closed 2026-08-13.
+Phase 8 reinstated the same day, on Phase 5's evidence; not yet decomposed into plans, so it is not
+counted in the 17 above.
 
 ## Milestones
 
@@ -228,11 +235,13 @@ answered in advance (no-go, on convexity). R6 is answered: `AFFINE_VALUE_MEASURE
 — surrogate mean +0.6050 (t=10.32, p=3.2e-11, n=30), physics mean +1.0492 (t=15.41, p=3.19e-23,
 n=65). See `outputs/planning/affine_rule_closed_loop_value.json` and
 `docs/affine_decision_rule_value.md`. R10 (the off-take replication rebuild, `PROJECT.md`'s Core
-Value) was not delivered — cut with Phase 8 — and remains deliverable on the affine planner with
-no SDDP, using `L=1` rather than `L=2` per this phase's own lookback finding.
+Value) was **not delivered within this milestone** — it went with Phase 8 into the 2026-08-06 cut —
+but was **reinstated the same day this milestone closed**; see Milestone 3, below.
 
-### Milestone 2: A genuinely multistage planner — **CUT 2026-08-06**
-**Phases**: ~~6-8~~
+### Milestone 2: A genuinely multistage planner — **CUT 2026-08-06, Phases 6-7 only**
+**Phases**: ~~6-7~~ *(narrowed 2026-08-13 — this milestone originally scoped Phases 6-8; Phase 8
+was carved out and reinstated as Milestone 3 below. Phases 6-7, the SDDP machinery and its exact
+validation reference, stay cut — that verdict is unaffected by the Phase 8 reinstatement.)*
 > Phase 1 refuted joint concavity of the incumbent stage transition; Phase 2 refuted the one
 > reformulation that could have restored it. SDDP needs the stage problem convex in
 > (state, control) and on this plant no such formulation was found. The milestone is cut by user
@@ -242,7 +251,12 @@ no SDDP, using `L=1` rather than `L=2` per this phase's own lookback finding.
 > formulation — measured against the two-stage baseline on shared paths and seeds, plus a recorded,
 > reproducible account of why the harder method was not justified. Two gate artifacts carry the
 > argument: `outputs/planning/convexity_gate.json` and `outputs/planning/reformulation_gate.json`.
->
-> **What it does not deliver**: R10, the off-take replication rebuild, which `PROJECT.md` names as
-> the Core Value. See the Phase 8 note — it stays deliverable on the affine planner if reinstated.
-**Status**: Cut
+**Status**: Cut (Phases 6-7 only; Phase 8 reinstated separately)
+
+### Milestone 3: R10 — the off-take replication rebuild — **reinstated 2026-08-13**
+**Phases**: 8
+**Goal**: Rebuild `studies/offtake_two_layer` and `studies/offtake_two_layer_agc` on the affine
+planner (`adaptive_mpc`), at `L=1` per Phase 5's own closed-loop finding, and report what the
+two-stage approximation was costing on the studies themselves — the "one axis on which this
+repository can say something the manuscript cannot" that `PROJECT.md` names as the Core Value.
+**Status**: Not yet planned. Run `/legion:plan 8` to decompose.

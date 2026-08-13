@@ -1,10 +1,12 @@
 # Project State
 
 ## Current Position
-- **Phase**: 5 of 5 (Phases 6-8 cut) — **complete, pending review**
-- **Status**: All 4 plans executed. Verdict `AFFINE_VALUE_MEASURED` on both plants.
-  **Milestone 1 closed.**
-- **Last Activity**: Phase 5 execution complete (2026-08-13)
+- **Phase**: Milestone 1 (Phases 1-5) **complete, pending review**. Phase 8 (Phases 6-7 stay cut)
+  **reinstated 2026-08-13**, not yet planned.
+- **Status**: All 5 phases of Milestone 1 executed. Verdict `AFFINE_VALUE_MEASURED` on both plants.
+  R10 reinstated on that evidence as Milestone 3 / Phase 8 — the off-take replication rebuild on
+  the affine planner. Not yet planned.
+- **Last Activity**: Phase 8 (R10) reinstated in `PROJECT.md`/`ROADMAP.md` (2026-08-13)
 
 ## Phase 5 complete — Milestone 1 closed (2026-08-13)
 
@@ -325,10 +327,19 @@ Design as re-decided: physics n≈65 at the calibrated sigma (~3.5 h); surrogate
 sigmas (~11.5 h); `L=1` cell (~1 h); EVPI/VSS headroom. ≈16-19 h.
 
 ## Next Action
-Run `/legion:review` to verify Phase 5: Value of multistage — the first number.
+Two independent threads, either order:
+1. Run `/legion:review` to verify Phase 5: Value of multistage — the first number. Not yet done —
+   every other phase in this project went through review; Phase 5 has not.
+2. Run `/legion:plan 8` to decompose the reinstated Phase 8 (R10 — the off-take replication
+   rebuild) into plans.
 
 All five phases of Milestone 1 are executed. Phase 5's four plans, their evidence, and the
 Milestone 1 close are recorded in `.planning/phases/05-value-of-multistage/05-0{1,2,3,4}-SUMMARY.md`
 and the headline artifacts `outputs/planning/affine_rule_closed_loop_value.json` +
-`docs/affine_decision_rule_value.md`. Nothing further is planned unless review finds work to redo,
-or the project is deliberately extended (e.g. reinstating R10 on the corrected `L=1` lookback).
+`docs/affine_decision_rule_value.md`.
+
+**Phase 8 (R10) reinstated 2026-08-13** — see `PROJECT.md`'s Key Decisions and `ROADMAP.md`'s
+Milestone 3. Rebuild `studies/offtake_two_layer` and `studies/offtake_two_layer_agc` on
+`adaptive_mpc` at `L=1` (not the gate's `L=2` — Phase 5 found it loses in closed loop, p=2.1e-8)
+and report what the two-stage approximation was costing, on the studies themselves. Not yet
+planned — no `.planning/phases/08-*/` directory exists yet.
