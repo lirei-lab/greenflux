@@ -1,10 +1,57 @@
 # Project State
 
 ## Current Position
-- **Phase**: 5 of 5 (Phases 6-8 cut) — **Wave 1 complete**, Waves 2-3 pending
-- **Status**: Plan 05-01 complete (1 of 4). Pilot verdict **PROCEED**, with the surrogate arm
-  resized 24 → 30. Handoff risk 6 refuted on this instance.
-- **Last Activity**: Phase 5 Wave 1 execution (2026-08-12)
+- **Phase**: 5 of 5 (Phases 6-8 cut) — **complete, pending review**
+- **Status**: All 4 plans executed. Verdict `AFFINE_VALUE_MEASURED` on both plants.
+  **Milestone 1 closed.**
+- **Last Activity**: Phase 5 execution complete (2026-08-13)
+
+## Phase 5 complete — Milestone 1 closed (2026-08-13)
+
+**All 4 plans executed across 3 waves** (Wave 2's two plans ran concurrently). See
+`.planning/phases/05-value-of-multistage/05-04-SUMMARY.md` for the full synthesis.
+
+**R6 verdict: `AFFINE_VALUE_MEASURED`.** Both plants, both strongly significant, same direction:
+
+| Plant | n | mean | se | t | p | 95 % CI | % of baseline |
+|---|---|---|---|---|---|---|---|
+| Surrogate | 30 | +0.6050 | 0.0586 | 10.32 | 3.2e-11 | [+0.4851, +0.7249] | 6.68 % |
+| Physics | 65 | +1.0492 | 0.0681 | 15.41 | 3.19e-23 | [+0.9132, +1.1851] | 13.45 % |
+
+Both clear the 1.1343 % retired-anchor null bound by 5.9× and 11.9× respectively. Artifacts:
+`outputs/planning/affine_rule_closed_loop_value.json` (the synthesis) and
+`docs/affine_decision_rule_value.md` (the public account).
+
+**Handoff risk 7 inverted the plan's own framing.** `L=2` is Phase 5's headline lookback because
+Phase 4's gate selected it in-sample on the open-loop objective — but Plan 05-02 measured `L=1`
+significantly beating `L=2` in closed loop (mean `−0.352`, t = `−7.62`, p = `2.1e-8`). A future
+R10 rebuild should use `L=1`, not `L=2`.
+
+**Sigma-dependence not material** (`0.786 < 2.0`, the threshold `05-CONTEXT.md` fixed before this
+wave ran) — the conditional second physics sigma was correctly declined.
+
+**A genuine puzzle, investigated and resolved, not just flagged.** The closed-loop
+perfect-foresight arm gave `WS_closed − RP_closed = +0.2531`, smaller than the R6 gain itself
+(`gap_fraction_r6_over_evpi_closed = 2.39`) — odd on its face. Plan 05-04 traced it: on 29 of 30
+paths `adaptive_mpc` strictly beats `ws_closed` on the identical realized weather, which would be
+impossible for a genuine clairvoyant optimum. Resolution: `ws_closed` is a receding-horizon
+re-solve of the same recourse LP (daily replan, only day-1 committed), not a single-shot optimum —
+a lossy heuristic proxy for the information ceiling, not the ceiling itself. Its edge concentrates
+in one heavy-tailed outlier path, consistent with Phase 3's forecast-spread-narrows-with-lead
+finding.
+
+**Milestone 1 is closed.** `PROJECT.md`'s Core Value (R10, the off-take replication rebuild) is
+**not delivered** — cut with Phase 8 on 2026-08-06 — and remains deliverable on the affine planner
+with no SDDP, using the corrected lookback. What Milestone 1 does deliver: convexity refuted
+(Phases 1-2, SDDP ruled out on that basis, not on gap size), the stagewise weather process
+(Phase 3), affine decision rules behind a flag (Phase 4), and now a measured, well-powered,
+positive effect on both plants (Phase 5) — the *measurement* that would justify R10, not R10 itself.
+
+**Process note carried forward**: two Wave-2 subagents (05-02, 05-03) each launched a background
+compute batch and ended their turn assuming external resumption when it finished — which only
+notifies the orchestrator, not a subagent. Both stalled ~16 hours before being manually resumed
+with an explicit stay-alive instruction. Worth encoding into future long-running dispatch prompts
+directly rather than relying on each agent to discover the pattern independently.
 
 ## Phase 5 Wave 1 result (2026-08-12)
 
@@ -107,7 +154,7 @@ Phase 4 review passed (2026-08-11), 3 cycles.
 
 ## Progress
 ```
-[##################  ] 94% — 16/17 plans complete (live scope: Phases 1-5)
+[####################] 100% — 17/17 plans complete (live scope: Phases 1-5). Milestone 1 closed.
 ```
 
 ## What was settled, and how
@@ -278,23 +325,10 @@ Design as re-decided: physics n≈65 at the calibrated sigma (~3.5 h); surrogate
 sigmas (~11.5 h); `L=1` cell (~1 h); EVPI/VSS headroom. ≈16-19 h.
 
 ## Next Action
-Run `/legion:build` to execute Phase 5 Waves 2-3 (plans 05-02, 05-03 concurrent, then 05-04).
-Estimated ≈36 CPU-path h ≈ 2.3 wall hours at 16 workers.
+Run `/legion:review` to verify Phase 5: Value of multistage — the first number.
 
-**Wave 1 hands over**: surrogate n=30, physics n=65; size for a measurement, not a bounded null;
-state any null against 1.1 % of baseline margin; physics-side `mode_divergence` is unavailable
-(`_picklable_outcome` drops `weekly_setpoints`), so ROADMAP criterion 2 is surrogate-only, where it
-holds (3 of 3 `L=2` paths diverged). One open risk: **the sd sizing the physics arm was measured on
-the surrogate plant** — the two physics rows cannot yield one — so 05-03 should re-check the physics
-paired sd early rather than at the end.
-
-**Standing carry-ins** (unchanged):
-- R6 is on the **closed-loop** margin unit, never the open-loop one; the gate's `margin_unit_map`
-  assigns every block and mixing them is a real hazard.
-- Phase 4 measured **no** closed-loop outcome effect (`+0.005484`, 0.49 SE, 0.12 % of margin, n=2),
-  and handoff risk 3 — only `a_0` is committed, so the rule reaches the applied action solely
-  through recourse valuation — means **a near-null is the prior expectation**, not a harness
-  failure.
-- If the per-day surrogate is ever adopted in any arm, a third arm (`stochastic_mpc` on the per-day
-  form) becomes mandatory or R6 confounds *multistage-vs-two-stage* with
-  *daily-vs-cumulative surrogate*.
+All five phases of Milestone 1 are executed. Phase 5's four plans, their evidence, and the
+Milestone 1 close are recorded in `.planning/phases/05-value-of-multistage/05-0{1,2,3,4}-SUMMARY.md`
+and the headline artifacts `outputs/planning/affine_rule_closed_loop_value.json` +
+`docs/affine_decision_rule_value.md`. Nothing further is planned unless review finds work to redo,
+or the project is deliberately extended (e.g. reinstating R10 on the corrected `L=1` lookback).

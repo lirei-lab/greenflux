@@ -6,7 +6,7 @@
 - [x] Phase 2: Stage transition reformulation
 - [x] Phase 3: Stagewise weather process
 - [x] Phase 4: Affine decision rules
-- [ ] Phase 5: Value of multistage — the first number
+- [x] Phase 5: Value of multistage — the first number
 - ~~Phase 6: SDDP~~ — **CUT** (Phases 1 and 2 closed both routes to a convex stage problem)
 - ~~Phase 7: Exact validation reference~~ — **CUT** (its second arm was SDDP)
 - ~~Phase 8: Re-run the off-take studies~~ — **CUT** (R10 stays deliverable on the affine planner)
@@ -209,14 +209,12 @@ manuscript's own undeclared approximation.
 | 2 | 3 | 3 | Complete — verdict `AFFINE_ONLY` |
 | 3 | 2 | 2 | Complete |
 | 4 | 4 | 4 | Complete — review passed (3 cycles); affine restricted to a 2-regime lookback |
-| 5 | 4 | 3 | Wave 2 complete — R6 measured on both plants (surrogate t=10.3, physics t=15.4); Wave 3 (synthesis) pending |
+| 5 | 4 | 4 | Complete — verdict `AFFINE_VALUE_MEASURED` on both plants; Milestone 1 closed |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
 | ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
 | ~~8~~ | ~~3~~ | 0 | **CUT** — R10 deliverable on the affine planner if reinstated |
 
-**Live scope: 17 plans across Phases 1-5.** 13 complete (76 %). *(Corrected 2026-08-11 — the
-previous line read "13 plans … 7 complete", which counted neither the phase totals above
-(4+3+2+4+3 = 16) nor the plans actually finished.)*
+**Live scope: 17 plans across Phases 1-5.** 17 complete (100 %). Milestone 1 closed 2026-08-13.
 
 ## Milestones
 
@@ -225,8 +223,13 @@ previous line read "13 plans … 7 complete", which counted neither the phase to
 **Goal**: Settle the convexity gate, resolve the stage-transition reformulation it forced, build the
 stagewise weather process and affine decision rules, and produce the first measured value of going
 multistage — with an explicit go/no-go on SDDP.
-**Status**: In progress — Phases 1-4 complete. **The go/no-go is answered: no-go.** Phase 5
-remains and is unaffected by the re-scope.
+**Status**: **Closed, 2026-08-13.** All five phases complete. The go/no-go on SDDP was
+answered in advance (no-go, on convexity). R6 is answered: `AFFINE_VALUE_MEASURED` on both plants
+— surrogate mean +0.6050 (t=10.32, p=3.2e-11, n=30), physics mean +1.0492 (t=15.41, p=3.19e-23,
+n=65). See `outputs/planning/affine_rule_closed_loop_value.json` and
+`docs/affine_decision_rule_value.md`. R10 (the off-take replication rebuild, `PROJECT.md`'s Core
+Value) was not delivered — cut with Phase 8 — and remains deliverable on the affine planner with
+no SDDP, using `L=1` rather than `L=2` per this phase's own lookback finding.
 
 ### Milestone 2: A genuinely multistage planner — **CUT 2026-08-06**
 **Phases**: ~~6-8~~
