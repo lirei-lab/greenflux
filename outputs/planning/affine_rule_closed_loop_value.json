@@ -1,0 +1,641 @@
+{
+  "$schema_note": "Strict JSON. No NaN/Infinity literals appear anywhere in this file.",
+  "artifact": "affine_rule_closed_loop_value.json",
+  "requirement": "R6",
+  "phase": "05-value-of-multistage",
+  "plan": "05-04",
+  "generated_utc_date": "2026-08-13",
+  "naming_note": "Named for the measured quantity, not the general one, per 05-CONTEXT.md's naming decision (2026-08-11): this is one restricted affine decision rule, of which only the intercept a_0 is ever committed, evaluated primarily at an in-sample-selected 2-regime lookback -- not 'the value of multistage stochastic programming' in general.",
+  "verdict": "AFFINE_VALUE_MEASURED",
+  "verdict_definition": "AFFINE_VALUE_MEASURED: the paired difference (adaptive_mpc - stochastic_mpc) is distinguishable from zero on BOTH plants, same direction (positive), at the calibrated season sigma, in the closed-loop margin unit. Alternative values were NOT_DISTINGUISHABLE (a bounded null on one or both plants) and BLOCKED (the measurement could not be made). Neither applies here: both plants' 95% CIs exclude zero by a wide margin (surrogate CI [+0.4851, +0.7249], physics CI [+0.9132, +1.1851]).",
+  "both_plants_measured": true,
+  "r6": {
+    "margin_unit": "margin_closed_loop_112d_cumulative_offtake",
+    "margin_unit_note": "This is the CLOSED-LOOP unit throughout r6, plant_agreement, lookback, and success_criteria_ledger.criterion_1. It is never combined arithmetically with margin_open_loop_112d (see headroom.margin_unit_discipline).",
+    "calibrated_sigma_c": 0.3521728515625,
+    "lookback_regimes": 2,
+    "lookback_selection_note": "L=2 is the Phase 4 gate's recommended lookback, selected in-sample on the OPEN-LOOP objective. See lookback below: this phase's own closed-loop evidence shows L=1 outperforms L=2 in closed loop, so the number below is what the phase measured at the recommendation it inherited, not a claim that L=2 is the best available lookback.",
+    "surrogate": {
+      "source_artifact": "outputs/planning/affine_value_surrogate.json",
+      "source_path": "sigma_cells['0.3521728515625'].paired",
+      "n": 30,
+      "mean": 0.6050288848438465,
+      "sd": 0.32107993610095054,
+      "se": 0.05862090792160265,
+      "se_self_check_ok": true,
+      "t": 10.3210425477031,
+      "p_two_sided": 3.206881116946689e-11,
+      "df": 29,
+      "ci95_low": 0.485135666313853,
+      "ci95_high": 0.72492210337384,
+      "pct_of_baseline_closed_loop_margin": 6.681681035025973,
+      "baseline_closed_loop_margin_denominator": 9.055039916934536,
+      "verdict_this_cell": "beats",
+      "independently_recomputed_by_this_plan": {
+        "se": 0.05862090792160265,
+        "t": 10.3210425477031,
+        "p_two_sided": 3.206881116946689e-11,
+        "matches_artifact": true
+      }
+    },
+    "physics": {
+      "source_artifact": "outputs/planning/affine_value_physics.json",
+      "source_path": "paired",
+      "n": 65,
+      "mean": 1.0491500452330136,
+      "sd": 0.5487477383937274,
+      "se": 0.06806378008809437,
+      "se_self_check_ok": true,
+      "t": 15.414219484652596,
+      "p_two_sided": 3.185900482326439e-23,
+      "df": 64,
+      "ci95_low": 0.9131770133660694,
+      "ci95_high": 1.185123077099958,
+      "pct_of_baseline_closed_loop_margin": 13.447031470542036,
+      "baseline_closed_loop_margin_denominator": 7.802094072073465,
+      "pct_of_baseline_closed_loop_margin_note": "13.45% per 05-03-SUMMARY.md; recomputed here as mean / baseline_margin_scale * 100.",
+      "temperature_season_sigma_c_this_run": 0.3521728515625,
+      "temperature_season_sigma_c_study_default": 2.0,
+      "sigma_deviation_note": "This arm ran at the CALIBRATED sigma (0.3521728515625), not the study's own shipped default (2.0). See second_physics_sigma for why a second run at 2.0 was not taken, and limits for the full list of configuration deviations from the study.",
+      "independently_recomputed_by_this_plan": {
+        "se": 0.06806378008809437,
+        "t": 15.414219484652596,
+        "p_two_sided": 3.185900482326439e-23,
+        "matches_artifact": true
+      }
+    }
+  },
+  "plant_agreement": {
+    "sign_agreement": true,
+    "both_significant": true,
+    "both_far_from_null_bound": true,
+    "null_bound_pct_of_baseline_margin": 1.1343043634787415,
+    "surrogate_multiple_of_null_bound": 5.89,
+    "physics_multiple_of_null_bound": 11.86,
+    "magnitude_comparison": {
+      "surrogate_pct_of_own_baseline": 6.681681035025973,
+      "physics_pct_of_own_baseline": 13.45,
+      "physics_is_larger_note": "The physics effect (13.45% of its own baseline margin) is roughly 2x the surrogate effect (6.68% of its own baseline margin). This IS flagged as a finding worth noting, not silently absorbed into 'they agree'. It is NOT combined into one pooled number (the two plants are never averaged -- see the forbidden-actions constraint).",
+      "plausible_explanation": "The physics arm's own effect-size-to-sd scaling (05-03-SUMMARY.md's early_sd_check: physics sd is ~2.7-2.9x the surrogate pilot's sd, and physics mean is ~2x the surrogate pilot's mean) shows BOTH the noise and the signal scaled up together on the nonlinear plant relative to the linear surrogate. A roughly 2x larger physics mean against a roughly 2x larger physics baseline-relative sd is consistent with this magnitude gap being explained by the physics plant's larger absolute scale of response (a nonlinear plant with genuine diminishing-returns and threshold effects reacting more strongly to the day-1 committed intercept than the linear surrogate does), rather than requiring a distinct mechanism. This is a plausible, not a proven, explanation -- the two plants were not run on a controlled decomposition designed to isolate the cause, and it is recorded as an open reading rather than a settled one.",
+      "not_averaged": "surrogate and physics numbers are reported side by side and never pooled into one statistic, per the plan's forbidden actions."
+    }
+  },
+  "power": {
+    "surrogate": {
+      "n": 30,
+      "mde_at_this_n": {
+        "at_sd_ci95_high": 0.3737024299021182,
+        "at_sd_ci95_low": 0.2213909435527226,
+        "at_sd_point": 0.2779872128746359,
+        "n": 30,
+        "note": "the smallest paired mean a two-sided t-test at this n/power/alpha would detect; a reported difference must be compared against at_sd_ci95_high (the pessimistic bound), never at_sd_point, per the pilot's own MDE discipline"
+      },
+      "mde_at_this_n_note": "l1_vs_baseline.minimum_detectable_effect is reported here as a representative n=30 MDE block; the L=2 calibrated-sigma cell's own MDE is in outputs/planning/affine_value_surrogate.json sigma_cells['0.3521728515625'].minimum_detectable_effect.",
+      "mde_l2_calibrated_sigma": {
+        "at_sd_ci95_high": 0.22843536141998938,
+        "at_sd_ci95_low": 0.13533099107443614,
+        "at_sd_point": 0.16992693748281412,
+        "n": 30,
+        "note": "the smallest paired mean a two-sided t-test at this n/power/alpha would detect; a reported difference must be compared against at_sd_ci95_high (the pessimistic bound), never at_sd_point, per the pilot's own MDE discipline"
+      },
+      "null_bound_pct_of_baseline_margin": 1.1343043634787415,
+      "null_bound_source": "outputs/planning/affine_value_pilot.json verdict_detail.retired_materiality_anchor.resolvable_fraction_of_baseline_margin_pct, at n=65 upper sd bound -- the design floor, not this cell's own n."
+    },
+    "physics": {
+      "n": 65,
+      "own_mde_at_final_n": {
+        "at_sd_ci95_high": 0.23409653514352607,
+        "at_sd_ci95_low": 0.16510546800123826,
+        "at_sd_point": 0.19360777841884136
+      },
+      "pilot_pre_registered_mde_n65_physics": {
+        "at_sd_ci95_high": 0.09887948106091526,
+        "at_sd_ci95_low": 0.051484565141186156,
+        "at_sd_point": 0.06769916559768399,
+        "n": 65
+      },
+      "n_required_at_upper_sd": 41,
+      "n_used": 65,
+      "relative_precision_at_sd_ci95_high": 0.1567066266379534,
+      "sd_transfer_did_not_hold": "the n=65 design was sized on the SURROGATE plant's pilot sd (0.19188); physics sd measured at n=65 is 0.5487 (~2.86x). Power was adequate anyway because the physics effect size scaled up proportionally too (see 05-03-SUMMARY.md early_sd_check), not because the sd-transfer assumption held. This is a limit on the DESIGN, not on the result: both plants clear the null bound by a wide margin regardless."
+    },
+    "null_bound_pct_of_baseline_margin": 1.1343043634787415,
+    "null_bound_source": "outputs/planning/affine_value_pilot.json: verdict_detail.retired_materiality_anchor.resolvable_fraction_of_baseline_margin_pct",
+    "both_results_clear_the_null_bound_by": {
+      "surrogate_x": 5.9,
+      "physics_x": 11.9,
+      "note": "both plants' measured effects are far larger than the smallest effect this design could reliably detect -- neither result is a marginal detection."
+    }
+  },
+  "headroom": {
+    "margin_unit_discipline": "The EVPI/VSS quantities below are OPEN-LOOP (margin_open_loop_112d) and are reported ONLY as a relative-scale reference, per 05-CONTEXT.md. They are NEVER summed or divided with the closed-loop R6 margin. The ONE sanctioned same-unit ratio in this artifact is closed_loop_perfect_foresight.gap_fraction_r6_over_evpi_closed below, because both sides of that ratio share the closed-loop unit.",
+    "open_loop_scale_reference": {
+      "margin_unit": "margin_open_loop_112d",
+      "source_artifact": "outputs/planning/affine_value_surrogate.json (headroom) / outputs/planning/affine_value_pilot.json (headroom)",
+      "calibrated_sigma": {
+        "abs_rp": 13.802155594067681,
+        "vss": 0.4547554071577711,
+        "vss_pct_of_abs_rp": 3.2948143792352984,
+        "evpi": 0.5219483858654517,
+        "evpi_pct_of_abs_rp": 3.7816439780594187
+      },
+      "evpi_near_invariant_to_sigma": "3.79% of |RP| at sigma=0 vs 3.74% at sigma=2 -- EVPI barely responds to the season uncertainty the closed loop adapts to, which is part of why it is not read as commensurable with the closed-loop gain (see closed_loop_perfect_foresight below).",
+      "ratio_to_r6_deliberately_not_computed": "closed_loop.r6_mean / open_loop.evpi is not computed anywhere in this artifact -- different units, different sampler, different unconditional-vs-conditioned ensemble."
+    },
+    "closed_loop_perfect_foresight": {
+      "margin_unit": "margin_closed_loop_112d_cumulative_offtake",
+      "source_artifact": "outputs/planning/affine_value_surrogate.json (perfect_foresight)",
+      "description": "WS_closed - RP_closed: each replan's ensemble collapsed to the ONE realized remaining path at probability 1 (affine_rule=False), replanned every regime, against the SAME shared baseline reused from the L=2 cell. Surrogate plant only.",
+      "n": 30,
+      "mean": 0.2530800075174858,
+      "se": 0.11632469966942453,
+      "t": 2.1756343084202854,
+      "p_two_sided": 0.0378758081766557,
+      "ci95_low": 0.015169283641394526,
+      "ci95_high": 0.49099073139357713,
+      "p_two_sided_null_discipline_note": "p=0.038 is barely separated from zero -- reported as such, not as a strong result and not smoothed into 'the gap is X'. Per the language-discipline constraint, this is not reported as equivalence or as 'no gap'; it is a weak but nonzero separation from zero.",
+      "gap_fraction_r6_over_evpi_closed": 2.390662505421507,
+      "gap_fraction_note": "This is the ROADMAP criterion-3 'gap fraction' -- the actual same-unit quantity 'most of the gap' needs. R6's surrogate gain (0.6050) is ~2.39x this closed-loop perfect-foresight gap (0.2531). This is the puzzling result the plan asked to be scrutinized: see perfect_foresight_investigation below for what was checked and found."
+    },
+    "perfect_foresight_investigation": {
+      "question": "gap_fraction_r6_over_evpi_closed = 2.39 (surrogate, calibrated sigma, n=30) implies the R6 paired gain (adaptive_mpc - stochastic_mpc) is larger than the closed-loop perfect-foresight gap (ws_closed - stochastic_mpc) computed against the SAME shared stochastic_mpc baseline. A restricted, non-anticipative policy should not be able to outperform a perfect-information policy's own advantage over the same baseline in principle -- investigated per the plan's instruction rather than left unresolved.",
+      "method": "independently recomputed from the raw per-path checkpoint files under outputs/planning/_affine_value_surrogate/ (pf__*.json for the perfect-foresight arm, row__L2_sigma_0.3521728515625__*.json for the L=2 calibrated-sigma cell) rather than trusting the artifact's own aggregate scalars -- both the path-index alignment and the per-path decomposition below are computed here from source data.",
+      "finding_1_path_alignment": {
+        "result": "CONFIRMED IDENTICAL. The shared stochastic_mpc baseline margin recorded against the L=2 cell and against the perfect-foresight cell matches to better than 1e-9 at all 30 path indices (0-29).",
+        "conclusion": "rules out a same-set mismatch (different path indices, different n, or different sigma) as the explanation. Both quantities are computed on the identical 30 realized paths, at the calibrated sigma, against the identical baseline row for each path index.",
+        "n_paths_checked": 30,
+        "n_baseline_matches": 30
+      },
+      "finding_2_per_path_decomposition": {
+        "result": "On 29 of 30 individual realized paths, adaptive_mpc's REALIZED margin strictly exceeds ws_closed's REALIZED margin on the SAME path, against the SAME shared baseline. Only path_index 4 -- the same heavy-tailed outlier flagged in outputs/planning/affine_value_surrogate.json's perfect_foresight.outliers_gt_3sd -- goes the other way, and goes there by a large margin (ws beats adaptive by 3.23 on that one path).",
+        "conclusion": "This is mathematically impossible if ws_closed were the true clairvoyant global optimum for each realized path's true weather: adaptive_mpc's realized trajectory is, by construction, a feasible trajectory under that same true weather, so a genuine full-information global optimum could not be beaten by it on 29 of 30 paths. The puzzle is therefore real (not a measurement artifact of mismatched samples) but does not indicate the affine rule 'beats perfect information' in any information-theoretic sense.",
+        "n_adaptive_beats_ws_same_path": 29,
+        "n_paths": 30,
+        "per_path": [
+          {
+            "path_index": 0,
+            "rp_closed_shared_baseline_l2_cell": 11.27015998547441,
+            "rp_closed_shared_baseline_pf_cell": 11.27015998547441,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 11.576210040335559,
+            "margin_ws_closed_perfect_foresight": 11.266283950991594,
+            "adaptive_minus_ws_same_path": 0.30992608934396415
+          },
+          {
+            "path_index": 1,
+            "rp_closed_shared_baseline_l2_cell": 9.117191605040851,
+            "rp_closed_shared_baseline_pf_cell": 9.117191605040851,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.652507555244796,
+            "margin_ws_closed_perfect_foresight": 9.150056525478192,
+            "adaptive_minus_ws_same_path": 0.502451029766604
+          },
+          {
+            "path_index": 2,
+            "rp_closed_shared_baseline_l2_cell": 8.916099173923593,
+            "rp_closed_shared_baseline_pf_cell": 8.916099173923593,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.50247220026535,
+            "margin_ws_closed_perfect_foresight": 9.054284873831174,
+            "adaptive_minus_ws_same_path": 0.44818732643417647
+          },
+          {
+            "path_index": 3,
+            "rp_closed_shared_baseline_l2_cell": 10.090768757872878,
+            "rp_closed_shared_baseline_pf_cell": 10.090768757872878,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 10.548335617685712,
+            "margin_ws_closed_perfect_foresight": 10.20619413247874,
+            "adaptive_minus_ws_same_path": 0.3421414852069713
+          },
+          {
+            "path_index": 4,
+            "rp_closed_shared_baseline_l2_cell": 3.557826439754029,
+            "rp_closed_shared_baseline_pf_cell": 3.557826439754029,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 3.915664683935801,
+            "margin_ws_closed_perfect_foresight": 7.1413342362947585,
+            "adaptive_minus_ws_same_path": -3.2256695523589576
+          },
+          {
+            "path_index": 5,
+            "rp_closed_shared_baseline_l2_cell": 7.617599880984351,
+            "rp_closed_shared_baseline_pf_cell": 7.617599880984351,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 8.40594934023878,
+            "margin_ws_closed_perfect_foresight": 7.849352462397356,
+            "adaptive_minus_ws_same_path": 0.5565968778414252
+          },
+          {
+            "path_index": 6,
+            "rp_closed_shared_baseline_l2_cell": 9.382408141390401,
+            "rp_closed_shared_baseline_pf_cell": 9.382408141390401,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.841743870966871,
+            "margin_ws_closed_perfect_foresight": 9.407162583761576,
+            "adaptive_minus_ws_same_path": 0.43458128720529565
+          },
+          {
+            "path_index": 7,
+            "rp_closed_shared_baseline_l2_cell": 8.75882968510971,
+            "rp_closed_shared_baseline_pf_cell": 8.75882968510971,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.246261714145959,
+            "margin_ws_closed_perfect_foresight": 8.894698546870998,
+            "adaptive_minus_ws_same_path": 0.3515631672749606
+          },
+          {
+            "path_index": 8,
+            "rp_closed_shared_baseline_l2_cell": 11.029860070828429,
+            "rp_closed_shared_baseline_pf_cell": 11.029860070828429,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 11.55364631457884,
+            "margin_ws_closed_perfect_foresight": 11.20358779631173,
+            "adaptive_minus_ws_same_path": 0.3500585182671099
+          },
+          {
+            "path_index": 9,
+            "rp_closed_shared_baseline_l2_cell": 11.60682010706213,
+            "rp_closed_shared_baseline_pf_cell": 11.60682010706213,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 11.867645874715645,
+            "margin_ws_closed_perfect_foresight": 11.600276239250686,
+            "adaptive_minus_ws_same_path": 0.2673696354649593
+          },
+          {
+            "path_index": 10,
+            "rp_closed_shared_baseline_l2_cell": 8.769358913967123,
+            "rp_closed_shared_baseline_pf_cell": 8.769358913967123,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.366573573441656,
+            "margin_ws_closed_perfect_foresight": 9.076690188694483,
+            "adaptive_minus_ws_same_path": 0.28988338474717246
+          },
+          {
+            "path_index": 11,
+            "rp_closed_shared_baseline_l2_cell": 7.841286430063688,
+            "rp_closed_shared_baseline_pf_cell": 7.841286430063688,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 8.605583180201362,
+            "margin_ws_closed_perfect_foresight": 7.967326032168023,
+            "adaptive_minus_ws_same_path": 0.6382571480333397
+          },
+          {
+            "path_index": 12,
+            "rp_closed_shared_baseline_l2_cell": 6.8324308543791545,
+            "rp_closed_shared_baseline_pf_cell": 6.8324308543791545,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 7.154923786579726,
+            "margin_ws_closed_perfect_foresight": 6.789224177984604,
+            "adaptive_minus_ws_same_path": 0.36569960859512207
+          },
+          {
+            "path_index": 13,
+            "rp_closed_shared_baseline_l2_cell": 7.276012908391202,
+            "rp_closed_shared_baseline_pf_cell": 7.276012908391202,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 7.899471462904733,
+            "margin_ws_closed_perfect_foresight": 7.595511624279155,
+            "adaptive_minus_ws_same_path": 0.3039598386255786
+          },
+          {
+            "path_index": 14,
+            "rp_closed_shared_baseline_l2_cell": 8.658165918461844,
+            "rp_closed_shared_baseline_pf_cell": 8.658165918461844,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.185565179566808,
+            "margin_ws_closed_perfect_foresight": 8.795637936649534,
+            "adaptive_minus_ws_same_path": 0.389927242917274
+          },
+          {
+            "path_index": 15,
+            "rp_closed_shared_baseline_l2_cell": 10.19240760366706,
+            "rp_closed_shared_baseline_pf_cell": 10.19240760366706,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 10.645550330830604,
+            "margin_ws_closed_perfect_foresight": 10.152580011557498,
+            "adaptive_minus_ws_same_path": 0.4929703192731054
+          },
+          {
+            "path_index": 16,
+            "rp_closed_shared_baseline_l2_cell": 8.651073760516532,
+            "rp_closed_shared_baseline_pf_cell": 8.651073760516532,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.174365257927759,
+            "margin_ws_closed_perfect_foresight": 8.851837497788098,
+            "adaptive_minus_ws_same_path": 0.32252776013966056
+          },
+          {
+            "path_index": 17,
+            "rp_closed_shared_baseline_l2_cell": 8.614639800747605,
+            "rp_closed_shared_baseline_pf_cell": 8.614639800747605,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.029729776178895,
+            "margin_ws_closed_perfect_foresight": 8.949148209511344,
+            "adaptive_minus_ws_same_path": 0.08058156666755067
+          },
+          {
+            "path_index": 18,
+            "rp_closed_shared_baseline_l2_cell": 7.796886980751178,
+            "rp_closed_shared_baseline_pf_cell": 7.796886980751178,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 8.902945710227662,
+            "margin_ws_closed_perfect_foresight": 7.913999284973614,
+            "adaptive_minus_ws_same_path": 0.9889464252540483
+          },
+          {
+            "path_index": 19,
+            "rp_closed_shared_baseline_l2_cell": 8.363998580003885,
+            "rp_closed_shared_baseline_pf_cell": 8.363998580003885,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 8.838360226346124,
+            "margin_ws_closed_perfect_foresight": 8.476683002013512,
+            "adaptive_minus_ws_same_path": 0.3616772243326114
+          },
+          {
+            "path_index": 20,
+            "rp_closed_shared_baseline_l2_cell": 10.412170012000333,
+            "rp_closed_shared_baseline_pf_cell": 10.412170012000333,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 10.909597432019988,
+            "margin_ws_closed_perfect_foresight": 10.630260037946892,
+            "adaptive_minus_ws_same_path": 0.2793373940730959
+          },
+          {
+            "path_index": 21,
+            "rp_closed_shared_baseline_l2_cell": 8.05381791167859,
+            "rp_closed_shared_baseline_pf_cell": 8.05381791167859,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 8.479541630653873,
+            "margin_ws_closed_perfect_foresight": 8.305619080881064,
+            "adaptive_minus_ws_same_path": 0.17392254977280963
+          },
+          {
+            "path_index": 22,
+            "rp_closed_shared_baseline_l2_cell": 8.7272546655712,
+            "rp_closed_shared_baseline_pf_cell": 8.7272546655712,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 9.425845489263782,
+            "margin_ws_closed_perfect_foresight": 8.914737946561825,
+            "adaptive_minus_ws_same_path": 0.5111075427019571
+          },
+          {
+            "path_index": 23,
+            "rp_closed_shared_baseline_l2_cell": 9.973981523860477,
+            "rp_closed_shared_baseline_pf_cell": 9.973981523860477,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 11.795262000852675,
+            "margin_ws_closed_perfect_foresight": 10.086253427342843,
+            "adaptive_minus_ws_same_path": 1.7090085735098324
+          },
+          {
+            "path_index": 24,
+            "rp_closed_shared_baseline_l2_cell": 10.850325542633382,
+            "rp_closed_shared_baseline_pf_cell": 10.850325542633382,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 12.238606072114578,
+            "margin_ws_closed_perfect_foresight": 11.048659818141815,
+            "adaptive_minus_ws_same_path": 1.1899462539727637
+          },
+          {
+            "path_index": 25,
+            "rp_closed_shared_baseline_l2_cell": 12.105689934237507,
+            "rp_closed_shared_baseline_pf_cell": 12.105689934237507,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 12.603147447383256,
+            "margin_ws_closed_perfect_foresight": 12.20070728297661,
+            "adaptive_minus_ws_same_path": 0.4024401644066451
+          },
+          {
+            "path_index": 26,
+            "rp_closed_shared_baseline_l2_cell": 6.711211416712118,
+            "rp_closed_shared_baseline_pf_cell": 6.711211416712118,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 7.2429685177964895,
+            "margin_ws_closed_perfect_foresight": 6.972986272472527,
+            "adaptive_minus_ws_same_path": 0.26998224532396264
+          },
+          {
+            "path_index": 27,
+            "rp_closed_shared_baseline_l2_cell": 10.93120577781187,
+            "rp_closed_shared_baseline_pf_cell": 10.93120577781187,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 11.463278242462831,
+            "margin_ws_closed_perfect_foresight": 10.989025377046097,
+            "adaptive_minus_ws_same_path": 0.4742528654167337
+          },
+          {
+            "path_index": 28,
+            "rp_closed_shared_baseline_l2_cell": 9.832767595057048,
+            "rp_closed_shared_baseline_pf_cell": 9.832767595057048,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 10.37599592967466,
+            "margin_ws_closed_perfect_foresight": 9.961267559928581,
+            "adaptive_minus_ws_same_path": 0.4147283697460793
+          },
+          {
+            "path_index": 29,
+            "rp_closed_shared_baseline_l2_cell": 9.708947530083524,
+            "rp_closed_shared_baseline_pf_cell": 9.708947530083524,
+            "baseline_matches_within_1e_minus_9": true,
+            "margin_adaptive_mpc": 10.354315594810723,
+            "margin_ws_closed_perfect_foresight": 9.792211616975752,
+            "adaptive_minus_ws_same_path": 0.5621039778349708
+          }
+        ]
+      },
+      "finding_3_structural_cause": {
+        "result": "outputs/planning/affine_value_surrogate.json's perfect_foresight arm is built by running the 'stochastic_mpc' closed-loop mode (affine_rule=False) with each replan's ensemble collapsed to the ONE realized remaining path at probability 1 -- i.e. it is a receding-horizon re-solve of the SAME two-stage recourse LP used for the shared baseline, replanned once per regime, with only the committed regime applied and the state then advanced by simulation before the next replan. It is NOT a single-shot, one-time solve of the full 112-day deterministic optimal-control problem given perfect information. Read (not modified) from src/greenflux/analysis/stochastic_planning.py: the shared two-stage LP objective also carries a tie_break_weight=1e-6 smoothing regularizer on the light/CO2 ramp, applied identically to the RP baseline and to this WS arm, confirming the objective each replan actually maximizes is not pure margin.",
+        "conclusion": "Receding-horizon replanning with perfect forecast is only guaranteed to reproduce the true offline global optimum when the LP's internal state-transition model exactly matches what the simulator/settlement layer produces at each step (Bellman/time-consistency). Any gap between the LP's planning representation and the realized settlement dynamics (the cumulative-offtake deadlines, banked-light mechanics, or the yield-response linearization) can make day-by-day re-solving -- even with the true future known -- land below the true global optimum. That gives 'ws_closed' the character of a strong but LOSSY heuristic proxy for the true information ceiling, not the ceiling itself. Phase 3 separately found the conditioned ensemble's forecast spread narrows sharply with lead time (roughly half the season's spread resolves within 7 days), so WS's informational edge over the already-narrow ensemble baseline is concentrated in rare large deviations rather than being uniformly available -- consistent with path 4 (a season the two-stage plan was badly caught out by) being the one path where perfect information dominates, and the affine rule's different mechanism (reaching its action through the LP's regressed valuation of downstream recourse rather than through additional weather information) outperforming both the ensemble baseline and this specific WS construction on the other 29, typical paths."
+      },
+      "resolution_status": "RESOLVED TO THE EXTENT VERIFIABLE WITHOUT MODIFYING src/ -- the path-index alignment and the per-path sign pattern are independently confirmed computations (not restatements of the puzzle). The exact quantitative decomposition of why the shared two-stage LP's receding-horizon re-solve underperforms the affine rule on typical paths (tie-break weight magnitude vs. model/settlement-representation gap vs. some other structural cause) was not further decomposed, because doing so would require probing src/greenflux/analysis/stochastic_planning.py's LP internals, which is out of this plan's frozen scope.",
+      "consequence_for_gap_fraction_r6_over_evpi_closed": "gap_fraction_r6_over_evpi_closed=2.39 should be read as 'R6's measured gain is ~2.4x THIS SPECIFIC closed-loop WS construction's gap against the shared baseline', not as evidence the affine rule captures more value than is theoretically available. The WS construction here is a lower-bound-quality proxy for the true closed-loop information ceiling (itself a receding-horizon heuristic sharing the baseline's own model-vs-settlement gap and tie-break regularization), not the ceiling itself, so a ratio above 1 is possible without contradiction and does not by itself invalidate the R6 measurement."
+    }
+  },
+  "sensitivity": {
+    "label": "matched-belief-and-truth (the sigma sweep changes both what the planner believes AND what the realized weather draws, per 05-CONTEXT.md -- 0 of 60 realized paths shared between any two sigma cells)",
+    "cross_sigma_contrast_is_unpaired": true,
+    "means_by_sigma": {
+      "0.0": 0.5850999414091912,
+      "0.3521728515625": 0.6050288848438465,
+      "1.0": 0.5735495776228113,
+      "2.0": 0.5312467139963198
+    },
+    "max_cross_sigma_difference_in_paired_mean": 0.0737821708475267,
+    "pooled_within_cell_se": 0.09389972426327804,
+    "ratio_to_pooled_se": 0.7857549255486063,
+    "all_four_sigmas_reach_beats_verdict": true,
+    "source_artifact": "outputs/planning/affine_value_surrogate.json (sigma_cells, sigma_dependence)"
+  },
+  "second_physics_sigma": {
+    "threshold_source": ".planning/phases/05-value-of-multistage/05-CONTEXT.md",
+    "threshold_text": "The largest cross-sigma difference in the paired mean exceeds 2\u00d7 the pooled within-cell SE.",
+    "threshold_text_matches_05_context_verbatim": true,
+    "statistic": {
+      "max_cross_sigma_difference_in_paired_mean": 0.0737821708475267,
+      "pooled_within_cell_se": 0.09389972426327804,
+      "ratio": 0.7857549255486063,
+      "threshold_multiple": 2.0
+    },
+    "material": false,
+    "run": false,
+    "decision": "Plan 05-02 computed the sigma-dependence statistic on the surrogate arm (0.786 < 2.0), applying the threshold fixed in 05-CONTEXT.md verbatim before this plan ran. This plan READS that boolean rather than re-choosing the threshold or re-deriving it. Because it is not material, the second physics sigma (temperature_season_sigma_c=2.0, the study's own default) was NOT run. outputs/planning/affine_value_physics.json's calibrated-sigma block was NOT altered by this plan.",
+    "evidence_source": "outputs/planning/affine_value_surrogate.json: sigma_dependence block, computed by Plan 05-02"
+  },
+  "lookback": {
+    "margin_unit": "margin_closed_loop_112d_cumulative_offtake",
+    "framing_correction": "05-CONTEXT.md and 05-02-PLAN.md both describe L=2 as 'the selected winner' being tested against L=1. That framing does NOT hold on this closed-loop instance and this artifact does not repeat it: L=2 was selected in Phase 4 on the OPEN-LOOP objective, in-sample; in closed loop, on the study's own 112-day cumulative-offtake instance, L=1 significantly OUTPERFORMS L=2, is cheaper to solve (n_rule=333 vs L=2's wider regressor), and the pattern across all three measured lookbacks is L=1 > L=2 > L=None.",
+    "l1_vs_baseline": {
+      "mean": 0.9565940794298267,
+      "sd": 0.5252617264151925,
+      "se": 0.09589923205056937,
+      "t": 9.974992072151293,
+      "p_two_sided": 6.985425116536085e-11,
+      "n": 30,
+      "ci95_low": 0.7604581273822396,
+      "ci95_high": 1.1527300314774136,
+      "verdict": "beats"
+    },
+    "l2_minus_l1": {
+      "description": "adaptive(L=2) - adaptive(L=1), paired per path at the calibrated sigma.",
+      "mean": -0.3515651945859801,
+      "sd": 0.25274391008010455,
+      "se": 0.04614451360764353,
+      "t": -7.618786440686325,
+      "p_two_sided": 2.1215426556994895e-08,
+      "n": 30,
+      "ci95_low": -0.44594132163812855,
+      "ci95_high": -0.2571890675338317,
+      "verdict": "loses",
+      "verdict_reading": "L=2 LOSES to L=1 in closed loop -- L=1 is strictly better here, both cheaper and higher-margin."
+    },
+    "in_sample_selection_caveat": "L=2's advantage where it is used as the primary R6 lookback is an IN-SAMPLE-SELECTED upper bound (selected on the Phase 4 open-loop objective, then reused here), not an unbiased estimate of what a properly re-selected lookback would achieve. The L=1 cell exists specifically to test whether the selection matters, and it does: L=1 > L=2 here.",
+    "what_this_settles": "handoff risk 7 (whether the in-sample-selected lookback matters in closed loop): it does, and the direction is the opposite of what the phase's own planning documents assumed going in.",
+    "what_this_does_not_change": "the primary R6 number is still reported at L=2 because that is what Phase 4's gate recommended and what this phase measured as its headline; it is reported alongside this finding rather than silently superseded by it, per the plan's must-haves."
+  },
+  "mode_divergence": {
+    "scope": "surrogate_only",
+    "reason_physics_unavailable": "mpc_physics_sweep._picklable_outcome does not carry weekly_setpoints across the multiprocessing process-pool boundary, so mode_divergence cannot be computed on the physics plant. ROADMAP success criterion 2 is therefore a surrogate-only claim -- stated here, not silently narrowed.",
+    "surrogate_result": {
+      "confirmed": true,
+      "l2_calibrated_sigma_fraction_replans_differ_mean": 0.21339285714285716,
+      "l2_calibrated_sigma_fraction_replans_differ_max": 0.33035714285714285,
+      "l2_calibrated_sigma_fraction_replans_differ_min": 0.16071428571428573
+    },
+    "caveat": "Plans differing is NOT outcomes differing (Phase 4's own finding). The paired R6 statistics above are the outcome measurement; this block is a mechanism diagnostic showing the two modes commit materially different day-1 actions across replans, which is what ROADMAP criterion 2 asks for.",
+    "source_artifact": "outputs/planning/affine_value_surrogate.json (sigma_cells['0.3521728515625'].mode_divergence)"
+  },
+  "limits": [
+    "Physics arm differs from the study's own shipped configuration on THREE parameters, not two: n_physics_paths (65 vs the study's 24, power-sized), temperature_season_sigma_c (calibrated 0.3521728515625 vs the study's shipped 2.0), AND full_draw_size / n_realized_paths (widened to 65 from the study's own 60, because PlanningStudyParams.validate() requires n_physics_paths <= n_realized_paths and the power-sized n=65 exceeds 60). The third deviation was verified safe -- paths 0-59 are bit-identical between the 60-draw and 65-draw configurations (prefix-stable sampling) -- but it is a real deviation from '05-CONTEXT.md and 05-03-PLAN.md's must-haves both assert only two parameters differ', and this artifact states all three.",
+    "The physics arm's n=65 design was sized on a paired sd measured on the SURROGATE plant (Plan 05-01's pilot, n=20, sd=0.19188). The physics sd actually measured at n=65 is 0.5487 -- about 2.86x the surrogate pilot's sd. Power was adequate anyway (relative precision 15.67% at the upper sd bound, inside the 20% target), but only because the physics effect size scaled up proportionally too (mean ~2x the surrogate pilot's mean), not because the sd-transfer assumption held. This is a limit on the DESIGN's justification, not on the result -- the physics result clears the null bound by ~12x regardless.",
+    "The calibrated season sigma (0.3521728515625) derives from targeting a season-only coefficient of variation of ~4.7% on heating degree-days -- a figure that appears nowhere in this repository outside one ROADMAP line and has NO SOURCE INSIDE THIS REPOSITORY. The dataset this repository holds is 113 days -- one partial season -- so the 4.7% target cannot be verified from the repository's own data. See .planning/STATE.md's Phase 3 section for the full context: the target is recorded as an external, unverified assumption.",
+    "Only the affine intercept a_0 is ever committed as the applied action at each replan (handoff risk 3). The regression coefficients B over the lookback regimes shape the LP's own valuation of downstream recourse, but the rule never reacts to an observed disturbance through a direct feedback term in the applied action. The measured effect is real (both plants, well powered) but it arrives through this indirect recourse-valuation channel, not through disturbance-reactive control -- worth keeping in mind when reasoning about the mechanism.",
+    "L=2's advantage, where it is used as the primary lookback for the headline R6 number, is an IN-SAMPLE-SELECTED upper bound (selected on Phase 4's open-loop objective) that does NOT hold in this phase's own closed-loop measurement -- L=1 significantly outperforms L=2 here (see lookback above). The R6 headline is still measured at L=2 because that is what Phase 4's gate recommended and what this phase's design committed to before this cell was run; the better-performing L=1 result is reported alongside it, not substituted in.",
+    "One solver build only. Per 04-REVIEW.md's cross-solver spread finding (still relevant, not re-tested here): the affine LP's objective is not backend-portable (cross_solver_objective_spread_observed=1.9e-06 > REFERENCE_TOLERANCE=1e-06 in the Phase 4 gate). All numbers in this artifact are HiGHS 1.15.1 / cvxpy 1.9.2 on one host; a different solver build was not run for Phase 5.",
+    "The closed-loop perfect-foresight comparison (gap_fraction_r6_over_evpi_closed=2.39) is resolved to the extent this plan could verify without modifying src/: path alignment is confirmed exact, and the per-path sign pattern (adaptive_mpc beats the perfect-foresight arm on 29 of 30 individual realized paths) shows the perfect-foresight arm, as constructed (a receding-horizon re-solve of the shared two-stage recourse LP with the ensemble collapsed to certainty, not a single-shot global solve), is not a genuine upper bound on realized margin. See headroom.perfect_foresight_investigation for the full analysis. The exact quantitative decomposition of the underlying LP mechanism was not pursued further, since it would require modifying/instrumenting src/, which is out of this plan's scope.",
+    "mode_divergence is surrogate-only; ROADMAP success criterion 2 cannot be independently verified on the physics plant with the current harness (see mode_divergence above).",
+    "R6 is measured at ONE sampler setting (use_weather_process=True) on both arms. The use_weather_process=False sampler cell was not run in this phase (05-CONTEXT.md records it as optional); R6's result is conditional on the conditioned-ensemble sampler, not verified against the incumbent unconditioned sampler.",
+    "This is one study instance (offtake_two_layer, the study's own nine contracts, cdd_required=300, seed=7, n_scenarios=20). No second study instance was measured."
+  ],
+  "success_criteria_ledger": {
+    "criterion_1": {
+      "text": "Paired difference against stochastic_mpc with a standard error, on both plants.",
+      "status": "MET",
+      "evidence": "surrogate n=30 (t=10.32, p=3.2e-11) and physics n=65 (t=15.41, p=3.19e-23), both in r6 above."
+    },
+    "criterion_2": {
+      "text": "mode_divergence confirms the modes commit different plans.",
+      "status": "MET on surrogate; UNAVAILABLE on physics",
+      "evidence": "see mode_divergence above -- confirmed on the surrogate plant at the real configuration (fraction_replans_differ_mean ~0.21 at the calibrated-sigma L=2 cell); mpc_physics_sweep's process-pool boundary drops weekly_setpoints, so the physics plant cannot be checked with the current harness."
+    },
+    "criterion_3": {
+      "text": "An explicit go/no-go on Phase 5: if affine rules already capture most of the gap, SDDP is not justified and the project ends here with a defensible answer.",
+      "status": "SPLIT -- decision satisfied in advance; gap fraction reported here",
+      "decision_half": {
+        "status": "SATISFIED IN ADVANCE",
+        "evidence": "Phases 1 and 2 refuted convexity of the cost-to-go under the incumbent stage transition and under the one reformulation that could have restored it (outputs/planning/convexity_gate.json, outputs/planning/reformulation_gate.json). The user cut Phases 6-8 (SDDP, exact validation, off-take re-run) on that evidence on 2026-08-06 -- SDDP is out on CONVEXITY, not on the size of the affine gap. This half of criterion 3 was settled before this phase began, and this artifact does not re-open it (forbidden action)."
+      },
+      "gap_fraction_half": {
+        "status": "REPORTED",
+        "evidence": "headroom.closed_loop_perfect_foresight.gap_fraction_r6_over_evpi_closed = 2.39 -- R6's surrogate gain is ~2.4x the closed-loop perfect-foresight gap against the same baseline. This number is reported with the investigation above rather than taken at face value: because the perfect-foresight arm, as constructed, is not a genuine upper bound (see the investigation), the ratio does not straightforwardly mean 'the affine rule captures 239% of the available multistage value' -- it means the affine rule's gain exceeds this specific (lossy) closed-loop information-value proxy. The open-loop EVPI/VSS reference (headroom.open_loop_scale_reference) is reported separately and never combined with this ratio, since it is a different unit and a different, unconditioned sampler."
+      }
+    }
+  },
+  "core_value_statement": "PROJECT.md's Core Value claim is: 'Removing [the two-stage approximation] is the one axis on which this repository can say something the manuscript cannot -- and it is the precondition for the external replication resting on a formulation that is not itself approximate in the same way.' This phase measured the VALUE of removing that approximation, on a restricted affine decision rule, and the result is a genuine positive finding: a statistically well-separated, positive, same-direction effect on BOTH the linear surrogate plant (t=10.32, p=3.2e-11) and the nonlinear physics plant (t=15.41, p=3.19e-23), each many multiples above the smallest effect this design could detect. That is a real answer to 'is it worth removing the two-stage approximation' -- yes, measurably, on this instance, at this lookback, with the stated limits above. What it does NOT establish is the REPLICATION REBUILD itself: R10 -- re-running the two off-take studies (and by extension the external manuscript's comparison) on the multistage-capable planner instead of the two-stage one -- was cut with Phase 8 and was not attempted here. Milestone 1 therefore closes having measured that the axis PROJECT.md names as the Core Value is real and positive, without having walked that axis to its stated destination (the rebuilt replication). The measurement is a necessary and now-satisfied precondition for R10, not a substitute for it.",
+  "r10_status": {
+    "delivered": false,
+    "status_text": "NOT DELIVERED. R10 -- re-running studies/offtake_two_layer and studies/offtake_two_layer_agc on the multistage-capable planner and reporting what the two-stage approximation was costing -- is what PROJECT.md names as the Core Value, and it was cut with Phase 8 on 2026-08-06 (see .planning/ROADMAP.md's Phase 8 cut note and .planning/PROJECT.md's Cut section).",
+    "remains_deliverable": true,
+    "remains_deliverable_note": "Affine decision rules ARE themselves a restricted multistage formulation, so R10 stays deliverable on the affine planner with no SDDP required -- this is recorded so reinstating it is a decision, not an excavation.",
+    "what_it_would_concretely_take": [
+      "Re-run studies/offtake_two_layer and studies/offtake_two_layer_agc end-to-end with affine_rule=True (adaptive_mpc mode) in place of stochastic_mpc, using the existing run_closed_loop / make_mode_plan_remaining harness this phase already exercised at scale.",
+      "Choose the lookback and sigma this phase's OWN evidence would actually recommend -- per the lookback finding above, that is likely L=1, not L=2 (L=2 is an in-sample-selected choice that this phase's own closed-loop measurement shows underperforms L=1 on this instance). A study re-run inheriting L=2 without re-examining this would repeat the same selection-bias risk this plan flags for R6's own headline number.",
+      "Use use_weather_process=True (the conditioned ensemble), consistent with how this phase measured R6, and state that as a configuration choice rather than defaulting silently.",
+      "Report the two studies' headline numbers (whatever they compare against the manuscript, e.g. margin, contract fulfilment) under the multistage planner alongside the existing two-stage numbers, with the same paired-difference-plus-standard-error discipline used here, not just point estimates.",
+      "If the per-day yield surrogate is adopted in either study (PROJECT.md's carried-forward note), score a third arm (stochastic_mpc on the per-day form) or the comparison confounds multistage-vs-two-stage with daily-vs-cumulative surrogate.",
+      "Decide whether to run on the physics plant, the surrogate plant, or both -- this phase's physics arm took ~3.7 wall hours at 16-way parallelism for n=65 paths at L=2; a full study re-run's cost would need its own measurement, per this phase's own lesson that compute-basis estimates transferred from a different instance/host have repeatedly been wrong by large factors (30x, 5.9x, 2.86x) across this project's phases."
+    ]
+  },
+  "provenance": {
+    "study_sha256": "34b735f3af4b705644cc72b830c2b57d791a932cf77ba6ccfb9defcc13fdeb59",
+    "study_sha256_note": "Re-hashed here from studies/offtake_two_layer/study.json's bytes on disk, not copied from either upstream artifact.",
+    "study_sha256_matches_surrogate_artifact": true,
+    "study_sha256_matches_physics_artifact": true,
+    "git_commit_at_synthesis_time": "a667ebc43669559f07eb99e501690611ca474713",
+    "git_dirty_at_synthesis_time": true,
+    "git_dirty_note": "Recorded at the moment this synthesis artifact was generated, before this plan's own file writes were committed.",
+    "upstream_artifacts_consumed": {
+      "outputs/planning/affine_value_surrogate.json": {
+        "git_commit_recorded_there": "f32b67a862850ad1d4cf07e8bcd536aed0d476c7",
+        "code_sha256": {
+          "examples/run_affine_value_surrogate.py": "424b4eca2f27cb786f3d3bf3413dac547547be654047728e56b9a66c404386c4",
+          "src/greenflux/analysis/receding_horizon.py": "f0fbadb6f2d469ef8e24240d51d6e08086afa7a80d5130120503c6c55015d32c",
+          "src/greenflux/analysis/scenarios.py": "e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065",
+          "src/greenflux/analysis/stochastic_planning.py": "73cf05a12cdb72ef8833c210cc518e361abf0bb9fde771c9e2b7646b602f4085",
+          "src/greenflux/analysis/weather_process.py": "d69faba77fa584b81a632e46bdc2917af7289a6d4770b8824049f83ad909516f",
+          "src/greenflux/studies/multistage_value.py": "606c6b5bd575ba2388bf5e96075a64446aa7a9c2ee4178e103426199734a86c3",
+          "src/greenflux/studies/planning_common.py": "8162bc1597e9c3225ff1f892a33bca5d735b97a9402766f2b060cc6b9781f5bb",
+          "src/greenflux/studies/runners.py": "72aa1243d5b153c6c4eac9d94d21591b2c13e350f2b85f90e7ed048a933d0c44"
+        },
+        "solver": "HIGHS",
+        "solver_version": "1.15.1",
+        "cvxpy_version": "1.9.2"
+      },
+      "outputs/planning/affine_value_physics.json": {
+        "git_commit_recorded_there": "ada8721f6c0516ddf5f4f2e615d3de50587329dd",
+        "code_sha256": {
+          "examples/run_affine_value_physics.py": "38c4593d51f42e096ed2a74ea1df223c8aba29b1ea7fbf71a49549805763b1ab",
+          "src/greenflux/analysis/receding_horizon.py": "f0fbadb6f2d469ef8e24240d51d6e08086afa7a80d5130120503c6c55015d32c",
+          "src/greenflux/analysis/scenarios.py": "e97e231b47158036ba1ceaaa3aacf93c2e837f47adde1c5188b273df09d5e065",
+          "src/greenflux/analysis/stochastic_planning.py": "73cf05a12cdb72ef8833c210cc518e361abf0bb9fde771c9e2b7646b602f4085",
+          "src/greenflux/analysis/weather_process.py": "d69faba77fa584b81a632e46bdc2917af7289a6d4770b8824049f83ad909516f",
+          "src/greenflux/studies/mpc_physics_sweep.py": "cd2fe7a85c60ac2fa8d8d59faf8186a58c1c20613c5d8b08f931024c6e46980c",
+          "src/greenflux/studies/multistage_value.py": "606c6b5bd575ba2388bf5e96075a64446aa7a9c2ee4178e103426199734a86c3",
+          "src/greenflux/studies/params.py": "c27bb6081d5c750c493a5d3d14617c093305d992ebc21d034322bd74678ac40a",
+          "src/greenflux/studies/planning_common.py": "8162bc1597e9c3225ff1f892a33bca5d735b97a9402766f2b060cc6b9781f5bb",
+          "src/greenflux/studies/runners.py": "72aa1243d5b153c6c4eac9d94d21591b2c13e350f2b85f90e7ed048a933d0c44"
+        },
+        "solver": "HIGHS",
+        "solver_version": "1.15.1",
+        "cvxpy_version": "1.9.2"
+      },
+      "outputs/planning/affine_value_pilot.json": {
+        "used_for": "null bound (1.1343%), MDE reference blocks, headroom scale reference, verdict re-anchoring history"
+      }
+    },
+    "this_plan_environment": {
+      "python_version": "3.13.6",
+      "cvxpy_version": "1.9.2",
+      "scipy_version": "1.17.1",
+      "numpy_version": "2.4.6",
+      "solver": "HIGHS",
+      "solver_version": "1.15.1",
+      "note": "This plan did not run any new solves -- it reads and independently recomputes statistics from the two upstream artifacts' own raw rows/checkpoints. This block records the environment used for that independent recomputation."
+    },
+    "allow_nan": false,
+    "seeds": {
+      "study_seed": 7,
+      "note": "seed is a property of the upstream artifacts' own runs; not re-drawn here."
+    }
+  }
+}
