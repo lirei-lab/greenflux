@@ -107,7 +107,7 @@ Phase 4 review passed (2026-08-11), 3 cycles.
 
 ## Progress
 ```
-[################    ] 82% — 14/17 plans complete (live scope: Phases 1-5)
+[##################  ] 94% — 16/17 plans complete (live scope: Phases 1-5)
 ```
 
 ## What was settled, and how
