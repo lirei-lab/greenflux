@@ -127,3 +127,11 @@ site/
 # Phase 5 R6 synthesis (Plan 05-04): the phase's headline artifact, across both plants, and the
 # Milestone 1 close.
 !outputs/planning/affine_rule_closed_loop_value.json
+
+# Phase 8 (R10, 2026-08-14): the dual-instance pilot (Plan 08-01) and the two studies' own R10
+# measurements (Plans 08-02/08-03). Pre-added here, ahead of Wave 2 dispatch, so 08-02 and 08-03 --
+# which run concurrently in the same wave -- don't both need to write `.gitignore` themselves and
+# collide on the same file the way two Phase 5 Wave-2 plans once did.
+!outputs/planning/offtake_replication_pilot.json
+!outputs/planning/offtake_two_layer_replication.json
+!outputs/planning/offtake_two_layer_agc_replication.json
