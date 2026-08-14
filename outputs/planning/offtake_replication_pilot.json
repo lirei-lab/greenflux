@@ -1,0 +1,496 @@
+{
+  "affine_lookback_regimes": 1,
+  "cached_plant_contexts": {
+    "offtake_two_layer": "/home/lirei-lenovo/lirei/greenhouses/outputs/planning/_offtake_replication_pilot/offtake_two_layer/plant_context.pkl",
+    "offtake_two_layer_agc": "/home/lirei-lenovo/lirei/greenhouses/outputs/planning/_offtake_replication_pilot/offtake_two_layer_agc/plant_context.pkl"
+  },
+  "cached_plant_contexts_note": "built once by Task 1, read here and never rebuilt. Plans 08-02/08-03 should reuse the same files rather than rebuilding: a rebuild is not guaranteed to draw the same yield-response RNG sequence, which would break the 'pilot paths are a verifiable prefix' guarantee this artifact and Task 1's handoff both rely on.",
+  "plan": "08-01 Task 2 -- the dual-instance pilot",
+  "provenance": {
+    "code_sha256": {
+      "examples/run_offtake_replication_pilot.py": "b8dc25eed17c0d3fcd47bdbef7bcb0b34898c5f78a4200a0c14f974adea5bf22",
+      "src/greenflux/studies/mpc_physics_sweep.py": "cd2fe7a85c60ac2fa8d8d59faf8186a58c1c20613c5d8b08f931024c6e46980c",
+      "src/greenflux/studies/multistage_value.py": "606c6b5bd575ba2388bf5e96075a64446aa7a9c2ee4178e103426199734a86c3",
+      "src/greenflux/studies/planning_common.py": "8162bc1597e9c3225ff1f892a33bca5d735b97a9402766f2b060cc6b9781f5bb",
+      "src/greenflux/studies/runners.py": "72aa1243d5b153c6c4eac9d94d21591b2c13e350f2b85f90e7ed048a933d0c44"
+    },
+    "cpu_count": 16,
+    "cvxpy_version": "1.9.2",
+    "git_commit": "c4e5956b2921d1a3e2f874c402ea80da8f217aa4",
+    "git_dirty": true,
+    "installed_solvers": [
+      "CLARABEL",
+      "HIGHS",
+      "OSQP",
+      "SCIPY",
+      "SCS"
+    ],
+    "machine": "x86_64",
+    "multistage_value_untouched_by_task2": "src/greenflux/studies/multistage_value.py is read but never written by this script, matching Task 1's own finding that it needed no extension.",
+    "numpy_version": "2.4.6",
+    "platform": "Linux-5.15.0-181-generic-x86_64-with-glibc2.35",
+    "python_version": "3.13.6",
+    "scipy_version": "1.17.1",
+    "solver": "HIGHS",
+    "solver_version": "1.15.1",
+    "study_sha256": {
+      "offtake_two_layer": "34b735f3af4b705644cc72b830c2b57d791a932cf77ba6ccfb9defcc13fdeb59",
+      "offtake_two_layer_agc": "be81b4cd4013c7c5b21f3ff5f445913f09059f9d5b6439d6e00fe432aa3168ff"
+    },
+    "study_sha256_note": "recomputed from each file's bytes at run time. Task 1's own verification (git diff --quiet on both study.json files) already established read-only status for this wave; these hashes are for THIS artifact's own provenance, not a repeat of that check."
+  },
+  "solver_error_risk": {
+    "crashes_observed_this_run": {
+      "offtake_two_layer": {
+        "physics": [],
+        "surrogate": []
+      },
+      "offtake_two_layer_agc": {
+        "physics": [],
+        "surrogate": []
+      }
+    },
+    "decision": "MITIGATE",
+    "decision_rationale": "L=1's clean record so far (10/10) does not rule out an untested fragility among the paths this pilot and Plans 08-02/08-03 actually run -- up to 84 path-arm solves at L=1 on AGC alone at native scale, of which only 10 had been tried before this task. analysis/stochastic_planning.py::_solve (forbidden to touch) has no exception handling around the HIGHS call anywhere in the shipped harness, so an uncaught SolverError on any untested path would otherwise kill the whole run past that point. Mitigating in this script's own resilient runner (run_cell_resilient) is cheap, purely additive, touches nothing forbidden, and turns a run-ending failure into a single excluded, explicitly reasoned row -- consistent with this agent's data-quality discipline: a crash is surfaced as a primary finding (crashed_paths), not silently dropped or allowed to erase the rest of an unattended run's work.",
+    "finding_from_task1": "a deterministic, uncaught cvxpy.error.SolverError on AGC path index 0 at L=2 (week 15/120, after 15 clean replans); 0/10 failures at L=1 across every AGC path Task 1 tried (2 smoke-surrogate + 2 smoke-physics + 6-path sigma sweep).",
+    "mechanism": "every per-(study,plant) cell first attempts the whole requested batch (fast: full parallelism on physics, one pass on surrogate). On any exception, execution switches to single-path-at-a-time so the checkpoint state is unambiguous, isolates the exact index that raised, records it as an EXCLUDED row with the exception type/message (never fabricated as a zero difference), and resumes with the remaining indices. A crash costs at most one path's compute."
+  },
+  "studies": {
+    "offtake_two_layer": {
+      "affine_lookback_regimes": 1,
+      "co2_lever": {
+        "biomass_kg_per_co2_ppm": 0.0,
+        "fit_to_zero": true,
+        "note": "recorded as an OBSERVATION, per this task's own instruction and CLAUDE.md's clipping/conservation-diagnostic convention -- not a defect this task fixes. Its consequence: the affine rule's co2 lever has no fitted incentive to move on either study, so whatever closed-loop value Plans 08-02/08-03 measure is coming entirely from the temperature and light levers.",
+        "observation": "biomass_kg_per_co2_ppm = 0.0 on this instance's own cached PlantContext.coefficients -- checked directly, not inferred.",
+        "why": "_calibrate_macro's calibration runs hold CO2 at ambient (study.json declares no calibration_co2_ppm sweep, on either study), so the macro yield regression's CO2 term has nothing to identify against and calibrates to (numerically) zero -- the same structural mechanism docs/studies.md and docs/internal/roadmap.md name for the generic case ('With CO2 held at ambient during calibration, biomass_kg_per_co2_ppm ~ 0') and PROJECT.md's affine-planner Limitations name for the Phase 4/5 controlled instance, where max_co2_ppm was deliberately fixed at 0.0. These two real studies ship max_co2_ppm=400.0 (a real, non-degenerate bound), so the mechanism here is the CALIBRATION gap, not a zeroed bound -- and it produces the identical fit-to-zero outcome anyway."
+      },
+      "contract_structure": {
+        "cdd_required": 300.0,
+        "first_delivery_day": 56,
+        "forcing_source": "GreenLight LED Bleiswijk default (unset)",
+        "horizon_days": 112,
+        "interval_days": 7,
+        "max_co2_ppm": 400.0,
+        "n_deliveries": 9,
+        "n_physics_paths": 24,
+        "n_realized_paths": 60,
+        "price_per_kg": 95.0,
+        "quantity_kg_m2_per_delivery": 0.045,
+        "regime_length_days": 1,
+        "shortfall_penalty_per_kg": 95.0,
+        "start_day_offset": 0,
+        "surplus_penalty_per_kg": 19.0,
+        "temperature_season_sigma_c": 2.0,
+        "tolerance_fraction": 0.05,
+        "total_contracted_kg_m2": 0.40499999999999997
+      },
+      "native_n": {
+        "physics": 24,
+        "surrogate": 60
+      },
+      "physics": {
+        "crashed_paths": [],
+        "excluded_path_indices_non_optimal": [],
+        "mde_at_native_n": {
+          "alpha": 0.05,
+          "at_sd_ci95_high": 0.9676032825535967,
+          "at_sd_ci95_low": 0.36456391965765567,
+          "at_sd_point": 0.5300163703174472,
+          "interpretation": "a null at the native n may only claim 'no effect larger than' the at_sd_ci95_high figure -- the pessimistic (upper) sd bound -- not the point estimate, per Phase 5's own discipline.",
+          "native_n": 24,
+          "power": 0.8
+        },
+        "n_pilot_excluded_non_optimal": 0,
+        "n_pilot_retained": 10,
+        "native_n": 24,
+        "paired": {
+          "ci95_high": 1.1558519075511107,
+          "ci95_low": -0.11394369015217976,
+          "degenerate_reason": null,
+          "degenerate_sample": false,
+          "df": 9,
+          "excluded_path_indices": [],
+          "margin_unit": "margin_closed_loop_112d_cumulative_offtake",
+          "mean": 0.5209541086994655,
+          "n": 10,
+          "n_excluded": 0,
+          "p_two_sided": 0.09639913596987693,
+          "sd": 0.88752592384658,
+          "sd_ci95_high": 1.6202763638244084,
+          "sd_ci95_low": 0.6104715773241093,
+          "se": 0.2806603401800342,
+          "se_self_check_ok": true,
+          "t": 1.8561728684761474,
+          "values": [
+            -0.2601749319737312,
+            0.10129484847404235,
+            0.23870753396825606,
+            0.7843921409609926,
+            1.994316966996541,
+            2.1220286357477214,
+            0.32819056968395977,
+            0.48909382153448355,
+            -0.45658470717521205,
+            -0.13172379122239875
+          ]
+        },
+        "rate": {
+          "elapsed_s_per_path": 148.54468602604337,
+          "mtime_reconstruction": {
+            "excludes_first_path_solve_time": "the FIRST row's own solve time (before the first mtime) is not observable this way -- there is no earlier timestamp to difference against -- so this rate is computed over n-1 intervals, not n paths. It is otherwise a real, disk-backed measurement, not a placeholder.",
+            "first_mtime": 1786740864.075244,
+            "last_mtime": 1786742200.9774182,
+            "method": "reconstructed post hoc from checkpoint row-file mtimes (see this pilot's own docstring on _mtime_rate for why this exists rather than an in-process timer)",
+            "n_intervals": 9,
+            "n_rows_used": 10,
+            "per_interval_s": 148.54468602604337,
+            "span_s": 1336.9021742343903
+          },
+          "n_crashed_this_run": 0,
+          "n_rows_this_run": 10,
+          "note": "the physics plant ran with several paths solving CONCURRENTLY in a process pool (this run used --max-workers=6 per study, an operator choice recorded in this pilot's own launch log, not persisted per-cell), so mtime deltas are inter-ARRIVAL gaps in a multi-worker stream, not individual path costs. elapsed_s_per_path here THEREFORE UNDERSTATES true CPU-path cost by roughly the worker count actually used -- a cpu_path_s estimate at ~6x this figure is the better basis for a native-scale projection, exactly Phase 5's own correction (see PHYSICS_WORKERS_USED_THIS_RUN applied in the study assembly).",
+          "plant": "physics"
+        },
+        "relative_precision_at_native_n": {
+          "at_sd_ci95_high": 1.3133262460552446,
+          "at_sd_ci95_low": 0.49482197165309205,
+          "at_sd_point": 0.7193902940674266,
+          "native_n": 24,
+          "target": 0.2
+        },
+        "required_n_for_target_precision_at_upper_sd": 932,
+        "sd_ci95": {
+          "ci95_high": 1.6202763638244084,
+          "ci95_high_multiple": 1.8256101825195739,
+          "ci95_low": 0.6104715773241093,
+          "ci95_low_multiple": 0.6878352067489997,
+          "sd": 0.88752592384658,
+          "width_note": "the chi-square 95% interval on this pilot's own sd (n=10) spans [0.688x, 1.826x] of the point estimate -- reported explicitly so a reader can see whether the sizing verdict below rests on real information or on a coin flip."
+        },
+        "verdict": "UNDERPOWERED",
+        "verdict_rationale": "even at the LOWER sd bound (0.610472), relative precision at native n=24 is 49.48%, worse than 20%. Reaching the target at the upper bound would need n=932."
+      },
+      "pilot_n": {
+        "physics": 10,
+        "surrogate": 10
+      },
+      "projected_native_scale_compute": {
+        "basis": "native_n[plant] * that plant's own rate, summed, in hours. Surrogate: elapsed_s_per_path IS the CPU-path cost (serial by construction). Physics: elapsed_s_per_path is an inter-arrival rate under this run's own worker count (physics_workers_used_this_run), corrected to a CPU-path cost by multiplying by that worker count before projecting -- otherwise the projection would understate native-scale compute by roughly the worker count, exactly the error Phase 5's own _record_rate was built to avoid. Still a WALL-clock-at-this-pilot's-own-concurrency projection, not a certified CPU-hour cost -- reported for Plans 08-02/08-03 to weigh against their own schedule, not as a promise.",
+        "budget_ceiling": null,
+        "budget_ceiling_note": "no CPU-hour or wall-hour budget is declared anywhere in this phase's .planning documents for Wave 2 (08-CONTEXT's own compute table is explicitly a 'rough projection, stated as unreliable', not a budget). This pilot therefore never emits BUDGET_EXCEEDED -- doing so would require a threshold this file was never given, and CLAUDE.md's lineage discipline forbids publishing a figure whose comparison basis is invented rather than sourced.",
+        "cpu_path_hours": 14.003433093671447,
+        "physics_arrival_rate_s_per_path": 148.54468602604337,
+        "physics_cpu_path_s_corrected": 891.2681161562602,
+        "physics_workers_used_this_run": 6,
+        "surrogate_rate_s_per_path": 483.69873915778265
+      },
+      "study_id": "offtake_two_layer",
+      "surrogate": {
+        "crashed_paths": [],
+        "excluded_path_indices_non_optimal": [],
+        "mde_at_native_n": {
+          "alpha": 0.05,
+          "at_sd_ci95_high": 0.21833206011809075,
+          "at_sd_ci95_low": 0.08226097726076406,
+          "at_sd_point": 0.11959401969196118,
+          "interpretation": "a null at the native n may only claim 'no effect larger than' the at_sd_ci95_high figure -- the pessimistic (upper) sd bound -- not the point estimate, per Phase 5's own discipline.",
+          "native_n": 60,
+          "power": 0.8
+        },
+        "n_pilot_excluded_non_optimal": 0,
+        "n_pilot_retained": 10,
+        "native_n": 60,
+        "paired": {
+          "ci95_high": 0.7991703855129555,
+          "ci95_low": 0.3338377573307311,
+          "degenerate_reason": null,
+          "degenerate_sample": false,
+          "df": 9,
+          "excluded_path_indices": [],
+          "margin_unit": "margin_closed_loop_112d_cumulative_offtake",
+          "mean": 0.5665040714218433,
+          "n": 10,
+          "n_excluded": 0,
+          "p_two_sided": 0.000376282481185912,
+          "sd": 0.3252450799722249,
+          "sd_ci95_high": 0.5937707298116869,
+          "sd_ci95_low": 0.22371501682679024,
+          "se": 0.10285152504758448,
+          "se_self_check_ok": true,
+          "t": 5.507979304728336,
+          "values": [
+            0.3745683617289508,
+            0.7656187044838045,
+            0.09174022577639995,
+            0.5636992320980188,
+            0.9916018485336551,
+            1.1048673904793986,
+            0.20934122916733422,
+            0.6545915001093725,
+            0.5525106202554593,
+            0.3565016015860394
+          ]
+        },
+        "rate": {
+          "elapsed_s_per_path": 483.69873915778265,
+          "mtime_reconstruction": {
+            "excludes_first_path_solve_time": "the FIRST row's own solve time (before the first mtime) is not observable this way -- there is no earlier timestamp to difference against -- so this rate is computed over n-1 intervals, not n paths. It is otherwise a real, disk-backed measurement, not a placeholder.",
+            "first_mtime": 1786737462.4528444,
+            "last_mtime": 1786741815.7414968,
+            "method": "reconstructed post hoc from checkpoint row-file mtimes (see this pilot's own docstring on _mtime_rate for why this exists rather than an in-process timer)",
+            "n_intervals": 9,
+            "n_rows_used": 10,
+            "per_interval_s": 483.69873915778265,
+            "span_s": 4353.288652420044
+          },
+          "n_crashed_this_run": 0,
+          "n_rows_this_run": 10,
+          "note": "the surrogate plant is always executed serially, in-process, one path at a time, in the SAME order the row files were requested (index order), so the mtime delta between consecutive rows IS that path's own solve wall clock, unadjusted -- this is a real measured rate, reconstructed from durable on-disk timestamps rather than an in-process timer that would not have survived this pilot's own multi-process launch.",
+          "plant": "surrogate"
+        },
+        "relative_precision_at_native_n": {
+          "at_sd_ci95_high": 0.2707610626584494,
+          "at_sd_ci95_low": 0.10201465422164765,
+          "at_sd_point": 0.14831263828993588,
+          "native_n": 60,
+          "target": 0.2
+        },
+        "required_n_for_target_precision_at_upper_sd": 108,
+        "sd_ci95": {
+          "ci95_high": 0.5937707298116869,
+          "ci95_high_multiple": 1.8256101825195739,
+          "ci95_low": 0.22371501682679024,
+          "ci95_low_multiple": 0.6878352067489997,
+          "sd": 0.3252450799722249,
+          "width_note": "the chi-square 95% interval on this pilot's own sd (n=10) spans [0.688x, 1.826x] of the point estimate -- reported explicitly so a reader can see whether the sizing verdict below rests on real information or on a coin flip."
+        },
+        "verdict": "RESIZE",
+        "verdict_rationale": "the sd interval straddles the decision at native n=60: relative precision is 10.20% at the lower sd bound and 27.08% at the upper, against 20%. Reaching the target at the upper bound needs n=108."
+      },
+      "target_relative_precision": 0.2,
+      "verdict": "UNDERPOWERED",
+      "verdict_rule": "the WORST of the two plants' own verdicts (severity UNDERPOWERED > RESIZE > PROCEED > BUDGET_EXCEEDED is never emitted by either plant here -- see the module docstring): a study is not adequately powered at its native n if either arm is not."
+    },
+    "offtake_two_layer_agc": {
+      "affine_lookback_regimes": 1,
+      "co2_lever": {
+        "biomass_kg_per_co2_ppm": 0.0,
+        "fit_to_zero": true,
+        "note": "recorded as an OBSERVATION, per this task's own instruction and CLAUDE.md's clipping/conservation-diagnostic convention -- not a defect this task fixes. Its consequence: the affine rule's co2 lever has no fitted incentive to move on either study, so whatever closed-loop value Plans 08-02/08-03 measure is coming entirely from the temperature and light levers.",
+        "observation": "biomass_kg_per_co2_ppm = 0.0 on this instance's own cached PlantContext.coefficients -- checked directly, not inferred.",
+        "why": "_calibrate_macro's calibration runs hold CO2 at ambient (study.json declares no calibration_co2_ppm sweep, on either study), so the macro yield regression's CO2 term has nothing to identify against and calibrates to (numerically) zero -- the same structural mechanism docs/studies.md and docs/internal/roadmap.md name for the generic case ('With CO2 held at ambient during calibration, biomass_kg_per_co2_ppm ~ 0') and PROJECT.md's affine-planner Limitations name for the Phase 4/5 controlled instance, where max_co2_ppm was deliberately fixed at 0.0. These two real studies ship max_co2_ppm=400.0 (a real, non-degenerate bound), so the mechanism here is the CALIBRATION gap, not a zeroed bound -- and it produces the identical fit-to-zero outcome anyway."
+      },
+      "contract_structure": {
+        "cdd_required": 300.0,
+        "first_delivery_day": 60,
+        "forcing_source": "agc:Reference",
+        "horizon_days": 120,
+        "interval_days": 7,
+        "max_co2_ppm": 400.0,
+        "n_deliveries": 9,
+        "n_physics_paths": 24,
+        "n_realized_paths": 60,
+        "price_per_kg": 95.0,
+        "quantity_kg_m2_per_delivery": 0.0732,
+        "regime_length_days": 1,
+        "shortfall_penalty_per_kg": 95.0,
+        "start_day_offset": 0,
+        "surplus_penalty_per_kg": 19.0,
+        "temperature_season_sigma_c": 2.0,
+        "tolerance_fraction": 0.05,
+        "total_contracted_kg_m2": 0.6588
+      },
+      "native_n": {
+        "physics": 24,
+        "surrogate": 60
+      },
+      "physics": {
+        "crashed_paths": [],
+        "excluded_path_indices_non_optimal": [],
+        "mde_at_native_n": {
+          "alpha": 0.05,
+          "at_sd_ci95_high": 16.25212306409935,
+          "at_sd_ci95_low": 6.123312925696341,
+          "at_sd_point": 8.902296459405893,
+          "interpretation": "a null at the native n may only claim 'no effect larger than' the at_sd_ci95_high figure -- the pessimistic (upper) sd bound -- not the point estimate, per Phase 5's own discipline.",
+          "native_n": 24,
+          "power": 0.8
+        },
+        "n_pilot_excluded_non_optimal": 0,
+        "n_pilot_retained": 10,
+        "native_n": 24,
+        "paired": {
+          "ci95_high": 1.3889094986135788,
+          "ci95_low": -19.93891636992089,
+          "degenerate_reason": null,
+          "degenerate_sample": false,
+          "df": 9,
+          "excluded_path_indices": [],
+          "margin_unit": "margin_closed_loop_120d_cumulative_offtake",
+          "mean": -9.275003435653655,
+          "n": 10,
+          "n_excluded": 0,
+          "p_two_sided": 0.08066258489378422,
+          "sd": 14.907122368235779,
+          "sd_ci95_high": 27.21459438751654,
+          "sd_ci95_low": 10.253643596188095,
+          "se": 4.714046004246835,
+          "se_self_check_ok": true,
+          "t": -1.9675250150927466,
+          "values": [
+            -7.3223345757357805,
+            -17.914611101957938,
+            0.9346848997923871,
+            0.9489279809529343,
+            1.040786006046961,
+            2.0751268082121612,
+            -36.100639218347105,
+            0.035193233382130984,
+            -2.2378285166780145,
+            -34.2093398722043
+          ]
+        },
+        "rate": {
+          "elapsed_s_per_path": 158.20057601398892,
+          "mtime_reconstruction": {
+            "excludes_first_path_solve_time": "the FIRST row's own solve time (before the first mtime) is not observable this way -- there is no earlier timestamp to difference against -- so this rate is computed over n-1 intervals, not n paths. It is otherwise a real, disk-backed measurement, not a placeholder.",
+            "first_mtime": 1786741055.877273,
+            "last_mtime": 1786742479.6824572,
+            "method": "reconstructed post hoc from checkpoint row-file mtimes (see this pilot's own docstring on _mtime_rate for why this exists rather than an in-process timer)",
+            "n_intervals": 9,
+            "n_rows_used": 10,
+            "per_interval_s": 158.20057601398892,
+            "span_s": 1423.8051841259003
+          },
+          "n_crashed_this_run": 0,
+          "n_rows_this_run": 10,
+          "note": "the physics plant ran with several paths solving CONCURRENTLY in a process pool (this run used --max-workers=6 per study, an operator choice recorded in this pilot's own launch log, not persisted per-cell), so mtime deltas are inter-ARRIVAL gaps in a multi-worker stream, not individual path costs. elapsed_s_per_path here THEREFORE UNDERSTATES true CPU-path cost by roughly the worker count actually used -- a cpu_path_s estimate at ~6x this figure is the better basis for a native-scale projection, exactly Phase 5's own correction (see PHYSICS_WORKERS_USED_THIS_RUN applied in the study assembly).",
+          "plant": "physics"
+        },
+        "relative_precision_at_native_n": {
+          "at_sd_ci95_high": 1.2389985015110272,
+          "at_sd_ci95_low": 0.4668175049683153,
+          "at_sd_point": 0.678676375370043,
+          "native_n": 24,
+          "target": 0.2
+        },
+        "required_n_for_target_precision_at_upper_sd": 830,
+        "sd_ci95": {
+          "ci95_high": 27.21459438751654,
+          "ci95_high_multiple": 1.8256101825195739,
+          "ci95_low": 10.253643596188095,
+          "ci95_low_multiple": 0.6878352067489997,
+          "sd": 14.907122368235779,
+          "width_note": "the chi-square 95% interval on this pilot's own sd (n=10) spans [0.688x, 1.826x] of the point estimate -- reported explicitly so a reader can see whether the sizing verdict below rests on real information or on a coin flip."
+        },
+        "verdict": "UNDERPOWERED",
+        "verdict_rationale": "even at the LOWER sd bound (10.2536), relative precision at native n=24 is 46.68%, worse than 20%. Reaching the target at the upper bound would need n=830."
+      },
+      "pilot_n": {
+        "physics": 10,
+        "surrogate": 10
+      },
+      "projected_native_scale_compute": {
+        "basis": "native_n[plant] * that plant's own rate, summed, in hours. Surrogate: elapsed_s_per_path IS the CPU-path cost (serial by construction). Physics: elapsed_s_per_path is an inter-arrival rate under this run's own worker count (physics_workers_used_this_run), corrected to a CPU-path cost by multiplying by that worker count before projecting -- otherwise the projection would understate native-scale compute by roughly the worker count, exactly the error Phase 5's own _record_rate was built to avoid. Still a WALL-clock-at-this-pilot's-own-concurrency projection, not a certified CPU-hour cost -- reported for Plans 08-02/08-03 to weigh against their own schedule, not as a promise.",
+        "budget_ceiling": null,
+        "budget_ceiling_note": "no CPU-hour or wall-hour budget is declared anywhere in this phase's .planning documents for Wave 2 (08-CONTEXT's own compute table is explicitly a 'rough projection, stated as unreliable', not a budget). This pilot therefore never emits BUDGET_EXCEEDED -- doing so would require a threshold this file was never given, and CLAUDE.md's lineage discipline forbids publishing a figure whose comparison basis is invented rather than sourced.",
+        "cpu_path_hours": 14.147744206852384,
+        "physics_arrival_rate_s_per_path": 158.20057601398892,
+        "physics_cpu_path_s_corrected": 949.2034560839336,
+        "physics_workers_used_this_run": 6,
+        "surrogate_rate_s_per_path": 469.1832699775696
+      },
+      "study_id": "offtake_two_layer_agc",
+      "surrogate": {
+        "crashed_paths": [],
+        "excluded_path_indices_non_optimal": [],
+        "mde_at_native_n": {
+          "alpha": 0.05,
+          "at_sd_ci95_high": 3.5265656643094783,
+          "at_sd_ci95_low": 1.3287042579245827,
+          "at_sd_point": 1.9317188839527448,
+          "interpretation": "a null at the native n may only claim 'no effect larger than' the at_sd_ci95_high figure -- the pessimistic (upper) sd bound -- not the point estimate, per Phase 5's own discipline.",
+          "native_n": 60,
+          "power": 0.8
+        },
+        "n_pilot_excluded_non_optimal": 0,
+        "n_pilot_retained": 10,
+        "native_n": 60,
+        "paired": {
+          "ci95_high": 8.747006098201517,
+          "ci95_low": 1.2308123328757632,
+          "degenerate_reason": null,
+          "degenerate_sample": false,
+          "df": 9,
+          "excluded_path_indices": [],
+          "margin_unit": "margin_closed_loop_120d_cumulative_offtake",
+          "mean": 4.98890921553864,
+          "n": 10,
+          "n_excluded": 0,
+          "p_two_sided": 0.014882942815810499,
+          "sd": 5.2534571922018864,
+          "sd_ci95_high": 9.590764943514454,
+          "sd_ci95_low": 3.6135128139452037,
+          "se": 1.6612890317550923,
+          "se_self_check_ok": true,
+          "t": 3.0030350650470714,
+          "values": [
+            4.522788092106005,
+            15.71254704528301,
+            1.6655209319171291,
+            2.7532372161630043,
+            1.029914186120159,
+            2.5034647548102242,
+            8.005694268187888,
+            -0.11835128827524244,
+            1.7721062761593203,
+            12.042170672914903
+          ]
+        },
+        "rate": {
+          "elapsed_s_per_path": 469.1832699775696,
+          "mtime_reconstruction": {
+            "excludes_first_path_solve_time": "the FIRST row's own solve time (before the first mtime) is not observable this way -- there is no earlier timestamp to difference against -- so this rate is computed over n-1 intervals, not n paths. It is otherwise a real, disk-backed measurement, not a placeholder.",
+            "first_mtime": 1786738121.794458,
+            "last_mtime": 1786742344.4438877,
+            "method": "reconstructed post hoc from checkpoint row-file mtimes (see this pilot's own docstring on _mtime_rate for why this exists rather than an in-process timer)",
+            "n_intervals": 9,
+            "n_rows_used": 10,
+            "per_interval_s": 469.1832699775696,
+            "span_s": 4222.649429798126
+          },
+          "n_crashed_this_run": 0,
+          "n_rows_this_run": 10,
+          "note": "the surrogate plant is always executed serially, in-process, one path at a time, in the SAME order the row files were requested (index order), so the mtime delta between consecutive rows IS that path's own solve wall clock, unadjusted -- this is a real measured rate, reconstructed from durable on-disk timestamps rather than an in-process timer that would not have survived this pilot's own multi-process launch.",
+          "plant": "surrogate"
+        },
+        "relative_precision_at_native_n": {
+          "at_sd_ci95_high": 0.4966130256043532,
+          "at_sd_ci95_low": 0.1871089055109135,
+          "at_sd_point": 0.27202577546919904,
+          "native_n": 60,
+          "target": 0.2
+        },
+        "required_n_for_target_precision_at_upper_sd": 358,
+        "sd_ci95": {
+          "ci95_high": 9.590764943514454,
+          "ci95_high_multiple": 1.8256101825195739,
+          "ci95_low": 3.6135128139452037,
+          "ci95_low_multiple": 0.6878352067489997,
+          "sd": 5.2534571922018864,
+          "width_note": "the chi-square 95% interval on this pilot's own sd (n=10) spans [0.688x, 1.826x] of the point estimate -- reported explicitly so a reader can see whether the sizing verdict below rests on real information or on a coin flip."
+        },
+        "verdict": "RESIZE",
+        "verdict_rationale": "the sd interval straddles the decision at native n=60: relative precision is 18.71% at the lower sd bound and 49.66% at the upper, against 20%. Reaching the target at the upper bound needs n=358."
+      },
+      "target_relative_precision": 0.2,
+      "verdict": "UNDERPOWERED",
+      "verdict_rule": "the WORST of the two plants' own verdicts (severity UNDERPOWERED > RESIZE > PROCEED > BUDGET_EXCEEDED is never emitted by either plant here -- see the module docstring): a study is not adequately powered at its native n if either arm is not."
+    }
+  },
+  "target_relative_precision": 0.2,
+  "timing_s": {
+    "total_this_run": 0.6777127115055919
+  }
+}
