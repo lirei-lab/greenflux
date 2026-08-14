@@ -2,11 +2,13 @@
 
 ## Current Position
 - **Phase**: Milestone 1 (Phases 1-5) **complete, pending review**. Phase 8 (Phases 6-7 stay cut)
-  **reinstated 2026-08-13**, not yet planned.
+  **planned 2026-08-14** — 4 plans across 3 waves, critique-reworked, not yet executed.
 - **Status**: All 5 phases of Milestone 1 executed. Verdict `AFFINE_VALUE_MEASURED` on both plants.
   R10 reinstated on that evidence as Milestone 3 / Phase 8 — the off-take replication rebuild on
-  the affine planner. Not yet planned.
-- **Last Activity**: Phase 8 (R10) reinstated in `PROJECT.md`/`ROADMAP.md` (2026-08-13)
+  the affine planner. Phase 8 is now fully planned: `/legion:plan 8` produced 4 plans, the plan
+  critique returned REWORK (2 CRITICAL + 7 HIGH/MEDIUM findings), all applied. Awaiting go-ahead to
+  execute (`/legion:build 8`).
+- **Last Activity**: Phase 8 (R10) planned and critique-reworked (2026-08-14)
 
 ## Phase 5 complete — Milestone 1 closed (2026-08-13)
 
@@ -326,20 +328,66 @@ hours when the governing axis was power, and called the surrogate "the cheap pla
 Design as re-decided: physics n≈65 at the calibrated sigma (~3.5 h); surrogate n=24 across all four
 sigmas (~11.5 h); `L=1` cell (~1 h); EVPI/VSS headroom. ≈16-19 h.
 
+## Phase 8 Plan (2026-08-14)
+
+**Phase 8: Offtake replication rebuild**, 4 plans across 3 waves. R10 — `PROJECT.md`'s Core Value.
+
+- **08-01 (Wave 1)**: verify `multistage_value.py` against both real study instances (an AGC
+  banked-state regression check against the study's own documented -289-margin incident; a bounded
+  `L=1`-vs-`L=2` sigma-transfer check on each study's own sigma before trusting the transferred
+  finding), then a dual-instance pilot sizing each study's measurement independently (physics floor:
+  8-10 paths minimum, from Phase 5's own under-sampling lesson).
+- **08-02 (Wave 2)**: the paired `adaptive_mpc(L=1)` vs `stochastic_mpc` measurement on
+  `offtake_two_layer`'s own 112-day configuration, on both plants.
+- **08-03 (Wave 2, concurrent with 08-02)**: the same measurement on `offtake_two_layer_agc`'s own
+  120-day, `agc:Reference`-forced configuration — a genuinely different instance, never assumed to
+  share 08-02's rate or variance.
+- **08-04 (Wave 3)**: write both findings into the studies' own `README.md`, extending their
+  existing `paired vos` table convention with a new `paired vom` (value of multistage) column, and
+  the cross-study comparison in both directions.
+
+**The plan critique returned REWORK for the sixth time in six phases**, 2 CRITICAL + 7 HIGH/MEDIUM
+findings, all applied before this plan set was considered ready:
+
+- **CRITICAL — both study directories were entirely untracked by git.** Every plan's own
+  "`study.json` is read-only" check (`git diff --quiet`) was a no-op against files `git ls-files`
+  didn't know about. Fixed: granular `.gitignore` re-inclusion (`study.json` + `README.md` tracked,
+  `results/` stays ignored), tracked baseline commit `14dc31f`.
+- **CRITICAL — `08-CONTEXT.md` contradicted every plan's own `files_forbidden`**, claiming Plan
+  08-04 would update `PROJECT.md` when `.planning/` is blocked everywhere. Corrected: the
+  orchestrator does that bookkeeping after Wave 3, as in every prior phase.
+- AGC banked-state regression check and bounded sigma-transfer check added to 08-01 as escalation
+  gates, not just verification steps.
+- Physics-sample floor (8-10 paths) pinned in 08-01, from Phase 5's own `n=2-3 gives no usable sd`
+  lesson.
+- The Phase 5 Wave-2 16-hour background-stall lesson injected directly into 08-02/08-03's context
+  and execution contract, rather than left for each agent to rediscover.
+- Two measurement-convention mismatches disclosed as explicit `must_haves`: `multistage_value.py`'s
+  sample sd vs the existing README pipeline's population sd (`statistics.pstdev`); and 08-02/08-03's
+  own paired `stochastic_mpc` baseline vs the existing README's `stochastic` row (different
+  pipelines, not guaranteed to match exactly).
+- 08-04 required to connect the finding to the manuscript's own two-stage-planner claims (or state
+  explicitly why the data is too weak to), and to state a null/negative result as a complete, valid
+  R10 answer rather than softening it toward a positive framing.
+- The `.gitignore` shared-file collision the Wave-2 concurrent-write pattern creates (both 08-02 and
+  08-03 needing to add their own negation line to the same file) was resolved by pre-adding both
+  lines ahead of dispatch and dropping `.gitignore` from both plans' `files_modified` — the same fix
+  Phase 5's Wave 2 needed for its own two artifact negations.
+
+All fixes verified programmatically: dependency graph is well-ordered (08-02/08-03 both depend only
+on 08-01, wave 2 < wave 3), and Wave 2's two plans now have fully disjoint `files_modified`.
+
+Committed as `110fe22`. Not yet executed — the user confirmed the plan breakdown itself ("dale") but
+has not yet given the go-ahead to run `/legion:build 8`.
+
 ## Next Action
-Two independent threads, either order:
-1. Run `/legion:review` to verify Phase 5: Value of multistage — the first number. Not yet done —
-   every other phase in this project went through review; Phase 5 has not.
-2. Run `/legion:plan 8` to decompose the reinstated Phase 8 (R10 — the off-take replication
-   rebuild) into plans.
+1. **Confirm with the user** whether to proceed straight to `/legion:build 8` given the volume of
+   critique fixes just applied, or re-run the plan critique once more first (this project's own
+   established discipline for high-REWORK-volume cycles).
+2. Independently, `/legion:review` for Phase 5 (Value of multistage) is still outstanding — every
+   other phase in this project went through review; Phase 5 has not.
 
 All five phases of Milestone 1 are executed. Phase 5's four plans, their evidence, and the
 Milestone 1 close are recorded in `.planning/phases/05-value-of-multistage/05-0{1,2,3,4}-SUMMARY.md`
 and the headline artifacts `outputs/planning/affine_rule_closed_loop_value.json` +
 `docs/affine_decision_rule_value.md`.
-
-**Phase 8 (R10) reinstated 2026-08-13** — see `PROJECT.md`'s Key Decisions and `ROADMAP.md`'s
-Milestone 3. Rebuild `studies/offtake_two_layer` and `studies/offtake_two_layer_agc` on
-`adaptive_mpc` at `L=1` (not the gate's `L=2` — Phase 5 found it loses in closed loop, p=2.1e-8)
-and report what the two-stage approximation was costing, on the studies themselves. Not yet
-planned — no `.planning/phases/08-*/` directory exists yet.
