@@ -1,0 +1,110 @@
+{
+  "study_id": "offtake_two_layer",
+  "name": "External replication: two-layer stochastic SHMPC under off-take agreements",
+  "project_id": "greenlight_led_bleiswijk",
+  "type": "stochastic_mpc",
+  "params": {
+    "horizon_days": 112,
+    "regime_length_days": 1,
+    "calibration_window_days": 30.0,
+    "base_temperature_c": 10.0,
+    "boiler_efficiency": 0.9,
+    "rated_heat_w_m2": 300.0,
+    "calibration_dt_s": 900.0,
+    "calibration_setpoints_c": [
+      16.0,
+      18.0,
+      20.0,
+      22.0,
+      18.0,
+      18.0
+    ],
+    "calibration_light_w_m2": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      60.0,
+      120.0
+    ],
+    "min_temperature_c": 16.0,
+    "max_temperature_c": 24.0,
+    "max_light_w_m2": 120.0,
+    "light_w_to_mol_m2_day": 0.2,
+    "max_co2_ppm": 400.0,
+    "electricity_price_per_kwh": 0.05,
+    "co2_price_per_kg": 0.08,
+    "spot_price_per_kg": 95.0,
+    "light_kwh_per_w": 0.024,
+    "co2_kg_per_ppm": 0.0001,
+    "cdd_required": 300.0,
+    "n_scenarios": 20,
+    "temperature_season_sigma_c": 2.0,
+    "temperature_ar1_rho": 0.7,
+    "solar_season_sigma": 0.35,
+    "gas_price_mean": 0.06,
+    "gas_price_sigma_log": 0.3,
+    "seed": 7,
+    "offtake": {
+      "first_delivery_day": 56,
+      "interval_days": 7,
+      "n_deliveries": 9,
+      "quantity_kg_m2": 0.045,
+      "price_per_kg": 95.0,
+      "shortfall_penalty_per_kg": 95.0,
+      "surplus_penalty_per_kg": 19.0,
+      "tolerance_fraction": 0.05
+    },
+    "n_realized_paths": 60,
+    "n_physics_paths": 24,
+    "calibration_windows": 2,
+    "forecast_skill_days": 10.0,
+    "forecast_day1_sigma_c": 1.0,
+    "objective": "cost_and_penalty",
+    "yield_response_lamp_levels": [
+      0.0,
+      24.0,
+      48.0,
+      72.0,
+      96.0,
+      120.0
+    ]
+  },
+  "metadata": {
+    "source": "Unpublished manuscript, reviewed privately: 'Two-layer stochastic model predictive control for greenhouse under off-take agreements and weather uncertainty'. Not part of this repository; parameters recorded in docs/external_paper_case_study_parameters.md",
+    "replication_of": "manuscript only (no code shipped); reimplemented from the equations",
+    "paper_case_study": {
+      "cultivation_area_m2": 62.5,
+      "cycle_days": 120,
+      "first_delivery_day": 60,
+      "interval_days": 7,
+      "n_deliveries": 9,
+      "quantity_kg_per_delivery": 31.25,
+      "quantity_kg_m2_per_delivery": 0.5,
+      "tolerance_fraction": 0.05,
+      "nominal_price_per_kg": 10.0,
+      "shortfall_penalty_per_kg": 10.0,
+      "surplus_penalty_per_kg": 2.0,
+      "electricity_price_peak_per_kwh": 0.55,
+      "electricity_price_offpeak_per_kwh": 0.05,
+      "co2_price_per_kg": 0.08,
+      "n_saa_scenarios": 20,
+      "n_out_of_sample_realizations": 150,
+      "claimed_gains_vs_deterministic": {
+        "electricity_cost": -0.1393,
+        "co2_cost": -0.2241,
+        "penalty": -0.2788,
+        "profit": 0.2098
+      }
+    },
+    "parameter_derivation": {
+      "horizon_days": "112, not the paper's 120: that is what the GreenLight LED Bleiswijk feed covers.",
+      "first_delivery_day": "56 = 50% of the horizon, the same fraction as the paper's day 60 of 120",
+      "quantity_kg_m2": "0.045/delivery -> 0.405 kg/m2, unchanged by the move to the concave response. Measured against the concave belief the largest sustainable equal-increment schedule is 0.05162 (bound by day 112), so 87% of it is 0.0449 -- the same number. Worth recording WHY: on this season the linear surrogate happened to get the CEILING right (0.463 against the concave 0.4646) while getting the SHAPE wrong. On the AGC season it did not (0.4262 against 0.7573, a factor of 1.78), which is why that study had to be re-sized and this one did not. Do not read the coincidence as evidence that the linear model was adequate here.",
+      "price_per_kg": "95, not the paper's 10: this repository's biomass state is a DRY-biomass proxy, so a fresh-weight price is not transferable. The level is set so resource cost is ~58% of contract income, matching the paper's balance (24.4+1.7 against 44.7 $/m2); it is the resource-to-penalty weighting, not the currency, that decides the comparison.",
+      "penalty_ratios": "shortfall/nominal = 1.0 and surplus/nominal = 0.2, exactly the paper's 10/10/2",
+      "electricity_price_per_kwh": "the paper's off-peak rate. Its Time-of-Use schedule still cannot be represented: the planner commits one setpoint per day, so it cannot see an intraday tariff even at daily replanning."
+    },
+    "rebuilt": "Rebuilt 2026-08-06 onto the same footing as studies/offtake_two_layer_agc so the two seasons can be compared: measured concave yield response, cost_and_penalty objective (the off-take formulation, no revenue term), daily replanning, 30-day calibration window, 60 macro / 24 physics paths. Only the SEASON now differs -- GreenLight 112 d with falling light against AGC 120 d with rising light."
+  }
+}
