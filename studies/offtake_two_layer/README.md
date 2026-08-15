@@ -88,21 +88,70 @@ comparison is the ratio between penalty and resource cost, not the currency.
 
 Run `results/20260806T053242Z/`, 60 surrogate paths and 24 full-physics paths.
 
-| | deterministic | stochastic | gain | paired `vos` | win rate |
-|---|---|---|---|---|---|
-| surrogate plant (n=60) | 10.419 | 12.387 | **+18.9 %** | +1.968 ± 0.111 (+17.7 σ) | 1.00 |
-| full physics (n=24) | 8.428 | 10.610 | **+25.9 %** | +2.182 ± 0.485 (+4.5 σ) | 0.92 |
+| | deterministic | stochastic | adaptive_mpc | gain | paired `vos` | paired `vom` | win rate |
+|---|---|---|---|---|---|---|---|
+| surrogate plant (n=60) | 10.419 | 12.387 | 11.138 | **+18.9 %** | +1.968 ± 0.111 (+17.7 σ) | +0.827 ± 0.086 (+9.6 σ) | 1.00 |
+| full physics (n=24) | 8.428 | 10.610 | 9.508 | **+25.9 %** | +2.182 ± 0.485 (+4.5 σ) | +1.016 ± 0.266 (+3.8 σ) | 0.92 |
 
 Both plants agree and both resolve.
+
+**`paired vom` — value of multistage** (`adaptive_mpc` minus `stochastic_mpc`, from
+`outputs/planning/offtake_two_layer_replication.json`, R10). `adaptive_mpc` carries an affine
+decision rule (`L=1` lookback, Phase 4) inside the LP; `stochastic_mpc` is the same two-stage
+program the rest of this table measures. Both plants resolve cleanly to a positive gain: **+8.0 %**
+of this run's own `stochastic_mpc` baseline on the surrogate plant, **+12.0 %** on physics — the
+physics figure is the *larger* of the two, same as `vos` above. `adaptive_mpc` won on 56 of 60
+surrogate paths (93 %) and 18 of 24 physics paths (75 %).
+
+**Two things do not carry over cleanly from the rest of this table and must not be spliced in by
+subtraction.** (1) The `adaptive_mpc` column and `paired vom` were measured by a *different*
+pipeline (`greenflux.studies.multistage_value`, `use_weather_process=True`) than the
+`deterministic`/`stochastic` columns and `paired vos` (`run_stochastic_mpc_study` /
+`monte_carlo_modes`, `use_weather_process=False` — the `study.json` default). `paired vom`'s own
+matched `stochastic_mpc` baseline is **10.311 ± 0.451 (surrogate, n=60) / 8.492 ± 0.860 (physics,
+n=24)** — a different figure from the 12.387 / 10.610 printed in the `stochastic` column above (about
+17 % lower on surrogate, 20 % lower on physics). Computing `adaptive_mpc − stochastic` from this
+table's own printed columns (e.g. 11.138 − 12.387) does **not** reproduce `paired vom`; the two
+pipelines draw weather differently.
+(2) `paired vom`'s `± se` is the **sample** standard deviation (`statistics.stdev`); `paired vos`'s
+`± se` above uses the **population** standard deviation (`statistics.pstdev`). The two differ by
+`sqrt(n/(n-1))` — about 0.8 % at n=60, 2.1 % at n=24 — small, but the two `±` figures in this table
+are not computed the same way.
+
+**Mode divergence.** On the surrogate plant, `adaptive_mpc` and `stochastic_mpc` committed a
+different season-long plan on all 60 of 60 paths (100 %) — never the same plan twice. This is not
+computable on the physics plant: `mpc_physics_sweep`'s process-pool boundary does not carry
+`weekly_setpoints` back, the same limitation already recorded for `mode_divergence` elsewhere in
+this project.
+
+**What this implies for the manuscript this study's contract and economics are drawn from** (see
+*Where this came from*, below): the manuscript's own reported result was produced by a two-stage
+program — a here-and-now commitment per replan, exactly `stochastic_mpc` here, not the affine,
+lookback-conditioned rule `adaptive_mpc` carries. `paired vom` measures what that two-stage
+restriction was costing on the manuscript's own instance (falling-light GreenLight season, this
+contract): **a further +8.0–12.0 % beyond the manuscript's own already-large stochastic-vs-
+deterministic gain**, resolved to 3.8–9.6 σ on both plants. This confirms, on a real measurement
+rather than an assumption, this study's own *Limitations* note that "the measured stochastic
+advantage is a lower bound on what an adaptive policy would extract" — it was a lower bound, and by
+a double-digit percentage on this instance.
 
 | plant | mode | margin | sd | worst | revenue | penalty | gas | electricity | P(miss) |
 |---|---|---|---|---|---|---|---|---|---|
 | surrogate | open_loop | 12.303 | 1.978 | 3.870 | 40.63 | 14.06 | 2.38 | 11.89 | 0.000 |
 | | deterministic | 10.419 | 3.501 | 1.623 | 37.00 | 13.81 | 3.76 | 9.01 | 0.032 |
 | | stochastic | 12.387 | 3.909 | 1.632 | 37.04 | 11.90 | 3.72 | 9.03 | 0.030 |
+| | adaptive_mpc | 11.138 | 3.114 | 3.079 | — | — | — | — | — |
 | physics | open_loop | 11.726 | 2.042 | 6.275 | 39.04 | 11.58 | 3.84 | 11.89 | 0.000 |
 | | deterministic | 8.428 | 4.042 | 0.365 | 36.38 | 12.70 | 4.95 | 10.31 | 0.074 |
 | | stochastic | 10.610 | 3.984 | 1.294 | 35.96 | 10.23 | 4.58 | 10.54 | 0.107 |
+| | adaptive_mpc | 9.508 | 3.193 | 2.056 | — | — | — | — | — |
+
+`adaptive_mpc`'s margin/sd/worst come from R10's own measurement
+(`outputs/planning/offtake_two_layer_replication.json`); its `—` cells are not zero, they are
+**not captured by that measurement's row schema**. `multistage_value.PairedRow` records margin
+only — no revenue/penalty/gas/electricity/P(miss) decomposition — so this row cannot be filled in
+without a materially separate re-solve pass outside R10's scope. Stated here rather than
+fabricated or interpolated from the `stochastic` row above.
 
 **The advantage is bought in the penalty column, not in production.** The two re-planners deliver
 almost identical revenue (35.96 against 36.38 on the physics plant) while the stochastic one pays
@@ -126,11 +175,24 @@ because it supports a claim.
 |---|---|---|
 | stochastic gain | +18.9 % / +25.9 % | +2.1 % / +4.1 % |
 | `value_of_feedback` | +0.08 / −1.12 | +12.0 / +13.2 |
+| `vom` (multistage gain, % of own baseline) | +8.0 % / +12.0 % | +12.5 % / −30.1 %† |
 
 An order of magnitude, from the season alone — and whether closed-loop control pays at all changes
 sign. The pair is **not factorial**: horizons differ (112 against 120 days, set by data coverage)
 and each contract is sized against its own season's ceiling, so the obligations differ in
 kilograms. Everything else is held fixed.
+
+**`vom` does not repeat `value_of_feedback`'s clean sign flip.** On the surrogate plant, `vom`
+agrees in sign and rough order of magnitude across both seasons (+8.0 % here, +12.5 % on the
+companion) — both well-powered, both positive, unlike `value_of_feedback`'s flip. On physics, the
+two studies **diverge**, but not by flipping sign cleanly: this study's physics `vom` is a clean,
+well-resolved win (+12.0 %, +3.8 σ, 95 % CI excludes zero); the companion's physics `vom` (marked
+† above) has a *negative* point estimate but a 95 % CI that includes zero — **not distinguishable
+from zero at its own n=24** (MDE=11.01 against a point estimate of −6.78). So this study answers
+R10 cleanly on both plants; the companion answers it cleanly on the surrogate plant and returns an
+honest null on physics, not a proven loss. See
+[`../offtake_two_layer_agc/`](../offtake_two_layer_agc/)'s own Results section for why: six of its
+24 physics paths carry large negative outliers that the other 18 do not share.
 
 ### Configuration history
 
