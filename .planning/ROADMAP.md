@@ -9,7 +9,7 @@
 - [x] Phase 5: Value of multistage — the first number
 - ~~Phase 6: SDDP~~ — **CUT** (Phases 1 and 2 closed both routes to a convex stage problem)
 - ~~Phase 7: Exact validation reference~~ — **CUT** (its second arm was SDDP)
-- [ ] Phase 8: Re-run the off-take studies — **REINSTATED 2026-08-13**, not yet planned
+- [x] Phase 8: Re-run the off-take studies — **REINSTATED 2026-08-13, EXECUTED 2026-08-15**
 
 ## Phase Details
 
@@ -183,7 +183,7 @@ runs `112 // 1 = 112` replans per path per mode, and the affine LP is strongly s
 computable, to check both approximations against.
 **Requirements**: R9 — closed as not-pursued
 
-### Phase 8: Re-run the off-take studies — **REINSTATED 2026-08-13**
+### Phase 8: Re-run the off-take studies — **REINSTATED 2026-08-13, EXECUTED 2026-08-15**
 > **CUT 2026-08-06 with Phase 6** (history kept, not deleted, per this repository's convention).
 > `.planning/PROJECT.md` named this phase's outcome the project's **Core Value**: the two off-take
 > studies and the external manuscript share the two-stage approximation, and rebuilding the
@@ -203,8 +203,13 @@ computable, to check both approximations against.
 planner (`adaptive_mpc`) instead of the two-stage `stochastic_mpc`, and report what the two-stage
 approximation was costing — on the studies themselves, not on Phase 5's separate controlled
 instance.
-**Requirements**: R10 (reinstated)
-**Status**: Not yet planned. Run `/legion:plan 8` (or the next open phase number) to decompose.
+**Requirements**: R10 (reinstated, answered)
+**Status**: **Complete, 2026-08-15.** 4/4 plans executed across 3 waves. `offtake_two_layer` beats
+on both plants (surrogate +8.0% p=1.06e-13 n=60; physics +12.0% p=8.90e-4 n=24);
+`offtake_two_layer_agc` beats on the surrogate plant (+12.5% p≈2e-9 n=60) and returns an honest,
+unresolved null on physics (95% CI includes zero, MDE=11.01) driven by a concentrated 6-of-24-path
+tail, not a proven loss. See `.planning/phases/08-offtake-replication-rebuild/08-0{1,2,3,4}-SUMMARY.md`,
+`outputs/planning/offtake_two_layer{,_agc}_replication.json`, and both studies' own `README.md`.
 
 ## Progress
 
@@ -217,11 +222,10 @@ instance.
 | 5 | 4 | 4 | Complete — verdict `AFFINE_VALUE_MEASURED` on both plants; Milestone 1 closed |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
 | ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
-| 8 | — | 0 | **Reinstated 2026-08-13** — not yet planned, run `/legion:plan 8` |
+| 8 | 4 | 4 | Complete, 2026-08-15 — R10 answered on both studies |
 
-**Live scope: 17 plans across Phases 1-5.** 17 complete (100 %). Milestone 1 closed 2026-08-13.
-Phase 8 reinstated the same day, on Phase 5's evidence; not yet decomposed into plans, so it is not
-counted in the 17 above.
+**Live scope: 21 plans across Phases 1-5 and 8.** 21 complete (100 %). Milestone 1 closed
+2026-08-13. Phase 8 (Milestone 3, R10) reinstated 2026-08-13 and executed 2026-08-15.
 
 ## Milestones
 
@@ -236,7 +240,8 @@ answered in advance (no-go, on convexity). R6 is answered: `AFFINE_VALUE_MEASURE
 n=65). See `outputs/planning/affine_rule_closed_loop_value.json` and
 `docs/affine_decision_rule_value.md`. R10 (the off-take replication rebuild, `PROJECT.md`'s Core
 Value) was **not delivered within this milestone** — it went with Phase 8 into the 2026-08-06 cut —
-but was **reinstated the same day this milestone closed**; see Milestone 3, below.
+but was **reinstated the same day this milestone closed, and answered 2026-08-15**; see
+Milestone 3, below.
 
 ### Milestone 2: A genuinely multistage planner — **CUT 2026-08-06, Phases 6-7 only**
 **Phases**: ~~6-7~~ *(narrowed 2026-08-13 — this milestone originally scoped Phases 6-8; Phase 8
@@ -253,10 +258,13 @@ validation reference, stay cut — that verdict is unaffected by the Phase 8 rei
 > argument: `outputs/planning/convexity_gate.json` and `outputs/planning/reformulation_gate.json`.
 **Status**: Cut (Phases 6-7 only; Phase 8 reinstated separately)
 
-### Milestone 3: R10 — the off-take replication rebuild — **reinstated 2026-08-13**
+### Milestone 3: R10 — the off-take replication rebuild — **reinstated 2026-08-13, closed 2026-08-15**
 **Phases**: 8
 **Goal**: Rebuild `studies/offtake_two_layer` and `studies/offtake_two_layer_agc` on the affine
 planner (`adaptive_mpc`), at `L=1` per Phase 5's own closed-loop finding, and report what the
 two-stage approximation was costing on the studies themselves — the "one axis on which this
 repository can say something the manuscript cannot" that `PROJECT.md` names as the Core Value.
-**Status**: Not yet planned. Run `/legion:plan 8` to decompose.
+**Status**: **Closed, 2026-08-15.** R10 answered: the two-stage approximation costs a real, positive
+amount everywhere the measurement resolves (3 of 4 study/plant cells), and the one cell that does
+not resolve (`offtake_two_layer_agc` physics) is reported as a genuine, honestly-stated open
+question rather than forced toward a conclusion. See `PROJECT.md`'s Answered section.

@@ -1,14 +1,15 @@
 # Project State
 
 ## Current Position
-- **Phase**: Milestone 1 (Phases 1-5) **complete, pending review**. Phase 8 (Phases 6-7 stay cut)
-  **planned 2026-08-14** — 4 plans across 3 waves, critique-reworked, not yet executed.
-- **Status**: All 5 phases of Milestone 1 executed. Verdict `AFFINE_VALUE_MEASURED` on both plants.
-  R10 reinstated on that evidence as Milestone 3 / Phase 8 — the off-take replication rebuild on
-  the affine planner. Phase 8 is now fully planned: `/legion:plan 8` produced 4 plans, the plan
-  critique returned REWORK (2 CRITICAL + 7 HIGH/MEDIUM findings), all applied. Awaiting go-ahead to
-  execute (`/legion:build 8`).
-- **Last Activity**: Phase 8 (R10) planned and critique-reworked (2026-08-14)
+- **Phase**: Milestone 1 (Phases 1-5) **complete, pending review**. Milestone 3 / Phase 8 (R10)
+  **executed and closed 2026-08-15** — 4/4 plans across 3 waves.
+- **Status**: All 5 phases of Milestone 1 executed. Phase 8 (R10, the project's Core Value) is now
+  also complete: both off-take studies rebuilt on `adaptive_mpc(L=1)` and measured against their
+  own `stochastic_mpc` two-stage baseline, at native n, on both plants. `offtake_two_layer` beats
+  on both plants; `offtake_two_layer_agc` beats on surrogate and returns an honest, unresolved null
+  on physics. Findings are written into both studies' own `README.md` and into `PROJECT.md`'s
+  Answered section. Only remaining open thread: Phase 5's own `/legion:review` was never run.
+- **Last Activity**: Phase 8 (R10) executed end-to-end and closed (2026-08-15)
 
 ## Phase 5 complete — Milestone 1 closed (2026-08-13)
 
@@ -377,15 +378,66 @@ findings, all applied before this plan set was considered ready:
 All fixes verified programmatically: dependency graph is well-ordered (08-02/08-03 both depend only
 on 08-01, wave 2 < wave 3), and Wave 2's two plans now have fully disjoint `files_modified`.
 
-Committed as `110fe22`. Not yet executed — the user confirmed the plan breakdown itself ("dale") but
-has not yet given the go-ahead to run `/legion:build 8`.
+Committed as `110fe22`. Executed 2026-08-15 — see the next section.
+
+## Phase 8 complete — R10 answered (2026-08-15)
+
+**All 4 plans executed across 3 waves** (Wave 2's two plans ran concurrently, same shape as Phase
+5's Wave 2). Commits `e1b6297` (08-01), `a694546` (08-03), `e1dc7e4` (08-02), `78aed7b` (08-04).
+
+**08-01 (Wave 1).** Verified `multistage_value.py` against both real instances with zero
+modifications needed. Both critique-driven escalation gates cleared: the AGC banked-state check
+(bit-identical trajectories, ruling out a recurrence of the study's own documented −289-margin
+2026-08-05 incident) and the bounded `L=1`-vs-`L=2` sigma check (both studies agreed in direction
+with Phase 5's finding at their own shipped `sigma=2.0`). The dual-instance pilot returned
+**UNDERPOWERED on both studies' physics arm** (n=10 physics gives a real, informative sd this
+time — not Phase 5's own n=2-3 under-sample — but required n for 20% relative precision is 830-932
+physics paths, far outside this phase's budget). Recommendation carried forward: run at native n
+anyway and report the honest precision — a null is a valid R10 answer. Also found and mitigated: a
+real, deterministic, uncaught `cvxpy.error.SolverError` on one AGC path at `L=2` (not the `L=1`
+design lookback) — never fired again across 40 pilot paths or either Wave-2 native run.
+
+**08-02 (Wave 2) — `offtake_two_layer`.** Clean win on both plants: surrogate +0.8271 (+8.02%,
+n=60, p=1.06e-13), physics +1.0160 (+11.96%, n=24, p=8.90e-4). Physics moved from the pilot's own
+"indistinguishable" at n=10 to a clean "beats" at native n=24 — the extended sample resolved a
+genuinely underpowered pilot.
+
+**08-03 (Wave 2, concurrent) — `offtake_two_layer_agc`.** Surrogate beats (+3.4286, +12.46%, n=60,
+p≈2e-9); physics is a genuine, honestly-reported null (−6.7766, 95% CI [−14.56, +1.01] includes
+zero, MDE=11.01, n=24) — not a proven loss. The negative point estimate is concentrated in 6 of 24
+paths (25%) with large outliers (worst −77.12), all `solve_status=optimal` on both arms — not a
+solver artifact; the other 18 paths sum mildly positive, agreeing with the surrogate's direction.
+This agent was interrupted once by a transient server-side API error mid-run (no data lost, resumed
+from checkpoint) — see Process note below.
+
+**08-04 (Wave 3).** Both findings written into the studies' own `README.md`, extending the existing
+`paired vos` table convention with a new `paired vom` column, both required disclosures (sample-sd
+vs population-sd SE convention; each measurement's own paired baseline vs the existing `stochastic`
+column's different pipeline), a mechanism paragraph per study, and the cross-study "Against the
+companion study" comparison in both directions (agrees on the surrogate plant across both seasons,
+diverges on physics — one clean win, one honest null).
+
+**R10's headline, in `PROJECT.md`'s Answered section now**: the two-stage approximation this
+project set out to measure the cost of is real and positive everywhere it resolves (3 of 4
+study/plant cells), and the one cell that does not resolve is reported as an open question, not
+smoothed into a claim the data doesn't support.
+
+**Process note.** Three separate agents in this wave individually ended their own turn assuming
+external resumption after launching background compute — the exact Phase 5 Wave-2 stall pattern,
+despite the plan's own context explicitly warning about it. Each was caught (by checking process
+state on disk, confirming real work was in flight, not idle) and resumed via `SendMessage` with an
+explicit "block within this turn, do not hand back control" instruction; none lost checkpointed
+work. This is now three-for-three across two phases — worth encoding as a stronger constraint in
+future dispatch prompts (e.g. requiring the agent's own final message to include a completion
+timestamp check) rather than relying on the warning alone.
 
 ## Next Action
-1. **Confirm with the user** whether to proceed straight to `/legion:build 8` given the volume of
-   critique fixes just applied, or re-run the plan critique once more first (this project's own
-   established discipline for high-REWORK-volume cycles).
-2. Independently, `/legion:review` for Phase 5 (Value of multistage) is still outstanding — every
-   other phase in this project went through review; Phase 5 has not.
+1. `/legion:review` for Phase 5 (Value of multistage) is still outstanding — every other phase in
+   this project went through review; Phase 5 has not. Phase 8 was executed without a `/legion:review`
+   pass of its own (not requested); its four plans' own verification commands all passed and were
+   independently re-run and confirmed by the orchestrator before each commit.
+2. No further requirements remain Active in `PROJECT.md` — R1 through R11 are all Answered, Cut, or
+   Out of Scope. The project's stated Core Value (R10) is delivered.
 
 All five phases of Milestone 1 are executed. Phase 5's four plans, their evidence, and the
 Milestone 1 close are recorded in `.planning/phases/05-value-of-multistage/05-0{1,2,3,4}-SUMMARY.md`

@@ -29,16 +29,33 @@ obligation under weather uncertainty.
 (None yet — ship to validate)
 
 ### Active
-- R10 *(reinstated 2026-08-13)*: Re-run `studies/offtake_two_layer` and
-  `studies/offtake_two_layer_agc` on the affine planner (`adaptive_mpc`, `affine_lookback_regimes`
-  set from the reinstatement's own evidence — Phase 5 measured `L=1` beating the gate's `L=2` pick
-  in closed loop, so this is not inherited unexamined) and report what the two-stage approximation
-  was costing, on the studies themselves rather than on Phase 5's separate controlled instance.
-  This is the Core Value: R6 measured that the mechanism is worth something, on one instance built
-  for the purpose; R10 is the replication that lets the repository say something about the
-  manuscript's own undeclared approximation.
+(None — R10 answered, Phase 8, 2026-08-15. See Answered, below.)
 ### Answered
 
+- **R10 — answered, Phase 8 (2026-08-15). The Core Value.** Re-ran both off-take studies on
+  `adaptive_mpc(L=1)` vs `stochastic_mpc`, at each study's own real configuration (own horizon,
+  own weather forcing, own contract), at native n (60 surrogate, 24 physics). The two-stage
+  approximation costs a real, positive amount everywhere the measurement resolves:
+  `offtake_two_layer` +8.0% (t, p=1.06e-13, n=60) surrogate / +12.0% (p=8.90e-4, n=24) physics —
+  both plants beat; `offtake_two_layer_agc` +12.5% (p≈2e-9, n=60) surrogate — beats — but physics
+  is a genuine, honestly-reported null (95% CI [−14.56, +1.01] includes zero, MDE=11.01 against a
+  point estimate of −6.78, not distinguishable from zero at n=24 — not a proven loss). The AGC
+  physics null is not spread evenly: 6 of 24 paths (25%) carry large negative outliers (worst
+  −77.12), all `solve_status=optimal` on both arms, not a solver artifact; the other 18 paths sum
+  mildly positive, agreeing with the surrogate's direction — a live, unresolved tail-risk question
+  this measurement could not settle at this n. Two escalation gates ran ahead of the native
+  measurement and both cleared: the AGC-instance banked-state regression check (bit-identical
+  trajectories, ruling out a recurrence of the study's own documented −289-margin 2026-08-05
+  incident) and a bounded `L=1`-vs-`L=2` sigma-transfer check on both studies at their own shipped
+  `temperature_season_sigma_c=2.0` (both agreed in direction with Phase 5's finding). Both
+  disclosures the plan critique required are recorded in both studies' own `README.md` beside the
+  new numbers: `multistage_value.py`'s sample-sd SE convention differs from the existing `paired
+  vos` figures' population-sd convention, and each measurement's own paired `stochastic_mpc`
+  baseline is not the same figure as the existing `stochastic` column (different pipeline/sampler)
+  — neither pair should be reconciled by subtraction. Evidence:
+  `outputs/planning/offtake_two_layer_replication.json`,
+  `outputs/planning/offtake_two_layer_agc_replication.json`, and both studies' own `README.md`
+  `## Results` sections.
 - **R2/R3 — answered, Phase 3 (2026-08-06 through 2026-08-07).** A stagewise, forward-samplable
   weather process built with the season-level factor separated from the stagewise-independent
   component; each one's share of the spread measured. See `outputs/planning/weather_process.json`.
@@ -75,11 +92,11 @@ obligation under weather uncertainty.
 - ~~R9: A short-horizon exact scenario tree as validation reference for both methods.~~ Its second
   arm was SDDP; scoring the affine policy alone against an exact tree is a self-contained follow-up
   if an absolute optimality gap is ever wanted.
-- ~~R10~~ **Reinstated 2026-08-13 — moved back to Active.** Was cut 2026-08-06 with the note
-  "R10 stays deliverable on the affine planner with no SDDP — recorded so reinstating it is a
-  decision, not an excavation." Phase 5 (2026-08-13) supplied the precondition that note was
-  waiting on: `AFFINE_VALUE_MEASURED` on both plants, and the finding that `L=1`, not the gate's
-  `L=2`, is the lookback to carry into the rebuild. See Active, above.
+- ~~R10~~ **Reinstated 2026-08-13, answered 2026-08-15 — see Answered, above.** Was cut 2026-08-06
+  with the note "R10 stays deliverable on the affine planner with no SDDP — recorded so
+  reinstating it is a decision, not an excavation." Phase 5 (2026-08-13) supplied the precondition
+  that note was waiting on: `AFFINE_VALUE_MEASURED` on both plants, and the finding that `L=1`, not
+  the gate's `L=2`, is the lookback to carry into the rebuild. Phase 8 (2026-08-15) executed it.
 
 > **Note carried into R4/R6, and now into R10 unchanged**: if the per-day surrogate is ever adopted
 > in any arm, the R10 rebuild must score a third arm (`stochastic_mpc` on the per-day form), or the
@@ -115,8 +132,8 @@ obligation under weather uncertainty.
 | Reformulation before re-scoping | The non-convexity enters only through `f_t(L)`; biomass-only was convex on every probe. Worth one short phase to learn whether SDDP dies on the transition or on this particular transition | **Answered, 2026-08-06.** It dies on the transition, not on that particular one: the per-day response is non-concave on 19/112 measured days (control 0/112). Both routes to a convex stage problem are closed. Evidence: `outputs/planning/reformulation_gate.json` |
 | Affine decision rules before SDDP | Gives a lower bound on the value of going multistage in days rather than weeks; if affine captures most of the gap, SDDP stops being justified and the project ends early with a defensible answer | **Vindicated by a route it did not anticipate, 2026-08-06.** SDDP was ruled out by convexity before affine rules could measure the gap. Ordering affine-first cost nothing and saved the SDDP investment entirely — Phases 6-8 cut |
 | End after Phase 5, affine-only | User decision on the R1 and R11 verdicts. The project delivers a measured value of affine decision rules plus a reproducible account of why the harder method was not justified | **Applied 2026-08-06.** Phases 6-8 cut, recorded not deleted. R10 (the Core Value) goes with Phase 8 but stays deliverable on the affine planner |
-| Reinstate R10 after Phase 5 | Phase 5 (2026-08-13) supplied the precondition the 2026-08-06 cut named: `AFFINE_VALUE_MEASURED` on both plants, plus the finding that `L=1` beats the gate's `L=2` in closed loop, so the rebuild is not carried forward on an unexamined lookback. Milestone 1's SDDP-based scope (Phases 6-7) stays cut — this reinstates only Phase 8, on the affine planner | **Applied 2026-08-13.** R10 moved back to Active. Phase 8 un-cut in `ROADMAP.md`, planned via `/legion:plan` |
-| Keep the two-stage planner as baseline | It is the measuring stick for R6 | Pending |
+| Reinstate R10 after Phase 5 | Phase 5 (2026-08-13) supplied the precondition the 2026-08-06 cut named: `AFFINE_VALUE_MEASURED` on both plants, plus the finding that `L=1` beats the gate's `L=2` in closed loop, so the rebuild is not carried forward on an unexamined lookback. Milestone 1's SDDP-based scope (Phases 6-7) stays cut — this reinstates only Phase 8, on the affine planner | **Applied 2026-08-13, executed 2026-08-15.** R10 answered — see Answered, above. `offtake_two_layer` beats on both plants; `offtake_two_layer_agc` beats on surrogate, physics returns an honest null (95% CI includes zero) |
+| Keep the two-stage planner as baseline | It is the measuring stick for R6 | **Held throughout R10's own measurement** — both studies' `stochastic_mpc` two-stage arm is unchanged and remains the baseline `paired vom` is measured against |
 | Scenario tree as validation reference only | Exact but exponential in stages; infeasible at 112–120 daily stages | **Moot 2026-08-06** — Phase 7 cut with SDDP; the tree's second arm no longer exists |
 | Season factor representation decided by measurement | Belief-state is more faithful, Markov regimes are simpler and standard; the choice is empirical | Pending |
 | Design source | `.planning/explorations/2026-08-06-multistage-stochastic-planner-design.md` | Used |
