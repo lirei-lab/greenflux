@@ -1,15 +1,19 @@
 # Project State
 
 ## Current Position
-- **Phase**: Milestone 1 (Phases 1-5) **complete, pending review**. Milestone 3 / Phase 8 (R10)
-  **executed and closed 2026-08-15** — 4/4 plans across 3 waves.
-- **Status**: All 5 phases of Milestone 1 executed. Phase 8 (R10, the project's Core Value) is now
-  also complete: both off-take studies rebuilt on `adaptive_mpc(L=1)` and measured against their
-  own `stochastic_mpc` two-stage baseline, at native n, on both plants. `offtake_two_layer` beats
-  on both plants; `offtake_two_layer_agc` beats on surrogate and returns an honest, unresolved null
-  on physics. Findings are written into both studies' own `README.md` and into `PROJECT.md`'s
-  Answered section. Only remaining open thread: Phase 5's own `/legion:review` was never run.
-- **Last Activity**: Phase 8 (R10) executed end-to-end and closed (2026-08-15)
+- **Phase**: Milestone 1 (Phases 1-5) **complete, review passed**. Milestone 3 / Phase 8 (R10)
+  **executed and closed 2026-08-15** — 4/4 plans across 3 waves. All work in this project is now
+  either Answered/delivered or Cut — nothing Active, nothing unreviewed.
+- **Status**: All 5 phases of Milestone 1 executed AND reviewed (Phase 5's review, the one gap left
+  after Phase 8's execution, passed 2026-08-15 — 1 cycle, 0 blockers, 3 low-severity fixes applied,
+  3 further warnings on frozen artifacts/scripts consciously accepted and recorded; see
+  `.planning/phases/05-value-of-multistage/05-REVIEW.md`). Phase 8 (R10, the project's Core Value)
+  is complete: both off-take studies rebuilt on `adaptive_mpc(L=1)` and measured against their own
+  `stochastic_mpc` two-stage baseline, at native n, on both plants. `offtake_two_layer` beats on
+  both plants; `offtake_two_layer_agc` beats on surrogate and returns an honest, unresolved null on
+  physics. Findings are written into both studies' own `README.md` and into `PROJECT.md`'s Answered
+  section.
+- **Last Activity**: Phase 5 review passed, 1 cycle (2026-08-15)
 
 ## Phase 5 complete — Milestone 1 closed (2026-08-13)
 
@@ -432,12 +436,13 @@ future dispatch prompts (e.g. requiring the agent's own final message to include
 timestamp check) rather than relying on the warning alone.
 
 ## Next Action
-1. `/legion:review` for Phase 5 (Value of multistage) is still outstanding — every other phase in
-   this project went through review; Phase 5 has not. Phase 8 was executed without a `/legion:review`
-   pass of its own (not requested); its four plans' own verification commands all passed and were
-   independently re-run and confirmed by the orchestrator before each commit.
-2. No further requirements remain Active in `PROJECT.md` — R1 through R11 are all Answered, Cut, or
-   Out of Scope. The project's stated Core Value (R10) is delivered.
+None outstanding. Phase 5's review (the one gap left after Phase 8's execution) passed 2026-08-15.
+Phase 8 was executed without a separate `/legion:review` pass of its own (not requested); its four
+plans' own verification commands all passed and were independently re-run and confirmed by the
+orchestrator before each commit. No requirements remain Active in `PROJECT.md` — R1 through R11 are
+all Answered, Cut, or Out of Scope, and the project's stated Core Value (R10) is delivered. The
+9 unpushed local commits from Phase 8 (plus 2 more from this review cycle) have not been pushed to
+`origin/main` — that is a user decision, not yet made.
 
 All five phases of Milestone 1 are executed. Phase 5's four plans, their evidence, and the
 Milestone 1 close are recorded in `.planning/phases/05-value-of-multistage/05-0{1,2,3,4}-SUMMARY.md`

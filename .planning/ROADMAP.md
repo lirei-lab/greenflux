@@ -139,6 +139,12 @@ across all four sensitivity sigmas at `L=2` with a shared baseline; an `L=2` vs 
 EVPI/VSS headroom throughout. ≈16-19 h. The first draft's basis was wrong by ~30×: the closed loop
 runs `112 // 1 = 112` replans per path per mode, and the affine LP is strongly superlinear in
 `n_regimes` — measured 91 s / 339 s / 3319 s per path for two-stage / `L=2` / `L=None`.
+**Review**: **PASSED, 1 cycle (2026-08-15).** Three-reviewer dynamic panel (evidence/QA,
+statistical validity, code architecture) — zero blockers; every headline claim independently
+recomputed from raw data, not just re-read from summaries. 3 low-severity fixes applied (a
+verification-command JSON-key bug, a test-count documentation error, missing type hints on
+`make_macro_step_week`); 3 further warnings on frozen artifacts/scripts consciously accepted, not
+fixed, and recorded as open items. See `.planning/phases/05-value-of-multistage/05-REVIEW.md`.
 
 ### Phase 6: SDDP — **CUT**
 > **CUT 2026-08-06 by user decision, on the evidence of Phases 1 and 2.** Retained rather than
@@ -234,8 +240,9 @@ tail, not a proven loss. See `.planning/phases/08-offtake-replication-rebuild/08
 **Goal**: Settle the convexity gate, resolve the stage-transition reformulation it forced, build the
 stagewise weather process and affine decision rules, and produce the first measured value of going
 multistage — with an explicit go/no-go on SDDP.
-**Status**: **Closed, 2026-08-13.** All five phases complete. The go/no-go on SDDP was
-answered in advance (no-go, on convexity). R6 is answered: `AFFINE_VALUE_MEASURED` on both plants
+**Status**: **Closed, 2026-08-13; Phase 5's own review passed 2026-08-15.** All five phases
+complete. The go/no-go on SDDP was answered in advance (no-go, on convexity). R6 is answered:
+`AFFINE_VALUE_MEASURED` on both plants
 — surrogate mean +0.6050 (t=10.32, p=3.2e-11, n=30), physics mean +1.0492 (t=15.41, p=3.19e-23,
 n=65). See `outputs/planning/affine_rule_closed_loop_value.json` and
 `docs/affine_decision_rule_value.md`. R10 (the off-take replication rebuild, `PROJECT.md`'s Core
