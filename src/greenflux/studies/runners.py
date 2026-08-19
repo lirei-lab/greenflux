@@ -13,9 +13,14 @@ from greenflux.analysis.anomaly.classify import classify_anomaly
 from greenflux.analysis.anomaly.detectors import cusum_first_alarm
 from greenflux.analysis.anomaly.faults import SensorDrift
 from greenflux.analysis.anomaly.residuals import build_residuals
-from greenflux.analysis.planning_surrogate import MacroObservation, fit_macro_coefficients
+from greenflux.analysis.planning_surrogate import (
+    MacroCoefficients,
+    MacroObservation,
+    fit_macro_coefficients,
+)
 from greenflux.analysis.scenarios import (
     PeriodWeather,
+    PlanningScenario,
     aggregate_weather_to_periods,
     blend_forecast_center,
     estimate_weather_variability,
@@ -25,6 +30,7 @@ from greenflux.analysis.macro_plant import (
     macro_week_outcome,
     macro_yield_gain_from_response,
 )
+from greenflux.analysis.yield_response import DailyYieldResponse
 from greenflux.analysis.receding_horizon import (
     MODES,
     MonteCarloResult,
@@ -528,10 +534,10 @@ def _attach_surrogate_bias(result: dict, physics: dict) -> None:
 
 def make_macro_step_week(
     *,
-    path,
+    path: PlanningScenario,
     p: PlanningStudyParams,
-    coefficients,
-    yield_response=None,
+    coefficients: MacroCoefficients,
+    yield_response: DailyYieldResponse | None = None,
 ) -> Callable[[object, WeekSetpoints, int], StepOutcome]:
     """Build the macro-surrogate ``step_week`` plant for ONE realized path.
 

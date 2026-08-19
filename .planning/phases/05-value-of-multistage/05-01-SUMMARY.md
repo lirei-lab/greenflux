@@ -122,7 +122,8 @@ ROADMAP criterion 3 needs. Cost ≈ 0.63 CPU-path h surrogate (measured) + ≈ 4
   invariants, each mutation-verified: single shared draw (forked sampler refused by name), 
   `use_weather_process=True` enforced, one row schema across plants, typed margins with cross-unit
   refusal, sample-sd SE computed locally, non-optimal replans excluded, degenerate samples labelled.
-- **`tests/test_multistage_value.py`** — 43 tests, including the macro-plant digest that
+- **`tests/test_multistage_value.py`** — 40 tests (43 combined with `tests/test_architecture.py`,
+  per the Verification section below), including the macro-plant digest that
   `_mpc_monte_carlo` never had. `_mpc_monte_carlo` had **zero coverage** in the 1020-test suite; the
   `week == 0 → banked.reset()` guard, whose removal silently starves every mode after the first, was
   protected by nothing. Deleting it now fails the suite.
