@@ -216,6 +216,12 @@ on both plants (surrogate +8.0% p=1.06e-13 n=60; physics +12.0% p=8.90e-4 n=24);
 unresolved null on physics (95% CI includes zero, MDE=11.01) driven by a concentrated 6-of-24-path
 tail, not a proven loss. See `.planning/phases/08-offtake-replication-rebuild/08-0{1,2,3,4}-SUMMARY.md`,
 `outputs/planning/offtake_two_layer{,_agc}_replication.json`, and both studies' own `README.md`.
+**Review**: **PASSED, 1 cycle (2026-08-15).** Same three-reviewer dynamic panel as Phase 5 —
+zero blockers; every headline R10 claim independently re-derived from raw data. 5 low-severity
+fixes applied (a cache-validation gap reported by two reviewers, an under-disclosed mode-divergence
+caveat, a latent status-flag bug, a schema-drift bug, dead imports); 6 further items on frozen
+artifacts/scripts consciously accepted, not fixed. See
+`.planning/phases/08-offtake-replication-rebuild/08-REVIEW.md`.
 
 ## Progress
 
@@ -228,7 +234,7 @@ tail, not a proven loss. See `.planning/phases/08-offtake-replication-rebuild/08
 | 5 | 4 | 4 | Complete — verdict `AFFINE_VALUE_MEASURED` on both plants; Milestone 1 closed |
 | ~~6~~ | ~~6~~ | 0 | **CUT** — no convex stage problem exists |
 | ~~7~~ | ~~2~~ | 0 | **CUT** — second arm was SDDP |
-| 8 | 4 | 4 | Complete, 2026-08-15 — R10 answered on both studies |
+| 8 | 4 | 4 | Complete, 2026-08-15 — R10 answered on both studies; review passed same day |
 
 **Live scope: 21 plans across Phases 1-5 and 8.** 21 complete (100 %). Milestone 1 closed
 2026-08-13. Phase 8 (Milestone 3, R10) reinstated 2026-08-13 and executed 2026-08-15.
