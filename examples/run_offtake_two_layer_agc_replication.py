@@ -77,7 +77,6 @@ from pathlib import Path
 from greenflux.studies.multistage_value import (
     PHYSICS_DIVERGENCE_NOTE,
     PairedRow,
-    ci95_half_width,
     measure_paired_difference,
     minimum_detectable_effect,
     paired_statistics,
@@ -510,9 +509,14 @@ def _contract_structure(study: dict) -> dict:
         "quantity_kg_m2_per_delivery": offtake["quantity_kg_m2"],
         "total_contracted_kg_m2": offtake["n_deliveries"] * offtake["quantity_kg_m2"],
         "price_per_kg": offtake["price_per_kg"],
+        "shortfall_penalty_per_kg": offtake["shortfall_penalty_per_kg"],
+        "surplus_penalty_per_kg": offtake["surplus_penalty_per_kg"],
+        "tolerance_fraction": offtake["tolerance_fraction"],
         "temperature_season_sigma_c": params["temperature_season_sigma_c"],
         "n_realized_paths": params["n_realized_paths"],
         "n_physics_paths": params["n_physics_paths"],
+        "cdd_required": params["cdd_required"],
+        "max_co2_ppm": params["max_co2_ppm"],
     }
 
 

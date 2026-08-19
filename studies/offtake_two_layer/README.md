@@ -119,10 +119,14 @@ pipelines draw weather differently.
 are not computed the same way.
 
 **Mode divergence.** On the surrogate plant, `adaptive_mpc` and `stochastic_mpc` committed a
-different season-long plan on all 60 of 60 paths (100 %) — never the same plan twice. This is not
-computable on the physics plant: `mpc_physics_sweep`'s process-pool boundary does not carry
-`weekly_setpoints` back, the same limitation already recorded for `mode_divergence` elsewhere in
-this project.
+different season-long plan on all 60 of 60 paths (100 %) — never the same plan twice. This is a
+coarse whole-season, any-week boolean (did any regime's setpoints differ at all, to 6 decimal
+places), not a magnitude — given the affine rule structurally modifies the LP, a value near 100 %
+is close to mechanically expected and does not by itself say the differences are large or
+economically meaningful on every path (some paths' paired margins differ by only hundredths of a
+unit). This is not computable on the physics plant: `mpc_physics_sweep`'s process-pool boundary
+does not carry `weekly_setpoints` back, the same limitation already recorded for `mode_divergence`
+elsewhere in this project.
 
 **What this implies for the manuscript this study's contract and economics are drawn from** (see
 *Where this came from*, below): the manuscript's own reported result was produced by a two-stage

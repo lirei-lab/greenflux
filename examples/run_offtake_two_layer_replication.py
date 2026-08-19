@@ -73,7 +73,6 @@ from pathlib import Path
 from greenflux.studies.multistage_value import (
     PHYSICS_DIVERGENCE_NOTE,
     PairedRow,
-    ci95_half_width,
     measure_paired_difference,
     minimum_detectable_effect,
     paired_statistics,
@@ -507,7 +506,11 @@ def _plant_block(
     present_indices = sorted(i for i in rows_map if 0 <= i < native_n)
     rows = [_row_from_mapping(rows_map[i]) for i in present_indices]
     crashes = [crashes_map[i] for i in sorted(crashes_map) if 0 <= i < native_n]
-    complete = len(present_indices) == native_n and present_indices == list(range(native_n))
+    # A path can legitimately land as a crashed/excluded row (the resilient runner's own
+    # isolation path) without ever landing in present_indices -- counting only present_indices
+    # would report complete=False forever once that happens, even though the run reached its
+    # correct terminal state. Mirrors the AGC sibling script's `len(rows) + len(crashes) >= native_n`.
+    complete = len(present_indices) + len(crashes) >= native_n
 
     stats = paired_statistics(rows, exclude_non_optimal=True) if rows else None
     retained_rows = [r for r in rows if r.all_replans_optimal]
@@ -635,6 +638,17 @@ def main(argv=None) -> int:
         )
     context = pickle.loads(PLANT_CONTEXT_CACHE.read_bytes())
     p_native = PlanningStudyParams.from_mapping(context.params_mapping)
+    if p_native.temperature_season_sigma_c != SIGMA_C:
+        raise SystemExit(
+            f"expected sigma={SIGMA_C}, cached context has {p_native.temperature_season_sigma_c} "
+            "-- the cache under PLANT_CONTEXT_CACHE may belong to a different study or a stale "
+            "study.json; rebuild it via Plan 08-01's pilot before trusting this run."
+        )
+    if p_native.horizon_days != study["params"]["horizon_days"]:
+        raise SystemExit(
+            f"expected horizon_days={study['params']['horizon_days']} (from study.json), cached "
+            f"context has {p_native.horizon_days} -- same staleness risk as the sigma check above."
+        )
     native_n = {"surrogate": p_native.n_realized_paths, "physics": p_native.n_physics_paths}
 
     OWN_ROWS_DIR.mkdir(parents=True, exist_ok=True)

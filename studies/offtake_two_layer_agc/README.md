@@ -92,8 +92,10 @@ the **sample** sd (`statistics.stdev`);
 2.1 % at n=24.
 
 **Mode divergence.** Surrogate: `adaptive_mpc` and `stochastic_mpc` committed a different
-season-long plan on all 60 of 60 paths (100 %). Not computable on physics — same process-pool
-limitation as the companion study.
+season-long plan on all 60 of 60 paths (100 %). This is a coarse whole-season, any-week boolean,
+not a magnitude — see the companion study's own Results section for why a value near 100 % is
+close to mechanically expected here and does not by itself say the differences are large on every
+path. Not computable on physics — same process-pool limitation as the companion study.
 
 **What this implies for the manuscript this facility and cycle are drawn from** (see *Where this
 came from*, below): the manuscript's reported result was produced by a two-stage program, exactly

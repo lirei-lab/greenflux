@@ -7,18 +7,23 @@
     "note": "checked directly against this instance's own cached PlantContext.coefficients, not inferred; matches Plan 08-01's own finding for this study."
   },
   "contract_structure": {
+    "cdd_required": 300.0,
     "first_delivery_day": 60,
     "forcing_source": "agc:Reference",
     "horizon_days": 120,
     "interval_days": 7,
+    "max_co2_ppm": 400.0,
     "n_deliveries": 9,
     "n_physics_paths": 24,
     "n_realized_paths": 60,
     "price_per_kg": 95.0,
     "quantity_kg_m2_per_delivery": 0.0732,
     "regime_length_days": 1,
+    "shortfall_penalty_per_kg": 95.0,
     "start_day_offset": 0,
+    "surplus_penalty_per_kg": 19.0,
     "temperature_season_sigma_c": 2.0,
+    "tolerance_fraction": 0.05,
     "total_contracted_kg_m2": 0.6588
   },
   "forcing_source": "agc:Reference",
@@ -797,15 +802,15 @@
   "plan": "08-03 -- offtake_two_layer_agc R10 measurement",
   "provenance": {
     "code_sha256": {
-      "examples/run_offtake_two_layer_agc_replication.py": "9be9a495f90749ae9baac1d8b43435901ad580d3cf813b877fa320e32316fcba",
+      "examples/run_offtake_two_layer_agc_replication.py": "113a19972b1b4f61d02e2f935c521bd87aebbf959b6d9b2640437f31ce26a04c",
       "src/greenflux/studies/mpc_physics_sweep.py": "cd2fe7a85c60ac2fa8d8d59faf8186a58c1c20613c5d8b08f931024c6e46980c",
       "src/greenflux/studies/multistage_value.py": "606c6b5bd575ba2388bf5e96075a64446aa7a9c2ee4178e103426199734a86c3",
       "src/greenflux/studies/planning_common.py": "8162bc1597e9c3225ff1f892a33bca5d735b97a9402766f2b060cc6b9781f5bb",
-      "src/greenflux/studies/runners.py": "72aa1243d5b153c6c4eac9d94d21591b2c13e350f2b85f90e7ed048a933d0c44"
+      "src/greenflux/studies/runners.py": "0efc7c8de59101b9d294590ffccec75181f9f8de9e10d3699ce47f7b27701672"
     },
     "cpu_count": 16,
     "cvxpy_version": "1.9.2",
-    "git_commit": "e1b62979e3ccb37984aa49e069c902118ace560e",
+    "git_commit": "ec26528ef0a19dff15a4d2cef0e3389c64bccc63",
     "git_dirty": true,
     "installed_solvers": [
       "CLARABEL",
@@ -17125,7 +17130,7 @@
   "temperature_season_sigma_c": 2.0,
   "timing_s": {
     "run_log": {},
-    "total_this_invocation": 0.6113701006397605
+    "total_this_invocation": 0.6013757074251771
   },
   "use_weather_process": true
 }

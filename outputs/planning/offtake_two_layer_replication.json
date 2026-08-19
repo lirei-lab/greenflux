@@ -812,16 +812,16 @@
   "plan": "08-02 -- offtake_two_layer R10 measurement",
   "provenance": {
     "code_sha256": {
-      "examples/run_offtake_two_layer_replication.py": "6a82d1cfa1dbb523e9bc71c5cd458ecd25d526a9daa83f5e2718e8b6b0285277",
+      "examples/run_offtake_two_layer_replication.py": "e1d04aa92fd0371aebc46b53aadd7bfd5814faf26c9479e74e68c48e69044290",
       "src/greenflux/analysis/receding_horizon.py": "f0fbadb6f2d469ef8e24240d51d6e08086afa7a80d5130120503c6c55015d32c",
       "src/greenflux/studies/mpc_physics_sweep.py": "cd2fe7a85c60ac2fa8d8d59faf8186a58c1c20613c5d8b08f931024c6e46980c",
       "src/greenflux/studies/multistage_value.py": "606c6b5bd575ba2388bf5e96075a64446aa7a9c2ee4178e103426199734a86c3",
       "src/greenflux/studies/planning_common.py": "8162bc1597e9c3225ff1f892a33bca5d735b97a9402766f2b060cc6b9781f5bb",
-      "src/greenflux/studies/runners.py": "72aa1243d5b153c6c4eac9d94d21591b2c13e350f2b85f90e7ed048a933d0c44"
+      "src/greenflux/studies/runners.py": "0efc7c8de59101b9d294590ffccec75181f9f8de9e10d3699ce47f7b27701672"
     },
     "cpu_count": 16,
     "cvxpy_version": "1.9.2",
-    "git_commit": "a6945468fca700641f76e2f569b8218d228d13cf",
+    "git_commit": "ec26528ef0a19dff15a4d2cef0e3389c64bccc63",
     "git_dirty": true,
     "installed_solvers": [
       "CLARABEL",
@@ -16190,7 +16190,7 @@
   "temperature_season_sigma_c": 2.0,
   "timing_s": {
     "run_log": {},
-    "total_this_invocation": 0.6103836707770824
+    "total_this_invocation": 0.6162850996479392
   },
   "use_weather_process": true
 }

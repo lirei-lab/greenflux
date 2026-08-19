@@ -95,7 +95,6 @@ import json
 import os
 import pickle
 import platform
-import statistics
 import subprocess
 import sys
 import time
