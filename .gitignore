@@ -64,20 +64,15 @@ docs/internal/
 # same reason the working notes are: a study in this repository reads as a result, and a result
 # that has not been verified should not read as one.
 #
-# Phase 8 (R10, 2026-08-14): `study.json` and `README.md` are now tracked, granular-re-included
-# the same way `outputs/planning/` is below -- every generated run under `results/` stays
-# ignored, but the config file and the report that Phase 8 writes into ARE tracked, so
-# `git diff` against them is a real check and not a no-op against an untracked file. This was
-# a genuine gap the Phase 8 plan critique found: every prior "study.json is read-only" guarantee
-# was being verified with `git diff --quiet` against a file `git ls-files` didn't know about.
-!studies/offtake_two_layer/
-studies/offtake_two_layer/*
-!studies/offtake_two_layer/study.json
-!studies/offtake_two_layer/README.md
-!studies/offtake_two_layer_agc/
-studies/offtake_two_layer_agc/*
-!studies/offtake_two_layer_agc/study.json
-!studies/offtake_two_layer_agc/README.md
+# 2026-08-24: the two off-take studies moved to the private companion repository
+# lirei-lab/greenflux-studies (team access only) and are untracked here. This reverses the
+# Phase 8 (R10, 2026-08-14) decision it replaces, which had tracked their `study.json` and
+# `README.md` so that `git diff --quiet` against them was a real check and not a no-op
+# against a file `git ls-files` didn't know about. That check now lives in the private
+# repository, which tracks both files; it is no longer available in this one. The directory
+# contents stay on disk and out of git.
+studies/offtake_two_layer/
+studies/offtake_two_layer_agc/
 studies/chilling_protection/
 
 # Source manuscripts and archives for external work being validated here. The paper itself is the
