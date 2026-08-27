@@ -176,8 +176,12 @@ is injected), so detection is scored: detected?, correct type?, latency.
 
 Three fault types, each a physics discriminator:
 
-- **sensor drift** — additive drift on one measured channel; the *plant is unaffected*, so
-  cross-channel consistency (other channels stay self-consistent) separates it from a real event.
+- **sensor drift** — additive drift on one measured channel of a **monitoring** sensor; the
+  *plant is unaffected*, so cross-channel consistency (other channels stay self-consistent)
+  separates it from a real event. The drift is applied to the recorded trajectory, so it never
+  reaches the controller; a drift on an **in-loop control** sensor is not modelled and would
+  weaken this discriminator, because the controller would chase the lie and move every channel.
+  See `studies/anomaly_led_demo/README.md` §1.
 - **equipment degradation** — boiler capacity loss; the *plant is affected*, so channels shift
   coherently and the controller saturates far more than expected.
 - **ventilation over-exchange** — a roof-opening amplification (stuck/leaky vent) whose

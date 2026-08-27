@@ -1,7 +1,11 @@
 """Injectable operational-fault library for the anomaly-detection example.
 
-- SensorDrift: an additive drift on ONE observation channel (the plant is unaffected —
-  this is what makes cross-channel consistency the discriminator).
+- SensorDrift: an additive drift on ONE observation channel of a MONITORING sensor (the plant
+  is unaffected — this is what makes cross-channel consistency the discriminator). The drift is
+  applied to the recorded trajectory, never to what the controller reads, so this does NOT model
+  an in-loop control sensor: `simulate_forward` feeds `state.air_temperature_k` directly to
+  `heating_actuator.demand`, and a real drift there would make the controller chase it and move
+  every channel. See `studies/anomaly_led_demo/README.md` for the scope note.
 - ActuatorDegradation: a gradual capacity loss on an actuator (the plant IS affected —
   the controller saturates and all channels shift coherently).
 - VentOverExchange: a roof-opening amplification (a stuck/leaky vent) — over-cooling and
