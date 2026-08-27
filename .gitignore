@@ -130,3 +130,9 @@ site/
 !outputs/planning/offtake_replication_pilot.json
 !outputs/planning/offtake_two_layer_replication.json
 !outputs/planning/offtake_two_layer_agc_replication.json
+
+# Per-path surrogate-vs-physics fidelity (2026-08-21): the control-arm rank correlation that
+# `surrogate_bias` cannot make, because it compares means per mode and averaging discards the
+# pairing. Tracked for the same reason as the gates above -- it decides whether a paired
+# difference measured on the surrogate is interpretable as a claim about the physics plant.
+!outputs/planning/surrogate_path_fidelity.json
