@@ -136,3 +136,9 @@ site/
 # pairing. Tracked for the same reason as the gates above -- it decides whether a paired
 # difference measured on the surrogate is interpretable as a claim about the physics plant.
 !outputs/planning/surrogate_path_fidelity.json
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
