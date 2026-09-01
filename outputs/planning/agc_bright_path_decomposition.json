@@ -1,0 +1,789 @@
+{
+  "collapsed_path_indices": [
+    18,
+    6,
+    9,
+    14
+  ],
+  "control_path_indices": [
+    21,
+    17,
+    2,
+    8
+  ],
+  "lookback_regimes": 1,
+  "paths": {
+    "14": {
+      "arms": {
+        "adaptive_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.5310136181163431,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 1,
+            "total_shortfall_kg_m2": 0.0948463818836569,
+            "worst_shortfall_kg_m2": 0.0948463818836569
+          },
+          "electricity_cost": 9.082106972834977,
+          "gas_cost": 4.7622651998133785,
+          "penalty": 22.950908040013353,
+          "realized_biomass_kg_m2": 0.49922002505541174,
+          "realized_margin": 10.630622167602406,
+          "revenue": 47.42590238026411,
+          "total_cost": 13.844372172648356
+        },
+        "deterministic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.5833757403772666,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 1,
+            "total_shortfall_kg_m2": 0.04248425962273339,
+            "worst_shortfall_kg_m2": 0.04248425962273339
+          },
+          "electricity_cost": 10.019974906770287,
+          "gas_cost": 3.853128025263016,
+          "penalty": 20.489936994999695,
+          "realized_biomass_kg_m2": 0.5490331176341199,
+          "realized_margin": 17.795106248208395,
+          "revenue": 52.15814617524139,
+          "total_cost": 13.873102932033303
+        },
+        "open_loop": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6795061650465829,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 16.704,
+          "gas_cost": 0.23713597228822064,
+          "penalty": 35.757649051565195,
+          "realized_biomass_kg_m2": 0.6560115080158315,
+          "realized_margin": 9.622308237650579,
+          "revenue": 62.321093261504,
+          "total_cost": 16.941135972288222
+        },
+        "stochastic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.5085438142077089,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 2,
+            "total_shortfall_kg_m2": 0.12976568630102103,
+            "worst_shortfall_kg_m2": 0.11731618579229108
+          },
+          "electricity_cost": 9.536778472100325,
+          "gas_cost": 4.639687339586805,
+          "penalty": 26.36614035395861,
+          "realized_biomass_kg_m2": 0.47838322476806516,
+          "realized_margin": 4.903800187320453,
+          "revenue": 45.44640635296619,
+          "total_cost": 14.17646581168713
+        }
+      },
+      "difference": 5.726821980281953,
+      "path_index": 14,
+      "reproduces_tracked_margins": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "role": "collapsed",
+      "tracked_margins": {
+        "adaptive_mpc": 10.630622167602406,
+        "stochastic_mpc": 4.903800187320453
+      },
+      "weather": {
+        "mean_dli_mol_m2_day": 17.960288364024883,
+        "mean_outdoor_temperature_c": 8.858509380695454
+      }
+    },
+    "17": {
+      "arms": {
+        "adaptive_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6667570075895201,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 12.051814397529942,
+          "gas_cost": 1.769465058895907,
+          "penalty": 26.440670023573507,
+          "realized_biomass_kg_m2": 0.6760937618835319,
+          "realized_margin": 23.966957898936183,
+          "revenue": 64.22890737893553,
+          "total_cost": 13.821279456425849
+        },
+        "deterministic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6771669154849799,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 12.042213099791487,
+          "gas_cost": 1.9294262883136248,
+          "penalty": 29.691569748994695,
+          "realized_biomass_kg_m2": 0.6858053460878725,
+          "realized_margin": 21.48829874124808,
+          "revenue": 65.15150787834789,
+          "total_cost": 13.971639388105112
+        },
+        "open_loop": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.7617261788576692,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 16.704,
+          "gas_cost": 0.29021670094338486,
+          "penalty": 35.67625614181985,
+          "realized_biomass_kg_m2": 0.765486765450679,
+          "realized_margin": 20.050769875051273,
+          "revenue": 72.7212427178145,
+          "total_cost": 16.994216700943387
+        },
+        "stochastic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6707453341019025,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 12.116413725892384,
+          "gas_cost": 1.8173536260866894,
+          "penalty": 27.72256184726829,
+          "realized_biomass_kg_m2": 0.6793688305165532,
+          "realized_margin": 22.883709699825182,
+          "revenue": 64.54003889907256,
+          "total_cost": 13.933767351979073
+        }
+      },
+      "difference": 1.0832481991110008,
+      "path_index": 17,
+      "reproduces_tracked_margins": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "role": "control",
+      "tracked_margins": {
+        "adaptive_mpc": 23.966957898936183,
+        "stochastic_mpc": 22.883709699825182
+      },
+      "weather": {
+        "mean_dli_mol_m2_day": 5.919389372612966,
+        "mean_outdoor_temperature_c": 8.970585528716647
+      }
+    },
+    "18": {
+      "arms": {
+        "adaptive_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.23726674782698076,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 6,
+            "total_shortfall_kg_m2": 1.015694545213925,
+            "worst_shortfall_kg_m2": 0.3885932521730192
+          },
+          "electricity_cost": 7.233089603060228,
+          "gas_cost": 4.010252174942278,
+          "penalty": 98.48013174874349,
+          "realized_biomass_kg_m2": 0.21728365539813255,
+          "realized_margin": -89.0815262639234,
+          "revenue": 20.64194726282259,
+          "total_cost": 11.243341778002506
+        },
+        "deterministic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.36790080673840747,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 4,
+            "total_shortfall_kg_m2": 0.47842715287911813,
+            "worst_shortfall_kg_m2": 0.2579591932615925
+          },
+          "electricity_cost": 7.335913382082229,
+          "gas_cost": 3.2044687982760096,
+          "penalty": 53.22412119872126,
+          "realized_biomass_kg_m2": 0.33270833118835946,
+          "realized_margin": -32.15721191618535,
+          "revenue": 31.60729146289415,
+          "total_cost": 10.540382180358238
+        },
+        "open_loop": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.5305205200745026,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 1,
+            "total_shortfall_kg_m2": 0.0953394799254974,
+            "worst_shortfall_kg_m2": 0.0953394799254974
+          },
+          "electricity_cost": 16.704,
+          "gas_cost": 0.11094589303848901,
+          "penalty": 41.080661873653455,
+          "realized_biomass_kg_m2": 0.5035623593736137,
+          "realized_margin": -10.057183626198642,
+          "revenue": 47.8384241404933,
+          "total_cost": 16.81494589303849
+        },
+        "stochastic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.43353717207480275,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 2,
+            "total_shortfall_kg_m2": 0.28289335618901246,
+            "worst_shortfall_kg_m2": 0.19232282792519723
+          },
+          "electricity_cost": 8.087637684559883,
+          "gas_cost": 2.570901039930234,
+          "penalty": 38.72883777964799,
+          "realized_biomass_kg_m2": 0.39394946180979645,
+          "realized_margin": -11.962177632207446,
+          "revenue": 37.42519887193066,
+          "total_cost": 10.658538724490118
+        }
+      },
+      "difference": -77.11934863171595,
+      "path_index": 18,
+      "reproduces_tracked_margins": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "role": "collapsed",
+      "tracked_margins": {
+        "adaptive_mpc": -89.0815262639234,
+        "stochastic_mpc": -11.962177632207446
+      },
+      "weather": {
+        "mean_dli_mol_m2_day": 25.569207457404417,
+        "mean_outdoor_temperature_c": 8.39596879483925
+      }
+    },
+    "2": {
+      "arms": {
+        "adaptive_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6482262378989064,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 9.878226702121209,
+          "gas_cost": 2.4189261359678023,
+          "penalty": 19.20093815503821,
+          "realized_biomass_kg_m2": 0.6596037938098626,
+          "realized_margin": 31.164269418809724,
+          "revenue": 62.662360411936945,
+          "total_cost": 12.297152838089012
+        },
+        "deterministic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6571838935855707,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 10.141757280048392,
+          "gas_cost": 2.225367602602462,
+          "penalty": 23.473349617150063,
+          "realized_biomass_kg_m2": 0.6685066184701898,
+          "realized_margin": 27.667654254867113,
+          "revenue": 63.50812875466803,
+          "total_cost": 12.367124882650854
+        },
+        "open_loop": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.7539385444568665,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 16.704,
+          "gas_cost": 0.42723154741753006,
+          "penalty": 36.60588213588387,
+          "realized_biomass_kg_m2": 0.7505647286623904,
+          "realized_margin": 17.566535539625697,
+          "revenue": 71.30364922292709,
+          "total_cost": 17.13123154741753
+        },
+        "stochastic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6566795978382989,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 9.82176150136298,
+          "gas_cost": 2.347201763132967,
+          "penalty": 21.0506056696299,
+          "realized_biomass_kg_m2": 0.6678858258225598,
+          "realized_margin": 30.229584519017337,
+          "revenue": 63.44915345314318,
+          "total_cost": 12.168963264495947
+        }
+      },
+      "difference": 0.9346848997923871,
+      "path_index": 2,
+      "reproduces_tracked_margins": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "role": "control",
+      "tracked_margins": {
+        "adaptive_mpc": 31.164269418809724,
+        "stochastic_mpc": 30.229584519017337
+      },
+      "weather": {
+        "mean_dli_mol_m2_day": 10.721505324143228,
+        "mean_outdoor_temperature_c": 7.365132859222692
+      }
+    },
+    "21": {
+      "arms": {
+        "adaptive_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6417719061462596,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 8.653098536508612,
+          "gas_cost": 3.8203463765604577,
+          "penalty": 18.39417544020576,
+          "realized_biomass_kg_m2": 0.6545138711703267,
+          "realized_margin": 31.31119740790621,
+          "revenue": 62.17881776118104,
+          "total_cost": 12.47344491306907
+        },
+        "deterministic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6381833809593551,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 8.545661744692124,
+          "gas_cost": 3.93082213863361,
+          "penalty": 18.440112619528698,
+          "realized_biomass_kg_m2": 0.6512115235461202,
+          "realized_margin": 30.948498234026985,
+          "revenue": 61.86509473688142,
+          "total_cost": 12.476483883325734
+        },
+        "open_loop": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.7569591071345915,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 16.704,
+          "gas_cost": 0.3128956072499962,
+          "penalty": 38.013651493238385,
+          "realized_biomass_kg_m2": 0.7613981307863602,
+          "realized_margin": 17.302275324215834,
+          "revenue": 72.33282242470422,
+          "total_cost": 17.016895607249996
+        },
+        "stochastic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6432014264107884,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 8.889566603418,
+          "gas_cost": 3.6819770167298604,
+          "penalty": 18.44000494313926,
+          "realized_biomass_kg_m2": 0.6562218094531659,
+          "realized_margin": 31.32952333476364,
+          "revenue": 62.34107189805076,
+          "total_cost": 12.57154362014786
+        }
+      },
+      "difference": -0.018325926857428954,
+      "path_index": 21,
+      "reproduces_tracked_margins": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "role": "control",
+      "tracked_margins": {
+        "adaptive_mpc": 31.31119740790621,
+        "stochastic_mpc": 31.32952333476364
+      },
+      "weather": {
+        "mean_dli_mol_m2_day": 15.046325532645076,
+        "mean_outdoor_temperature_c": 7.161321265064372
+      }
+    },
+    "6": {
+      "arms": {
+        "adaptive_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.3776181134186028,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 4,
+            "total_shortfall_kg_m2": 0.4217678353270825,
+            "worst_shortfall_kg_m2": 0.24824188658139718
+          },
+          "electricity_cost": 7.4609258973910535,
+          "gas_cost": 2.9981075261653114,
+          "penalty": 45.91469074247361,
+          "realized_biomass_kg_m2": 0.34068950669505443,
+          "realized_margin": -24.008221029999806,
+          "revenue": 32.36550313603017,
+          "total_cost": 10.459033423556365
+        },
+        "deterministic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.4339326616401209,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 2,
+            "total_shortfall_kg_m2": 0.2694269248710295,
+            "worst_shortfall_kg_m2": 0.19192733835987907
+          },
+          "electricity_cost": 7.781958512714592,
+          "gas_cost": 2.5459041953306536,
+          "penalty": 36.40193089090011,
+          "realized_biomass_kg_m2": 0.39218772191021894,
+          "realized_margin": -9.471960017474558,
+          "revenue": 37.2578335814708,
+          "total_cost": 10.327862708045245
+        },
+        "open_loop": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.62105246722646,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 1,
+            "total_shortfall_kg_m2": 0.0048075327735399576,
+            "worst_shortfall_kg_m2": 0.0048075327735399576
+          },
+          "electricity_cost": 16.704,
+          "gas_cost": 0.040579667086433284,
+          "penalty": 36.13484140855366,
+          "realized_biomass_kg_m2": 0.5878269083872689,
+          "realized_margin": 2.9641352211504497,
+          "revenue": 55.843556296790545,
+          "total_cost": 16.744579667086434
+        },
+        "stochastic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.5316294993778353,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 1,
+            "total_shortfall_kg_m2": 0.09423050062216465,
+            "worst_shortfall_kg_m2": 0.09423050062216465
+          },
+          "electricity_cost": 8.274694953243257,
+          "gas_cost": 2.1794132611744375,
+          "penalty": 23.365294664876807,
+          "realized_biomass_kg_m2": 0.4832823270278085,
+          "realized_margin": 12.0924181883473,
+          "revenue": 45.9118210676418,
+          "total_cost": 10.454108214417694
+        }
+      },
+      "difference": -36.100639218347105,
+      "path_index": 6,
+      "reproduces_tracked_margins": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "role": "collapsed",
+      "tracked_margins": {
+        "adaptive_mpc": -24.008221029999806,
+        "stochastic_mpc": 12.0924181883473
+      },
+      "weather": {
+        "mean_dli_mol_m2_day": 23.274894250052135,
+        "mean_outdoor_temperature_c": 8.493951615139325
+      }
+    },
+    "8": {
+      "arms": {
+        "adaptive_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.628456885658317,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 8.570152150159288,
+          "gas_cost": 3.3990612263698052,
+          "penalty": 17.974885429092055,
+          "realized_biomass_kg_m2": 0.6059161075239641,
+          "realized_margin": 27.61793140915544,
+          "revenue": 57.562030214776584,
+          "total_cost": 11.969213376529094
+        },
+        "deterministic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6292976470958718,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 8.006759761957301,
+          "gas_cost": 3.499446255509083,
+          "penalty": 18.342160195319927,
+          "realized_biomass_kg_m2": 0.6241827489499195,
+          "realized_margin": 29.448994937456046,
+          "revenue": 59.29736115024236,
+          "total_cost": 11.506206017466384
+        },
+        "open_loop": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.7516536273079286,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 16.704,
+          "gas_cost": 0.351211734739008,
+          "penalty": 38.307847923155606,
+          "realized_biomass_kg_m2": 0.723232953292105,
+          "realized_margin": 13.344070904855368,
+          "revenue": 68.70713056274998,
+          "total_cost": 17.055211734739007
+        },
+        "stochastic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.6347182185074906,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 8.357897329233396,
+          "gas_cost": 3.3028339051880815,
+          "penalty": 18.293530553929283,
+          "realized_biomass_kg_m2": 0.6295791759387812,
+          "realized_margin": 29.855759925833453,
+          "revenue": 59.81002171418422,
+          "total_cost": 11.660731234421476
+        }
+      },
+      "difference": -2.2378285166780145,
+      "path_index": 8,
+      "reproduces_tracked_margins": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "role": "control",
+      "tracked_margins": {
+        "adaptive_mpc": 27.61793140915544,
+        "stochastic_mpc": 29.855759925833453
+      },
+      "weather": {
+        "mean_dli_mol_m2_day": 16.154655775171697,
+        "mean_outdoor_temperature_c": 8.0722022518354
+      }
+    },
+    "9": {
+      "arms": {
+        "adaptive_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.4163912053361495,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 4,
+            "total_shortfall_kg_m2": 0.42550815818560633,
+            "worst_shortfall_kg_m2": 0.2094687946638505
+          },
+          "electricity_cost": 7.8304417501085855,
+          "gas_cost": 7.581704345969102,
+          "penalty": 42.602002773637324,
+          "realized_biomass_kg_m2": 0.37672598323575,
+          "realized_margin": -22.225180462318754,
+          "revenue": 35.788968407396254,
+          "total_cost": 15.412146096077688
+        },
+        "deterministic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.5272297787461606,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 2,
+            "total_shortfall_kg_m2": 0.11971284538634464,
+            "worst_shortfall_kg_m2": 0.09863022125383936
+          },
+          "electricity_cost": 8.639116194066265,
+          "gas_cost": 6.656063239479877,
+          "penalty": 22.20544161051474,
+          "realized_biomass_kg_m2": 0.48270986621742007,
+          "realized_margin": 8.356816246594025,
+          "revenue": 45.85743729065491,
+          "total_cost": 15.295179433546142
+        },
+        "open_loop": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.7272191709786221,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 0,
+            "total_shortfall_kg_m2": 0.0,
+            "worst_shortfall_kg_m2": 0.0
+          },
+          "electricity_cost": 16.704,
+          "gas_cost": 1.5224429547317886,
+          "penalty": 38.29327100220961,
+          "realized_biomass_kg_m2": 0.6943030074682298,
+          "realized_margin": 9.439071752540436,
+          "revenue": 65.95878570948183,
+          "total_cost": 18.226442954731787
+        },
+        "stochastic_mpc": {
+          "co2_cost": 0.0,
+          "delivery": {
+            "final_realized_kg_m2": 0.5563440955731612,
+            "final_target_kg_m2": 0.6588,
+            "n_deliveries": 9,
+            "n_missed": 1,
+            "total_shortfall_kg_m2": 0.06951590442683875,
+            "worst_shortfall_kg_m2": 0.06951590442683875
+          },
+          "electricity_cost": 9.286561430531945,
+          "gas_cost": 6.116891425917452,
+          "penalty": 21.201211470732876,
+          "realized_biomass_kg_m2": 0.5114613024954507,
+          "realized_margin": 11.984159409885548,
+          "revenue": 48.58882373706782,
+          "total_cost": 15.403452856449398
+        }
+      },
+      "difference": -34.2093398722043,
+      "path_index": 9,
+      "reproduces_tracked_margins": {
+        "adaptive_mpc": true,
+        "stochastic_mpc": true
+      },
+      "role": "collapsed",
+      "tracked_margins": {
+        "adaptive_mpc": -22.225180462318754,
+        "stochastic_mpc": 11.984159409885548
+      },
+      "weather": {
+        "mean_dli_mol_m2_day": 24.476790577783138,
+        "mean_outdoor_temperature_c": 5.013534111151854
+      }
+    }
+  },
+  "sources": {
+    "artifact": "outputs/planning/offtake_two_layer_agc_replication.json",
+    "context": "outputs/planning/_offtake_replication_pilot/offtake_two_layer_agc/plant_context.pkl"
+  },
+  "verdict": {
+    "n_paths": 8,
+    "planner_layer": {
+      "deliverable_seasons_lost_by_replanning": [
+        {
+          "adaptive_margin": 10.630622167602406,
+          "adaptive_missed": 1,
+          "biomass_adaptive": 0.49922002505541174,
+          "biomass_open_loop": 0.6560115080158315,
+          "mean_dli_mol_m2_day": 17.960288364024883,
+          "open_loop_margin": 9.622308237650579,
+          "path_index": 14,
+          "purchased_cost_adaptive": 13.844372172648356,
+          "purchased_cost_open_loop": 16.941135972288222
+        },
+        {
+          "adaptive_margin": -22.225180462318754,
+          "adaptive_missed": 4,
+          "biomass_adaptive": 0.37672598323575,
+          "biomass_open_loop": 0.6943030074682298,
+          "mean_dli_mol_m2_day": 24.476790577783138,
+          "open_loop_margin": 9.439071752540436,
+          "path_index": 9,
+          "purchased_cost_adaptive": 15.412146096077688,
+          "purchased_cost_open_loop": 18.226442954731787
+        }
+      ],
+      "rank_correlation_dli_vs_paired_difference": -0.7380952380952382,
+      "what": "paths the FIXED plan delivered in full and a re-planning arm did not -- the season was deliverable on this plant, so the misses are decisions"
+    },
+    "plant_layer": {
+      "mean_open_loop_biomass_brightest_half": 0.610425945811236,
+      "mean_open_loop_biomass_dimmest_half": 0.7501706445478836,
+      "rank_correlation_dli_vs_open_loop_biomass": -0.9047619047619049,
+      "rank_correlation_dli_vs_open_loop_margin": -0.9761904761904764,
+      "what": "open_loop runs the same committed plan on every path, so this is the physics plant's own light response with no planner decision in it"
+    }
+  },
+  "wall_s": 0.0003067450597882271,
+  "what": "realized-margin decomposition of the physics paths where the AGC surrogate and the physics plant part company, against a path where they agree"
+}

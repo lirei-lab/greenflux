@@ -138,6 +138,13 @@ site/
 # difference measured on the surrogate is interpretable as a claim about the physics plant.
 !outputs/planning/surrogate_path_fidelity.json
 
+# Bright-path margin decomposition (2026-09-01): what the fidelity check above cannot say -- WHICH
+# of the two models is wrong where they disagree. Separates the physics plant's own light response
+# (`open_loop`, one committed plan on every path) from what the re-planning arms did on top of it.
+# Tracked because it is the evidence for reading R10's AGC physics cell as a planner failure rather
+# than a plant one, and because each of its eight paths costs ~950 CPU-seconds to reproduce.
+!outputs/planning/agc_bright_path_decomposition.json
+
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
