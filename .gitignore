@@ -145,6 +145,12 @@ site/
 # than a plant one, and because each of its eight paths costs ~950 CPU-seconds to reproduce.
 !outputs/planning/agc_bright_path_decomposition.json
 
+# Overheating trace and ventilation counterfactual (2026-09-01): the evidence that the physics
+# plant's light response above is a sealed greenhouse rather than a fact about greenhouses. Tracked
+# because it invalidates the physics arm on bright paths across the whole planning study family,
+# not only the one study whose light range made it visible.
+!outputs/planning/agc_bright_path_overheating.json
+
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
