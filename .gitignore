@@ -145,11 +145,14 @@ site/
 # than a plant one, and because each of its eight paths costs ~950 CPU-seconds to reproduce.
 !outputs/planning/agc_bright_path_decomposition.json
 
-# Overheating trace and ventilation counterfactual (2026-09-01): the evidence that the physics
-# plant's light response above is a sealed greenhouse rather than a fact about greenhouses. Tracked
-# because it invalidates the physics arm on bright paths across the whole planning study family,
-# not only the one study whose light range made it visible.
-!outputs/planning/agc_bright_path_overheating.json
+# Sealed-greenhouse traces and ventilation counterfactuals (2026-09-01/08): the evidence that the
+# physics plant's light response above is a harness artifact rather than a fact about greenhouses.
+# Tracked because they invalidate the physics arm across the whole planning study family -- both
+# studies, not only the one whose light range made overheating visible. The studies' weather path
+# discards the measured vent/screen/CO2 record, so the plant runs sealed at 131 and 269 ppm against
+# 1041 and 649 ppm measured in the real greenhouses.
+!outputs/planning/agc_sealed_greenhouse.json
+!outputs/planning/offtake_two_layer_sealed_greenhouse.json
 
 # Beads / Dolt files (added by bd init)
 .dolt/

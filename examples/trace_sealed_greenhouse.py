@@ -1,4 +1,10 @@
-"""Why the physics plant yields less crop on brighter seasons, and whether venting fixes it.
+"""What the planning studies' sealed greenhouse costs the physics plant, and whether venting fixes it.
+
+Named for what it measures. An earlier version of this file was called
+``trace_bright_path_overheating.py``, on the reading that the damage was heat on bright seasons.
+That reading was half right: heat is one channel and it is the MINOR one on a whole study. The
+constant across both is that the greenhouse never exchanges air, which starves the crop of CO2
+whether or not the season is bright.
 
 `examples/decompose_bright_path_collapse.py` measured the effect: under ``open_loop`` — one plan
 committed up front, so the SAME schedule on every path — the full-physics plant's realized biomass
@@ -27,12 +33,23 @@ respires away assimilate it is decreasingly able to fix.
 This script tests that chain in two steps:
 
 1. **Trace.** Re-run ``open_loop`` day by day on paths spanning the light range, recording the
-   indoor air temperature, the roof opening actually applied, the crop's own 24-hour temperature
-   and the daily biomass gain. If the mechanism is right, the bright paths run hot, the roof
-   opening does NOT respond, and the daily biomass gain falls where the temperature rises.
-2. **Counterfactual.** Re-run the brightest path with a ventilation actuator wired in and nothing
-   else changed. This is the part that decides it: if biomass recovers, the loss was the missing
+   indoor air temperature, the enclosure CO2, the roof opening actually applied, the crop's own
+   24-hour temperature and the daily biomass gain.
+2. **Counterfactual.** Re-run one path with a ventilation actuator wired in and nothing else
+   changed. This is the part that decides it: if biomass recovers, the loss was the missing
    actuator; if it does not, the mechanism is elsewhere and the trace was a coincidence.
+
+Both channels are recorded because measuring only the first one misleads. On
+``offtake_two_layer_agc`` the bright paths do run hot (64 C, 21 days above 30 C) and the heat
+story holds. On ``offtake_two_layer`` NOTHING runs hot -- 0 days above 25 C on every path measured
+-- and venting still recovers +139 % of the biomass, which heat cannot explain. What both share is
+CO2: the sealed enclosure sits at 131 and 269 ppm mean against 1041 and 649 ppm MEASURED in the two
+real greenhouses, which were CO2-enriched. Below ~200 ppm a C3 crop is near its compensation point.
+
+Read the CO2 numbers as a diagnosis, not as a clean treatment: concentration is endogenous. The
+vented AGC run sits at LOWER mean CO2 than the sealed one (186 against 269 ppm) because it grows
+nearly three times the crop and draws the enclosure down harder. Biomass and the sign of
+rho(CO2, daily growth) are the readable quantities; the level is not.
 
 Only ``open_loop`` runs (one of the worker's four modes), so a path here is roughly a quarter of
 the ~950 CPU-seconds ``decompose_bright_path_collapse.py`` pays.
@@ -79,7 +96,7 @@ DEFAULT_CONTEXT = Path(
     "outputs/planning/_offtake_replication_pilot/offtake_two_layer_agc/plant_context.pkl"
 )
 DEFAULT_DECOMPOSITION = Path("outputs/planning/agc_bright_path_decomposition.json")
-DEFAULT_OUTPUT = Path("outputs/planning/agc_bright_path_overheating.json")
+DEFAULT_OUTPUT = Path("outputs/planning/agc_sealed_greenhouse.json")
 
 LOOKBACK_REGIMES = 1
 
@@ -109,7 +126,7 @@ def _run_open_loop_traced(payload):
     )
     from greenflux.analysis.stochastic_planning import solve_stochastic_plan
     from greenflux.analysis.weather_paths import perturb_weather_to_path
-    from greenflux.constants import celsius_to_kelvin, kelvin_to_celsius
+    from greenflux.constants import celsius_to_kelvin, co2_mg_m3_to_ppm, kelvin_to_celsius
     from greenflux.control.climate_setpoint import (
         ConstantHumiditySetpoint,
         ConstantVentilationSetpoint,
@@ -234,6 +251,11 @@ def _run_open_loop_traced(payload):
         )
         states = res.states()
         air_c = [kelvin_to_celsius(s.air_temperature_k) for s in states]
+        # a sealed greenhouse does not only trap heat -- it also stops exchanging CO2 with the
+        # outside, and the crop draws the enclosure down as it photosynthesises. Recorded because
+        # the first trace found ventilation recovering biomass on a season that never ran hot,
+        # which heat alone cannot explain.
+        co2_ppm = [co2_mg_m3_to_ppm(s.co2_mg_m3) for s in states]
         # the run's first record is the initial state, sampled before any inputs were applied, so
         # its `inputs` is None (ForwardRecord.inputs defaults to None) -- the opening it carries
         # does not exist and averaging over it would be averaging over nothing
@@ -252,6 +274,8 @@ def _run_open_loop_traced(payload):
                     for t in hot_thresholds_c
                 },
                 "mean_roof_opening": statistics.mean(openings) if openings else None,
+                "mean_co2_ppm": statistics.mean(co2_ppm),
+                "min_co2_ppm": min(co2_ppm),
                 "crop_temperature_24h_c": states[-1].crop.temperature_24h_c,
                 "maintenance_q10": 2.0 ** (0.1 * (states[-1].crop.temperature_24h_c - 25.0)),
                 "biomass_gain_kg_m2": gain,
@@ -299,6 +323,12 @@ def _summarise(trace: list[dict], *, thresholds: tuple[float, ...]) -> dict:
     gain = [d["biomass_gain_kg_m2"] for d in trace]
     opening = [d["mean_roof_opening"] for d in trace if d["mean_roof_opening"] is not None]
     return {
+        "mean_co2_ppm": statistics.mean(d["mean_co2_ppm"] for d in trace),
+        "min_co2_ppm": min(d["min_co2_ppm"] for d in trace),
+        "days_below_200_ppm": sum(1 for d in trace if d["mean_co2_ppm"] < 200.0),
+        "rho_co2_vs_daily_growth": _rank_correlation(
+            [d["mean_co2_ppm"] for d in trace], gain
+        ),
         "mean_air_temperature_c": statistics.mean(air),
         "max_air_temperature_c": max(d["max_air_temperature_c"] for d in trace),
         "days_above_c": {
@@ -471,6 +501,9 @@ def main() -> int:
             f"  days>=25C={s['days_above_c']['25.0']}  days>=30C={s['days_above_c']['30.0']}"
             f"  time>=25C={s['mean_fraction_of_time_above_c']['25.0']:.1%}"
             f"\n  roof opening     mean={s['mean_roof_opening']:.4f}  {responds_text}"
+            f"\n  CO2              mean={s['mean_co2_ppm']:.1f} ppm  min={s['min_co2_ppm']:.1f} ppm"
+            f"  days<200ppm={s['days_below_200_ppm']}"
+            f"  rho(CO2, daily growth)={s['rho_co2_vs_daily_growth']:+.3f}"
             f"\n  crop             mean Q10={s['mean_maintenance_q10']:.3f}"
             f"  rho(air temp, daily growth)={s['within_path_rho_air_temperature_vs_daily_growth']:+.3f}"
         )
