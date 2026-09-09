@@ -1,22 +1,51 @@
 # GreenFlux
 
-GreenFlux is a modular Python simulator and physically grounded data generator
-for greenhouse climate, crop growth, energy use, humidity, CO2 and
-project-level calibration workflows. The import package and command-line
+**A greenhouse simulator whose physics you can trace, calibrated against measured data.**
+
+[![Docs](https://img.shields.io/badge/docs-lirei.ca%2Fgreenflux-teal)](https://lirei.ca/greenflux/)
+[![Python](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Tests](https://img.shields.io/badge/tests-1060%20passing-brightgreen)](#validation-status)
+
+GreenFlux models greenhouse climate — air temperature, humidity, CO2 — together with tomato crop
+growth, the equipment that drives them, and the economics of running the whole thing. Every state
+is driven by a named heat, vapour, CO2 or radiation balance rather than by a fitted black box, so a
+result can be traced back to the term that produced it. The import package and command-line
 executable are both `greenflux`.
 
-The project is designed for two connected goals:
+It exists for two connected goals:
 
-1. Build reusable greenhouse simulation models that remain traceable to
-   physical balances, equipment parameters and measured-data validation.
-2. Generate high-quality, structured datasets for machine-learning research:
-   unsupervised anomaly and fault detection, stochastic and optimal control,
-   sensor observability studies, sensor-placement optimization and synthetic
-   benchmark creation.
+1. Build reusable greenhouse models that stay traceable to physical balances, equipment parameters
+   and measured-data validation.
+2. Generate structured datasets for machine-learning research: unsupervised anomaly and fault
+   detection, stochastic and optimal control, sensor observability and placement, synthetic
+   benchmarks.
 
-The implementation is inspired by greenhouse Modelica literature and reference
-models, including `queraltab/Greenhouses-Library`, but the public package does
-not require cloned vendor repositories.
+The implementation is inspired by greenhouse Modelica literature and reference models, including
+`queraltab/Greenhouses-Library`, but the public package does not require cloned vendor
+repositories.
+
+📖 **[Full documentation → lirei.ca/greenflux](https://lirei.ca/greenflux/)**
+
+## What it produces
+
+Every figure below is regenerated from tracked artifacts by
+`uv run --extra plots python examples/plot_validation.py --installation HPS`, on the
+`measured_replay_physical` profile that projects use by default.
+
+**Accuracy across the whole season, out of sample.** Each bar is one replay window; orange is the
+single window the calibration was fitted on, the dashed line is the mean over the windows that were
+not. Reported this way because a single in-sample window is not evidence — earlier one-day figures
+of ~2 °C degraded to 15–22 °C when replayed elsewhere in the season.
+
+![Per-period RMSE across the GreenLight HPS dataset](docs/assets/validation_period_rmse_hps.png)
+
+**What a replay actually looks like**, including where it is wrong: CO2 and vapour pressure track
+the measurement closely, air temperature runs roughly 2 °C cold and clips the daytime peaks, and
+relative humidity sits biased high enough to saturate. Those two biases are open, documented and
+under investigation — they are not smoothed out of the figure.
+
+![Simulated vs measured climate over a seven-day HPS window](docs/assets/validation_overlay_hps.png)
 
 ## Core Ideas
 
@@ -78,7 +107,7 @@ uv sync
 Run the test suite and build the package:
 
 ```bash
-uv run python -m unittest discover -s tests
+uv run --extra dev pytest tests/
 uv build
 ```
 
@@ -173,10 +202,9 @@ uv run python examples/calibrate_agc_crop.py --team Reference --days 100
 uv run --extra plots python examples/plot_validation.py --installation HPS
 ```
 
-`plot_validation.py` renders the validation figure set (simulated-vs-measured
-overlays, parity scatter, error trajectories, per-period RMSE across the dataset
-and regime-split error) under `outputs/diagnostics/validation_figures/`; see
-[the simulation-validation record (internal)](the simulation-validation record (internal)#validation-figures).
+`plot_validation.py` renders the validation figure set — simulated-vs-measured overlays, parity
+scatter, error trajectories, per-period RMSE across the dataset and regime-split error. The two
+shown at the top of this README come from that set.
 
 Validation reports include conventional level errors and dynamic diagnostics:
 increment error, increment-rate error, drift, horizon-window metrics and
@@ -191,11 +219,8 @@ candidate calibration.
 The default GreenLight environment calibration also uses a residual-aware
 objective, which penalizes large hidden heat, vapour and CO2 corrections in
 addition to state RMSE.
-Recent residual-aware GreenLight replay checks over the first 289 five-minute
-records reduced hidden dynamic residuals while keeping climate RMSE in the same
-useful range. The residual-aware objective is now the default for new
-calibration runs; exported project JSON files should be regenerated after
-accepting a new calibrated artifact.
+The residual-aware objective is the default for new calibration runs; exported project JSON files
+should be regenerated after accepting a new calibrated artifact.
 The greenhouse unit also exposes optional dynamic cover-condensation states and
 diagnostics (`cover_condensation_kg_m2_s`, `cover_temperature_k` and
 `cover_surface_vapour_pressure_pa`). These parameters are serialized in
@@ -215,14 +240,14 @@ three study types today — `stochastic_planning` (a two-stage convex program),
 `anomaly_detection` (residual-diagnostic fault detection). See
 [docs/studies.md](docs/studies.md).
 
-See the dataset-generation and ML workflow notes (internal) for the
-recommended dataset-generation philosophy.
+See [docs/experiment_framework.md](docs/experiment_framework.md) for the dataset-generation
+philosophy and the `Project -> Problem -> Experiment -> Benchmark` workflow.
 
 ## Quick Run
 
 ```bash
 uv run python examples/run_examples.py
-uv run python -m unittest discover -s tests
+uv run --extra dev pytest tests/
 ```
 
 Examples:
@@ -247,7 +272,7 @@ component inventory and a full interval time series.
 
 - `simulation`: SciPy-backed adaptive ODE integration and bounded calibration.
 - `optimization`: Optuna-backed bounded parameter search.
-- `planning`: cvxpy convex solver for the `stochastic_planning` study type.
+- `planning`: cvxpy convex solver for the `stochastic_planning` and `stochastic_mpc` study types.
 - `data`: xarray/pandas result export.
 - `config`: Pydantic settings for strict external configuration.
 - `scenarios`: YAML scenario loading.
@@ -283,19 +308,38 @@ greenhouse datasets:
 - Unit and integration tests across equations, equipment, projects, weather,
   crop, calibration and simulation runners.
 
-Accuracy is reported **out-of-sample**: the exported GreenLight projects use a
-12-period staged Optuna calibration plus floor/soil thermal-mass and
-moisture-buffer nodes, with an out-of-sample temperature RMSE of **~2.1 C (HPS)
-and ~1.9 C (LED)** and RH RMSE of **~9 pp (HPS) and ~8 pp (LED)** — at or near the
-acceptance targets — measured by replaying across day-windows that span the full
-~112-day dataset (`examples/audit_calibration_out_of_sample.py`). Earlier
-single-window replay figures of ~2 C were in-sample on one day and degraded to
-~15-22 C / ~35-48 pp out-of-sample; the thermal-mass node fixed a night-time
-temperature divergence and the moisture-buffer node fixed a day-wet/night-dry
-humidity swing. The model is suitable for short-window replay and data generation;
-long-horizon open-loop prediction is still improving.
+Accuracy is reported **out of sample**. The exported GreenLight projects use a staged Optuna
+calibration plus floor/soil thermal-mass and moisture-buffer nodes, replayed across windows that
+span the full ~112-day dataset. On `measured_replay_physical` — the profile projects select by
+default — the tracked figure set gives:
 
-The latest full local validation run completed 421 unit/integration tests and
+| installation | air temperature | relative humidity | vapour pressure | CO2 |
+| --- | ---: | ---: | ---: | ---: |
+| HPS | **2.19 °C** | 7.85 % | 289 Pa | 54 ppm |
+| LED | **2.00 °C** | 7.34 % | 256 Pa | *see below* |
+
+Both temperatures sit under the project's 2.5 °C acceptance target. The numbers are printed on the
+figures themselves (`outputs/calibration/validation_figures/{hps,led}_physical/period_rmse.png`),
+so the table and the plots cannot drift apart.
+
+Three limits that belong next to those numbers:
+
+- **CO2 is a diagnostic, not a prediction.** The dataset's injection signal is a binary status flag,
+  not a flux, and it reads off 97 % of the time while CO2 is dosed to ~780 ppm. HPS lands at 54 ppm
+  because its dosing gain is identifiable; LED's is not, and its CO2 RMSE is an order of magnitude
+  worse. Do not use either as a CO2 accuracy claim.
+- **Two open biases**, visible in the overlay figure above: air temperature runs ~2 °C cold and
+  clips daytime peaks, and relative humidity is biased high. Both are traced to the lumped heat
+  balance rather than to calibration.
+- **Short-window replay and data generation are what this is for.** Long-horizon open-loop
+  prediction is still improving.
+
+Earlier single-window figures of ~2 °C were in-sample on one day and degraded to 15–22 °C / 35–48 pp
+when replayed elsewhere in the season; the thermal-mass node fixed a night-time temperature
+divergence and the moisture-buffer node fixed a day-wet/night-dry humidity swing. That history is
+why accuracy here is always quoted across windows.
+
+The latest full local run completed **1060 unit/integration tests** (1 skipped, 76 subtests) and
 `uv build` successfully.
 
 The implementation is intentionally modular: equations, flows, equipment,
@@ -306,26 +350,20 @@ turning the simulator into a single monolithic script.
 
 ## Documentation Map
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution rules, branch naming,
-testing expectations and PR/MR workflow.
+The published site is **[lirei.ca/greenflux](https://lirei.ca/greenflux/)**, organised by what a
+reader is trying to do. The same pages live under `docs/` in this repository.
 
-Start with [docs/README.md](docs/README.md) for the documentation structure.
-See [docs/project_structure.md](docs/project_structure.md) for the current
-module boundaries and optional dependency policy.
-See [docs/actuation_management.md](docs/actuation_management.md) for the
-equipment, actuation, controls and management boundaries.
-See the flow-coupling validation record (internal) for the
-crop, vapour, CO2 and ventilation exchange checks.
-See [docs/experiment_framework.md](docs/experiment_framework.md) for the
-Project -> Problem -> Experiment -> Benchmark workflow.
-See [docs/studies.md](docs/studies.md) for declarative `studies/<id>/study.json`
-analyses (`greenflux study run`) and how they relate to that framework.
-See the dataset-generation and ML workflow notes (internal) for
-dataset generation, anomaly/fault, control and observability workflows.
-See [docs/data_access.md](docs/data_access.md) for instructions to obtain the
-external GreenLight and AGC datasets used by measured-data analyses.
-See the causal and parameter-inference notes (internal)
-for causal analysis, hidden-residual attribution and optional Optuna-style
-optimization backends.
-See the simulation-validation record (internal) for the
-latest simulation-comparison results.
+| I want to… | Page |
+| --- | --- |
+| define a greenhouse | [project_management.md](docs/project_management.md) · [weather_management.md](docs/weather_management.md) · [models_equipment_controls.md](docs/models_equipment_controls.md) |
+| run a simulation | [project_run_forward.md](docs/project_run_forward.md) · [forward_heating_mode.md](docs/forward_heating_mode.md) · [forward_ventilation_mode.md](docs/forward_ventilation_mode.md) · [forward_co2_mode.md](docs/forward_co2_mode.md) |
+| choose a solver | [numerical_solvers.md](docs/numerical_solvers.md) |
+| ask a research question | [studies.md](docs/studies.md) · [experiment_framework.md](docs/experiment_framework.md) |
+| understand the model | [usable_physical_models.md](docs/usable_physical_models.md) · [actuation_management.md](docs/actuation_management.md) · [project_structure.md](docs/project_structure.md) |
+| get the datasets | [data_access.md](docs/data_access.md) |
+| contribute | [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+Working notes, audits and reviews live in `docs/internal/`, which is deliberately unpublished and
+untracked: it is a log of how the work was done, not the work. The same rule keeps unverified
+studies and generated outputs out of the public tree — a study in this repository reads as a
+result, and a result should have been checked first.

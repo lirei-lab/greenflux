@@ -16,14 +16,29 @@ comes from.
     (t = 15.41, p = 3.19×10⁻²³, n = 65). This is not a null. It is also not the Core Value claim in
     full — see [R10](#r10-the-replication-rebuild-not-delivered) below.
 
+!!! warning "Correction, 2026-09-08 — the physics arm ran on a plant that could not exchange air"
+    The physics column below, and every physics number on this page, was produced by a greenhouse
+    whose vents never open. The study path resolves its weather through a converter that discards
+    the measured vent, screen and CO₂ record, so `roof_opening` falls back to a hard `0.0` for the
+    whole season. Measured consequence: the plant sits at **131 ppm CO₂ against 1041 ppm measured**
+    in the real Bleiswijk compartment, which was CO₂-enriched, and wiring a single ventilation
+    actuator recovers **+139 %** of season biomass.
+
+    What this does and does not touch. Both arms of the paired comparison run on the same plant, so
+    the difference still measures *something* — but it measures it in an operating region the real
+    greenhouse never occupies, against contracts sized for a starved plant. **Treat the magnitudes
+    as pending re-measurement, and do not read any number here as a statement about greenhouses.**
+    The surrogate column is unaffected by this particular defect; it has its own, described in the
+    limitations below.
+
 ## The question
 
-`.planning/PROJECT.md` frames this repository's own two off-take studies — and the external
+The project's own planning record framed this repository's two off-take studies — and the external
 manuscript they were built to test — as sharing an undeclared **two-stage approximation**: the
 planner commits an entire remaining control trajectory as a here-and-now decision each time it
 replans, then discards all but the first day (open-loop feedback control), rather than deciding
 "one day at a time as a policy" that adapts to information not yet available. Removing that
-approximation is, per `PROJECT.md`, "the one axis on which this repository can say something the
+approximation is, per that record, "the one axis on which this repository can say something the
 manuscript cannot." Before rebuilding anything on that axis, this phase asked the cheaper
 question first: **is going multistage worth anything, on this problem, measurably?**
 
@@ -54,11 +69,11 @@ realized weather paths, same seeds, same conditioned weather sampler
 
 Margin unit on both rows: `margin_closed_loop_112d_cumulative_offtake` — the closed-loop unit,
 never mixed with the open-loop numbers referenced below. Full detail:
-[`outputs/planning/affine_rule_closed_loop_value.json`](../outputs/planning/affine_rule_closed_loop_value.json)
+[`outputs/planning/affine_rule_closed_loop_value.json`](https://github.com/lirei-lab/greenflux/blob/main/outputs/planning/affine_rule_closed_loop_value.json)
 (`r6` block), which reads rather than recomputes
-[`outputs/planning/affine_value_surrogate.json`](../outputs/planning/affine_value_surrogate.json)
+[`outputs/planning/affine_value_surrogate.json`](https://github.com/lirei-lab/greenflux/blob/main/outputs/planning/affine_value_surrogate.json)
 and
-[`outputs/planning/affine_value_physics.json`](../outputs/planning/affine_value_physics.json).
+[`outputs/planning/affine_value_physics.json`](https://github.com/lirei-lab/greenflux/blob/main/outputs/planning/affine_value_physics.json).
 
 **Both results are far from the smallest effect this design could have detected.** A prior
 measurement pass in this phase found the design (n=65, upper standard-deviation bound) cannot
@@ -138,7 +153,7 @@ process-pool boundary, so this cannot be checked on the physics plant with the c
 **The calibrated season sigma (0.3521728515625) targets a ~4.7% coefficient of variation on
 heating degree-days that has no source inside this repository.** The dataset held here is 113
 days — one partial season — so that figure cannot be verified from the repository's own data; see
-`.planning/STATE.md`'s Phase 3 section for the full context.
+the Phase 3 record for the full context.
 
 **One solver build.** Per Phase 4's review, the affine LP's objective is not backend-portable
 across solvers (`cross_solver_objective_spread_observed = 1.9×10⁻⁶ >` the reference tolerance).
@@ -146,7 +161,7 @@ Every number on this page comes from HiGHS 1.15.1 via cvxpy 1.9.2 on one host; n
 check was repeated for Phase 5.
 
 **A second physics sigma was considered and declined, on a threshold fixed before this phase's
-measurements existed.** `.planning/phases/05-value-of-multistage/05-CONTEXT.md` pre-committed:
+measurements existed.** the phase's own context document pre-committed:
 *"The largest cross-sigma difference in the paired mean exceeds 2× the pooled within-cell SE"*
 as the bar for materiality. The measured ratio is 0.786 — the four-sigma surrogate sweep (all
 reaching a significant positive result independently) shows no material sigma-dependence, so the
@@ -175,7 +190,7 @@ worth anything? The answer measured here is yes.
 
 ## R10: the replication rebuild — not delivered
 
-`.planning/PROJECT.md` names the Core Value of this project as rebuilding the two off-take studies
+The project's planning record named its Core Value as rebuilding the two off-take studies
 (and, by extension, the comparison the external manuscript rests on) on a formulation that does
 not share the manuscript's own undeclared two-stage approximation. **That rebuild — R10 — was not
 attempted in this phase and is not delivered by this page.** It was cut alongside Phase 8 on
@@ -197,7 +212,7 @@ no SDDP required. Concretely, it would take:
    actual host, not transferred from a different instance — this project's own history includes
    compute-basis estimates that were later found wrong by 30×, 5.9× and 2.86× when transferred
    across instances or hosts.
-4. If the per-day yield surrogate (`PROJECT.md`'s carried-forward note) is adopted in either study,
+4. If the per-day yield surrogate (a carried-forward note in the planning record) is adopted in either study,
    scoring a third arm (two-stage on the per-day form), or the comparison confounds
    multistage-vs-two-stage with daily-vs-cumulative surrogate.
 
@@ -215,6 +230,6 @@ A reader should not believe that this settles what going *fully* multistage (SDD
 worth in general — this measurement is upper-bounded by an in-sample lookback selection whose own
 closed-loop advantage this phase found to be smaller than a cheaper alternative, is built on one
 study instance and one solver build, and does not include the replication rebuild (R10) that
-`PROJECT.md` names as this project's Core Value. What closes here is the *measurement* that R10
+the planning record named as this project's Core Value. What closes here is the *measurement* that R10
 would need before it could be undertaken with any confidence that the underlying mechanism is
 worth the engineering cost — not R10 itself.

@@ -98,6 +98,7 @@ nav:
   - Ask a research question:
       - Studies: studies.md
       - Experiment framework: experiment_framework.md
+      - Value of an affine decision rule: affine_decision_rule_value.md
   - Understand the model:
       - Physical models available: usable_physical_models.md
       - Actuation and management: actuation_management.md

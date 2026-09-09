@@ -12,7 +12,24 @@ license = "MIT"
 authors = [
     { name = "lirei-lab" },
 ]
-keywords = ["greenhouse", "simulation", "crop", "energy", "climate", "calibration"]
+keywords = [
+    "greenhouse",
+    "greenhouse-climate",
+    "horticulture",
+    "controlled-environment-agriculture",
+    "crop-model",
+    "tomato",
+    "simulation",
+    "digital-twin",
+    "energy",
+    "climate",
+    "calibration",
+    "system-identification",
+    "model-predictive-control",
+    "stochastic-optimization",
+    "anomaly-detection",
+    "modelica",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
@@ -22,7 +39,12 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Scientific/Engineering :: Atmospheric Science",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
 ]
+
 dependencies = [
     "numpy>=1.24",
 ]
@@ -69,7 +91,8 @@ where = ["src"]
 greenflux = ["resources/modelica_examples/*.txt"]
 
 [project.urls]
-Homepage = "https://github.com/lirei-lab/greenflux"
+Homepage = "https://lirei.ca/greenflux/"
+Documentation = "https://lirei.ca/greenflux/"
 Repository = "https://github.com/lirei-lab/greenflux.git"
 Issues = "https://github.com/lirei-lab/greenflux/issues"
 

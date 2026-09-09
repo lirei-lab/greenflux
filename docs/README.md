@@ -8,15 +8,54 @@ answer questions that need a plant you can trust: control strategies, dataset ge
 anomaly and fault studies, sensor observability.
 
 !!! info "Where the numbers stand"
-    Validated against the GreenLight Bleiswijk measured-replay dataset, out of sample over 14
-    strided one-day periods across a 112-day season:
+    Validated against the GreenLight Bleiswijk measured-replay dataset, **out of sample** — the
+    calibration is fitted on one window and scored on the others.
+
+    Over **14 strided one-day periods** across the 112-day season, on the `measured_replay`
+    profile:
 
     | installation | air temperature | relative humidity | vapour pressure | CO₂ |
     | --- | ---: | ---: | ---: | ---: |
     | LED | **2.17 °C** | 8.17 % | 252 Pa | 101 ppm |
     | HPS | **2.34 °C** | 9.93 % | 274 Pa | 65 ppm |
 
-    Both temperatures sit under the project's 2.5 °C acceptance target.
+    Over **13 seven-day windows**, on `measured_replay_physical` — the profile projects now select
+    by default, with physical parameters rather than curve-fitting fudges:
+
+    | installation | air temperature | relative humidity | vapour pressure | CO₂ |
+    | --- | ---: | ---: | ---: | ---: |
+    | LED | **2.00 °C** | 7.34 % | 256 Pa | *unidentifiable* |
+    | HPS | **2.19 °C** | 7.85 % | 289 Pa | 54 ppm |
+
+    Both profiles sit under the project's 2.5 °C acceptance target, and they are different audits
+    rather than competing estimates — different windows, different profile. Which to quote depends
+    on which profile you run; see [physical models](usable_physical_models.md#default-profile).
+
+    **CO₂ is a diagnostic, not a prediction.** The dataset's injection signal is a binary status
+    flag rather than a flux, off 97 % of the time while CO₂ is dosed to ~780 ppm. HPS lands where
+    it does because its dosing gain is identifiable; LED's is not.
+
+## What the validation looks like
+
+Each bar is one replay window. Orange is the single window the calibration was fitted on; the
+dashed line is the mean over the windows that were not. Reported this way because a single
+in-sample window is not evidence — earlier one-day figures of ~2 °C degraded to 15–22 °C when
+replayed elsewhere in the season.
+
+![Per-period RMSE across the GreenLight HPS dataset](assets/validation_period_rmse_hps.png)
+
+And what a replay looks like over seven days, including where it is wrong — CO₂ and vapour pressure
+track closely, air temperature runs about 2 °C cold and clips the daytime peaks, and relative
+humidity is biased high enough to saturate. Both biases are open and traced to the lumped heat
+balance, not to calibration.
+
+![Simulated vs measured climate over a seven-day HPS window](assets/validation_overlay_hps.png)
+
+Regenerate the whole set with:
+
+```bash
+uv run --extra plots python examples/plot_validation.py --installation HPS
+```
 
 ## What you probably want
 
