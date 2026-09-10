@@ -55,11 +55,18 @@ docs/superpowers/
 # documentation, not a log of the ideas and tasks that produced it.
 docs/internal/
 
-# Issue tracker state (beads). Same rule as the working notes above: this is how the work got
-# organised, not the work. An open issue list in the repository reads as a commitment, and the
-# tracker changes faster than published documentation should. The Dolt database under .beads/ is
-# already excluded by .beads/.gitignore; this excludes the passive JSONL export too.
-.beads/issues.jsonl
+# Agent and issue-tracker tooling (beads, Claude Code, Codex). Same rule as the working notes above:
+# this is how the work got organised, not the work. `bd init` committed all of it -- tracker config,
+# git-hook wrappers, an interaction log, per-agent settings -- and none of it is used by anyone
+# running the simulator: the issues themselves live in a local Dolt database that never left this
+# machine, and every hook is a no-op without `bd` installed. Kept on disk so the tracker and its
+# hooks (core.hooksPath -> .beads/hooks) keep working locally.
+.beads/
+.agents/
+.claude/
+.codex/
+AGENTS.md
+.beads-credential-key
 
 # Studies not yet fully verified. Kept local until their conclusions have been checked, for the
 # same reason the working notes are: a study in this repository reads as a result, and a result
@@ -154,8 +161,3 @@ site/
 !outputs/planning/agc_sealed_greenhouse.json
 !outputs/planning/offtake_two_layer_sealed_greenhouse.json
 
-# Beads / Dolt files (added by bd init)
-.dolt/
-*.db
-.beads-credential-key
-.beads/proxieddb/
