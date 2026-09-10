@@ -5,7 +5,7 @@
 [![Docs](https://img.shields.io/badge/docs-lirei.ca%2Fgreenflux-teal)](https://lirei.ca/greenflux/)
 [![Python](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-1060%20passing-brightgreen)](#validation-status)
+[![Status](https://img.shields.io/badge/status-alpha-orange)](#validation-status)
 
 GreenFlux models greenhouse climate — air temperature, humidity, CO2 — together with tomato crop
 growth, the equipment that drives them, and the economics of running the whole thing. Every state
@@ -29,9 +29,15 @@ repositories.
 
 ## What it produces
 
-Every figure below is regenerated from tracked artifacts by
-`uv run --extra plots python examples/plot_validation.py --installation HPS`, on the
-`measured_replay_physical` profile that projects use by default.
+Both figures are tracked in this repository
+(`outputs/calibration/validation_figures/hps_physical/`) and show the
+`measured_replay_physical` profile, which projects select by default. Regenerating them needs the
+measured GreenLight dataset, which the public repository does not ship — see
+[docs/data_access.md](docs/data_access.md) — and then:
+
+```bash
+uv run --extra plots python examples/plot_validation.py --installation HPS
+```
 
 **Accuracy across the whole season, out of sample.** Each bar is one replay window; orange is the
 single window the calibration was fitted on, the dashed line is the mean over the windows that were
