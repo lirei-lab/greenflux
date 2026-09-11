@@ -16,3 +16,16 @@ def require_cvxpy() -> ModuleType:
             "pip install 'greenflux[planning]'"
         ) from exc
     return cvxpy
+
+
+def require_pandas() -> ModuleType:
+    """Import pandas or raise a clear install hint (extra: greenflux[data])."""
+
+    try:
+        import pandas
+    except ImportError as exc:  # pragma: no cover - exercised only when extra missing
+        raise ImportError(
+            "pandas is required to build causal frames. Install it with: "
+            "pip install 'greenflux[data]'"
+        ) from exc
+    return pandas
