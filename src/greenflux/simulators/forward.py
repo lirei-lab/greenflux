@@ -13,6 +13,8 @@ from dataclasses import dataclass, replace
 from typing import Callable
 
 from greenflux.constants import co2_mg_m3_to_ppm, kelvin_to_celsius
+from greenflux.sensors.seeding import SensorRNGBundle
+from greenflux.sensors.suite import SensorSample, SensorSuite
 from greenflux.control.climate_setpoint import (
     CO2Setpoint,
     HumiditySetpoint,
@@ -54,12 +56,18 @@ class ForwardConsumptionLedger:
 
 @dataclass(frozen=True)
 class ForwardRecord:
-    """One recorded sample of the forward run."""
+    """One recorded sample of the forward run.
+
+    ``state`` is always the TRUE state. ``measurement`` is what the declared sensors read, taken at
+    the start of the interval that ended at ``time_s`` -- the same convention as ``actuator`` and
+    ``inputs``, which it decided -- so a detector reads ``measurement`` and a score reads ``state``.
+    """
 
     time_s: float
     state: GreenhouseUnitState
     actuator: HeatingActuatorStep | None
     inputs: GreenhouseUnitInputs | None = None
+    measurement: SensorSample | None = None
 
 
 @dataclass(frozen=True)
@@ -126,6 +134,8 @@ def simulate_forward(
     humidity_setpoint: HumiditySetpoint | None = None,
     co2_actuator: CO2Actuator | None = None,
     co2_setpoint: CO2Setpoint | None = None,
+    sensor_suite: SensorSuite | None = None,
+    sensor_seed: int | None = None,
 ) -> ForwardResult:
     """Closed-loop forward simulation of heating and (optionally) ventilation control.
 
@@ -135,6 +145,14 @@ def simulate_forward(
     ``roof_opening`` and ``forced_ventilation_control`` are overridden too; otherwise the
     base forcing's ventilation is left untouched (heating-only, increment-1 behaviour).
     ``solver`` is ``"ivp"`` (default) or ``"fixed"``.
+
+    ``sensor_suite`` measures the state once per interval, before any controller decides. A sensor
+    with ``role="control"`` is what its controller reads, so its errors move the plant; a
+    ``monitor`` sensor is only recorded. With no suite the run takes exactly the branches it took
+    before sensors existed and draws from no random stream. ``sensor_seed`` is required when any
+    declared sensor has a stochastic stage. Drift and freeze onsets count from ``start_s`` of this
+    call, and sensor state does not carry across calls: a run chained from several calls restarts
+    its sensors at each one.
     """
 
     if dt_s <= 0.0:
@@ -151,6 +169,13 @@ def simulate_forward(
         )
     if co2_actuator is not None and co2_setpoint is None:
         raise ValueError("co2_actuator requires co2_setpoint")
+    if sensor_suite is not None:
+        sensor_suite.validate()
+        if sensor_suite.has_stochastic_stage and sensor_seed is None:
+            raise ValueError(
+                "sensor_suite has a stochastic stage (noise or dropout); sensor_seed is required "
+                "so the run is reproducible"
+            )
 
     state = initial_state
     controller_state = PIControllerState()
@@ -159,6 +184,12 @@ def simulate_forward(
     co2_state = PIControllerState()
     previous_output_w_m2 = 0.0
     time_s = start_s
+    sensor_state = None if sensor_suite is None else sensor_suite.initial_state()
+    rng_bundle = (
+        SensorRNGBundle.from_seed(sensor_seed, sensor_suite.channels())
+        if sensor_suite is not None and sensor_seed is not None
+        else None
+    )
 
     records: list[ForwardRecord] = [ForwardRecord(time_s=time_s, state=state, actuator=None)]
     heat_kwh = fuel_kwh = capacity_hours = 0.0
@@ -171,9 +202,30 @@ def simulate_forward(
     while time_s < stop_s:
         step_dt = min(dt_s, stop_s - time_s)
         setpoint_k = setpoint.setpoint_k(time_s)
+        # what each controller reads: the true state, unless a control-role sensor stands between
+        sample = None
+        read_air_temperature_k = state.air_temperature_k
+        read_vapour_pressure_pa = state.vapour_pressure_pa
+        read_co2_mg_m3 = state.co2_mg_m3
+        if sensor_suite is not None:
+            sample = sensor_suite.measure(
+                state,
+                sensor_state=sensor_state,
+                elapsed_s=time_s - start_s,
+                dt_s=step_dt,
+                rng_bundle=rng_bundle,
+            )
+            sensor_state = sample.sensor_state()
+            read_air_temperature_k = sensor_suite.value_for_control(
+                sample, "air_temperature_k", state.air_temperature_k
+            )
+            read_vapour_pressure_pa = sensor_suite.value_for_control(
+                sample, "vapour_pressure_pa", state.vapour_pressure_pa
+            )
+            read_co2_mg_m3 = sensor_suite.value_for_control(sample, "co2_mg_m3", state.co2_mg_m3)
         actuator_step = heating_actuator.demand(
             setpoint_k=setpoint_k,
-            air_temperature_k=state.air_temperature_k,
+            air_temperature_k=read_air_temperature_k,
             state=controller_state,
             previous_output_w_m2=previous_output_w_m2,
             dt_s=step_dt,
@@ -191,8 +243,8 @@ def simulate_forward(
             vent_step = ventilation_actuator.demand(
                 ventilation_setpoint_k=ventilation_setpoint.setpoint_k(time_s),
                 humidity_setpoint_percent=humidity_setpoint.setpoint_percent(time_s),
-                air_temperature_k=state.air_temperature_k,
-                vapour_pressure_pa=state.vapour_pressure_pa,
+                air_temperature_k=read_air_temperature_k,
+                vapour_pressure_pa=read_vapour_pressure_pa,
                 outside_temperature_k=base_inputs.outside_temperature_k,
                 outside_vapour_pressure_pa=outside_vapour_pressure_pa,
                 temperature_state=vent_temp_state,
@@ -208,7 +260,7 @@ def simulate_forward(
         if co2_actuator is not None:
             co2_step = co2_actuator.demand(
                 co2_setpoint_ppm=co2_setpoint.setpoint_ppm(time_s),
-                current_co2_ppm=co2_mg_m3_to_ppm(state.co2_mg_m3),
+                current_co2_ppm=co2_mg_m3_to_ppm(read_co2_mg_m3),
                 roof_opening=roof_opening,
                 state=co2_state,
                 dt_s=step_dt,
@@ -265,7 +317,11 @@ def simulate_forward(
         controller_state = actuator_step.controller_state
         previous_output_w_m2 = actuator_step.delivered_heat_w_m2
         time_s += step_dt
-        records.append(ForwardRecord(time_s=time_s, state=state, actuator=actuator_step, inputs=inputs))
+        records.append(
+            ForwardRecord(
+                time_s=time_s, state=state, actuator=actuator_step, inputs=inputs, measurement=sample
+            )
+        )
 
     ledger = ForwardConsumptionLedger(
         heat_delivered_kwh_m2=heat_kwh,
