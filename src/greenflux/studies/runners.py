@@ -890,7 +890,7 @@ def _daytime_vent_schedule(base_schedule, day_opening):
 
 def run_anomaly_study(project, params, *, data_root) -> dict:
     p = AnomalyStudyParams.from_mapping(params)
-    
+    weather = _resolve_weather(project, data_root=data_root)
     unit = _build_study_unit(project)
     t0 = weather.records[0].time_s
     start_s = t0 + p.window_start_day * 86400.0
