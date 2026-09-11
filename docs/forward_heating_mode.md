@@ -85,6 +85,26 @@ validation setup**, not of the mode:
 3. **Auto-sized aggressive PI.** `kp = rated/2` saturates on any error > ~2 °C; morning
    warm-up and cold nights exceed that often.
 
+!!! warning "Correction, 2026-09-11 — at the shipped gains the heating loop does not converge"
+    The paragraph below describes the intended behaviour, not what the shipped configuration does.
+    With the heating gains both GreenLight projects ship — and that the example in
+    [project_run_forward.md](project_run_forward.md) uses — `proportional_gain` 75 W/m²/K and
+    `integral_gain` 0.2, at the 300 s control interval of their forward case, the loop
+    **limit-cycles**. On the LED project's forward case, air temperature changes by more than 1 K on
+    154 of 288 five-minute steps and reverses direction 176 times; the measured greenhouse on the same
+    day does each once. Step-to-step standard deviation is 2.27 K against a measured 0.18 K, and the
+    mean temperature sits about 0.7 K above what a regulating loop reaches.
+
+    The cause is the controller's discretisation, not the plant: a gain that large, held for 300 s on
+    a fast air node, overshoots every interval. Either change alone removes the oscillation on the same
+    case — gains of 10 / 0.01 at 300 s, or the shipped gains at a 60 s interval (step standard
+    deviation 0.10 K and 0.12 K).
+
+    Until the shipped configuration changes, treat forward-mode temperatures from it as unreliable.
+    Fuel and hours-at-capacity were not re-measured, but they are computed from this trajectory. The
+    0.79 °C RMSE above was measured under a different configuration and has not been re-checked
+    against this finding.
+
 For its actual purpose — **forward design studies driven by a real setpoint schedule**
 (e.g. `DayNightSetpoint(19 °C / 17 °C)`) — the mode behaves correctly: temperature
 converges to the setpoint within the boiler's capacity, and fuel/hours-at-capacity are
