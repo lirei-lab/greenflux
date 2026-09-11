@@ -226,8 +226,22 @@ planner calibrated and believes — an out-of-sample seasonal test reported as `
 With `n_physics_paths > 0` it additionally runs the three modes over realized paths with the
 **full simulator**, one path per process (`studies/mpc_physics_sweep.py`), reporting
 `physics_monte_carlo` (means, tails and **paired standard errors**) plus `surrogate_bias` — the
-macro-minus-physics gap on the same paths, which quantifies how much the linear surrogate
-flatters each strategy.
+macro-minus-physics gap in mean margin per mode, which quantifies how much the linear surrogate
+flatters each strategy on average.
+
+!!! warning "A small `surrogate_bias` is not evidence that the surrogate tracks the plant"
+    A per-mode mean discards the pairing, so the two plants can agree on every mean while
+    disagreeing about which realized paths are the good ones. That is not hypothetical: on one
+    study `surrogate_bias` read 0.47 / 1.12 / −0.05 while the surrogate's ordering of paths bore no
+    relation to the plant's.
+
+    Every study that reports `surrogate_bias` therefore also reports `surrogate_rank_fidelity`:
+    the Spearman rank correlation between the two sweeps' margins over the paths both ran, per
+    mode. The verdict reads the `open_loop` mode, which commits one plan and runs the same
+    schedule on every path, so its agreement is the surrogate's own fidelity with no planner
+    decision mixed in. `transfers` is `true` at or above a 0.3 floor, `false` below it, and `null`
+    when fewer than three paths could be paired. It locates a disagreement about ordering; it does
+    not say which model is wrong.
 
 With `n_realized_paths > 1` the study also runs a **Monte Carlo over realized weather paths**
 (the macro surrogate as a fast deterministic plant, paths sampled from the planner's own model)

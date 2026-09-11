@@ -179,6 +179,91 @@ class SurrogateBiasTest(unittest.TestCase):
         self.assertIn("no reason", result["surrogate_bias_skipped_modes"]["adaptive_mpc"])
 
 
+    # --- surrogate_rank_fidelity: the check a per-mode mean cannot make -----------------------
+
+    def _paired(self, macro, physics):
+        from greenflux.studies.runners import _attach_surrogate_bias
+
+        result = {
+            "monte_carlo": {
+                "per_mode_mean": {m: sum(v) / len(v) for m, v in macro.items()},
+                "per_path_margins": macro,
+            }
+        }
+        per_path = {
+            i: {m: {"realized_margin": values[i]} for m, values in physics.items()}
+            for i in range(len(next(iter(physics.values()))))
+        }
+        _attach_surrogate_bias(
+            result,
+            {"per_mode_mean": {m: sum(v) / len(v) for m, v in physics.items()}},
+            physics_per_path=per_path,
+        )
+        return result
+
+    def test_equal_means_with_reversed_ordering_does_not_transfer(self):
+        """The blind spot this check exists for: zero mean gap, opposite ordering."""
+
+        result = self._paired(
+            {"open_loop": [1.0, 2.0, 3.0, 4.0]}, {"open_loop": [4.0, 3.0, 2.0, 1.0]}
+        )
+        self.assertEqual(result["surrogate_bias"], {"open_loop": 0.0})
+        fidelity = result["surrogate_rank_fidelity"]
+        self.assertAlmostEqual(fidelity["control_spearman_rho"], -1.0)
+        self.assertIs(fidelity["transfers"], False)
+
+    def test_matching_ordering_transfers_and_reads_the_open_loop_control(self):
+        result = self._paired(
+            {"open_loop": [1.0, 2.0, 3.0, 4.0], "stochastic_mpc": [4.0, 3.0, 2.0, 1.0]},
+            {"open_loop": [10.0, 20.0, 30.0, 40.0], "stochastic_mpc": [1.0, 2.0, 3.0, 4.0]},
+        )
+        fidelity = result["surrogate_rank_fidelity"]
+        self.assertEqual(fidelity["control_mode"], "open_loop")
+        self.assertAlmostEqual(fidelity["control_spearman_rho"], 1.0)
+        self.assertIs(fidelity["transfers"], True)
+        # a re-planning mode disagreeing does not move the verdict, which reads the control only
+        self.assertAlmostEqual(fidelity["per_mode"]["stochastic_mpc"]["spearman_rho"], -1.0)
+        self.assertEqual(fidelity["per_mode"]["open_loop"]["n_paired"], 4)
+
+    def test_fewer_than_three_paired_paths_is_no_verdict(self):
+        result = self._paired({"open_loop": [1.0, 2.0]}, {"open_loop": [2.0, 1.0]})
+        fidelity = result["surrogate_rank_fidelity"]
+        self.assertIsNone(fidelity["control_spearman_rho"])
+        self.assertIsNone(fidelity["transfers"])
+
+    def test_a_mode_skipped_on_the_physics_side_pairs_over_nothing_rather_than_raising(self):
+        from greenflux.studies.runners import _attach_surrogate_bias
+
+        result = {
+            "monte_carlo": {
+                "per_mode_mean": {"open_loop": 2.0, "adaptive_mpc": 2.0},
+                "per_path_margins": {"open_loop": [1.0, 2.0, 3.0], "adaptive_mpc": [1.0, 2.0, 3.0]},
+            }
+        }
+        per_path = {
+            i: {"open_loop": float(i), "skipped_modes": {"adaptive_mpc": "skipped_options_off"}}
+            for i in range(3)
+        }
+        _attach_surrogate_bias(
+            result,
+            {"per_mode_mean": {"open_loop": 1.0}, "skipped_modes": {"adaptive_mpc": "skipped_options_off"}},
+            physics_per_path=per_path,
+        )
+        fidelity = result["surrogate_rank_fidelity"]
+        self.assertEqual(fidelity["per_mode"]["adaptive_mpc"], {"spearman_rho": None, "n_paired": 0})
+        self.assertAlmostEqual(fidelity["control_spearman_rho"], 1.0)
+
+    def test_the_fidelity_block_is_attached_even_when_it_cannot_be_computed(self):
+        """No study reports the mean gap without the check that qualifies it."""
+
+        from greenflux.studies.runners import _attach_surrogate_bias
+
+        result = self._result({"open_loop": 1.0})
+        _attach_surrogate_bias(result, {"per_mode_mean": {"open_loop": 0.5}})
+        fidelity = result["surrogate_rank_fidelity"]
+        self.assertIs(fidelity["available"], False)
+        self.assertIn("does not establish", fidelity["reason"])
+
 class OptionsOffPhysicsSweepTest(unittest.TestCase):
     """The exact H1 trigger, end to end through ``run_stochastic_mpc_study``.
 
@@ -206,9 +291,16 @@ class OptionsOffPhysicsSweepTest(unittest.TestCase):
                         "shortfall_penalty_per_kg": 95.0}],
             **params_over,
         )
+        # the real sweep, asked for its per-path rows, returns (aggregate, per_path) -- the stub
+        # has to honour that contract or the pairing below is tested against a shape that
+        # cannot occur
+        per_path = {
+            index: {mode: {"realized_margin": float(index)} for mode in physics_payload["per_mode_mean"]}
+            for index in range(2)
+        }
         with mock.patch(
             "greenflux.studies.mpc_physics_sweep.run_physics_sweep",
-            return_value=physics_payload,
+            return_value=(physics_payload, per_path),
         ):
             return run_stochastic_mpc_study(
                 project, params, data_root="data/raw",
@@ -226,6 +318,14 @@ class OptionsOffPhysicsSweepTest(unittest.TestCase):
         result = self._run(payload)
         self.assertEqual(sorted(result["surrogate_bias"]), sorted(MODES))
         self.assertNotIn("surrogate_bias_skipped_modes", result)
+        # the macro sweep really serialised its per-path margins (three realized paths), and the
+        # fidelity block really paired them against the two physics paths -- two pairs is below
+        # the three a rank correlation needs, so it reports no verdict rather than a number
+        self.assertEqual(len(result["monte_carlo"]["per_path_margins"]["open_loop"]), 3)
+        fidelity = result["surrogate_rank_fidelity"]
+        self.assertIs(fidelity["available"], True)
+        self.assertEqual(fidelity["per_mode"]["open_loop"]["n_paired"], 2)
+        self.assertIsNone(fidelity["transfers"])
 
     def test_a_three_mode_payload_no_longer_kills_the_run(self):
         payload = {

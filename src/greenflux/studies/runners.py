@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from greenflux.analysis.rank_statistics import spearman_rank_correlation
 from greenflux.analysis.anomaly.classify import classify_anomaly
 from greenflux.analysis.anomaly.detectors import cusum_first_alarm
 from greenflux.analysis.anomaly.faults import SensorDrift
@@ -488,7 +489,7 @@ def run_stochastic_mpc_study(
             )
         from greenflux.studies.mpc_physics_sweep import run_physics_sweep
 
-        physics = run_physics_sweep(
+        physics, physics_per_path = run_physics_sweep(
             project_id=project_id,
             projects_root=projects_root,
             data_root=data_root,
@@ -498,15 +499,89 @@ def run_stochastic_mpc_study(
             n_physics_paths=p.n_physics_paths,
             n_realized_paths=p.n_realized_paths,
             seed=p.seed + 10_000,  # same "truth" draw the macro sweep uses -> paths are paired
+            return_per_path=True,
         )
         result["physics_monte_carlo"] = physics
         if "monte_carlo" in result:
-            _attach_surrogate_bias(result, physics)
+            _attach_surrogate_bias(result, physics, physics_per_path=physics_per_path)
     return result
 
 
-def _attach_surrogate_bias(result: dict, physics: dict) -> None:
+#: The mode whose cross-plant rank agreement gates ``surrogate_rank_fidelity``. ``open_loop``
+#: commits one plan up front and never re-plans, so it runs the SAME schedule on every path: its
+#: agreement between plants is the surrogate's own fidelity to the plant's weather response, with
+#: no planner decision in it. Any re-planning mode mixes that fidelity with adaptivity.
+SURROGATE_FIDELITY_CONTROL_MODE = "open_loop"
+
+#: Control-mode rank correlation at or above which the surrogate is read as ordering paths the way
+#: the plant does. 0.3 is a conventional weak-correlation boundary, and it was chosen AFTER seeing
+#: the first cells this check was built for (+0.96, +0.93 and -0.06) -- nothing there turns on its
+#: exact value, but a cell landing near it should not be adjudicated by a threshold picked in
+#: hindsight.
+SURROGATE_RANK_FIDELITY_FLOOR = 0.3
+
+
+def _surrogate_rank_fidelity(
+    macro_per_path: dict | None, physics_per_path: dict | None
+) -> dict:
+    """Per-mode rank agreement between the macro and physics sweeps over the paths both ran.
+
+    Both sweeps draw the realized paths from the same ``seed + 10_000`` sample at
+    ``n_realized_paths`` and index into it, so physics path ``i`` is macro path ``i``; the physics
+    sweep covers a prefix of that draw. A mode skipped on a physics path is paired over the paths
+    that did run it.
+
+    This locates a disagreement about ORDERING. It does not say which of the two models is wrong.
+    """
+
+    if macro_per_path is None or physics_per_path is None:
+        return {
+            "available": False,
+            "reason": (
+                "per-path margins were not recorded for both sweeps, so the pairing that "
+                "surrogate_bias averages away cannot be checked -- surrogate_bias alone does "
+                "not establish that the surrogate and the plant agree"
+            ),
+        }
+
+    per_mode = {}
+    for mode, macro_margins in macro_per_path.items():
+        xs: list[float] = []
+        ys: list[float] = []
+        for index in sorted(physics_per_path):
+            if not 0 <= index < len(macro_margins):
+                continue
+            entry = physics_per_path[index].get(mode)
+            margin = entry.get("realized_margin") if isinstance(entry, dict) else entry
+            if margin is None:
+                continue
+            xs.append(float(macro_margins[index]))
+            ys.append(float(margin))
+        per_mode[mode] = {"spearman_rho": spearman_rank_correlation(xs, ys), "n_paired": len(xs)}
+
+    rho = per_mode.get(SURROGATE_FIDELITY_CONTROL_MODE, {}).get("spearman_rho")
+    return {
+        "available": True,
+        "control_mode": SURROGATE_FIDELITY_CONTROL_MODE,
+        "control_spearman_rho": rho,
+        "rank_fidelity_floor": SURROGATE_RANK_FIDELITY_FLOOR,
+        # None, not False, when rho is undefined: fewer than three paired paths is no verdict
+        "transfers": None if rho is None else rho >= SURROGATE_RANK_FIDELITY_FLOOR,
+        "per_mode": per_mode,
+    }
+
+
+def _attach_surrogate_bias(
+    result: dict, physics: dict, *, physics_per_path: dict | None = None
+) -> None:
     """Macro-minus-physics mean margin, over the modes BOTH sweeps actually measured.
+
+    Always attaches ``surrogate_rank_fidelity`` beside it. A per-mode mean discards the pairing,
+    so the two plants can agree on every mean while disagreeing about which realized paths are
+    the good ones -- ``surrogate_bias`` near zero is not evidence of agreement. On
+    ``offtake_two_layer_agc`` it read 0.47 / 1.12 / -0.05 while the control-arm rank correlation
+    was -0.06. The fidelity block is attached even when it cannot be computed, saying why, so no
+    study reports the mean gap without the check that qualifies it.
 
     The two sweeps run the same :data:`MODES`, so a mode in one and not the other is a harness
     defect rather than a result. Taking the macro key set as gospel made it a ``KeyError`` raised
@@ -530,6 +605,9 @@ def _attach_surrogate_bias(result: dict, physics: dict) -> None:
     }
     if omitted:
         result["surrogate_bias_skipped_modes"] = omitted
+    result["surrogate_rank_fidelity"] = _surrogate_rank_fidelity(
+        result["monte_carlo"].get("per_path_margins"), physics_per_path
+    )
 
 
 def make_macro_step_week(
@@ -658,6 +736,9 @@ def _mpc_monte_carlo(
         # HOW each arm was planned (conditioned? affine actually active?) — without this a reader
         # of the aggregate cannot tell the adaptive arm from a duplicate of stochastic_mpc
         "per_mode_configuration": mc.per_mode_configuration,
+        # per-path margins in realized-path order: what surrogate_rank_fidelity pairs against the
+        # physics sweep, since the per-mode means above discard exactly that pairing
+        "per_path_margins": mc.per_mode_margins,
     }
 
 

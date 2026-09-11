@@ -315,6 +315,9 @@ class MonteCarloResult:
     value_of_feedback_se: float = 0.0
     value_of_stochastic_in_loop_se: float = 0.0
     per_mode_configuration: dict | None = None
+    # per-path realized margins, in path order: the pairing a per-mode mean averages away, and
+    # the input a surrogate-vs-plant ordering check needs
+    per_mode_margins: dict | None = None
 
 
 def _paired_standard_error(differences) -> float:
@@ -486,4 +489,5 @@ def monte_carlo_modes(
             if configurations
             else None
         ),
+        per_mode_margins={mode: list(values) for mode, values in margins.items()},
     )
