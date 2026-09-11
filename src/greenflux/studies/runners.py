@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import statistics
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
 
 from greenflux.analysis.rank_statistics import spearman_rank_correlation
 from greenflux.analysis.anomaly.classify import classify_anomaly
@@ -16,14 +14,10 @@ from greenflux.analysis.anomaly.faults import SensorDrift
 from greenflux.analysis.anomaly.residuals import build_residuals
 from greenflux.analysis.planning_surrogate import (
     MacroCoefficients,
-    MacroObservation,
-    fit_macro_coefficients,
 )
 from greenflux.analysis.scenarios import (
-    PeriodWeather,
     PlanningScenario,
     aggregate_weather_to_periods,
-    blend_forecast_center,
     estimate_weather_variability,
     sample_scenarios,
 )
@@ -42,11 +36,10 @@ from greenflux.analysis.receding_horizon import (
     run_closed_loop,
 )
 from greenflux.analysis.stochastic_planning import (
-    PlanningInputs,
     solve_stochastic_plan,
     stochastic_value_metrics,
 )
-from greenflux.constants import celsius_to_kelvin, kelvin_to_celsius
+from greenflux.constants import celsius_to_kelvin
 from greenflux.control.heating_actuator import HeatingActuator
 from greenflux.control.heating_setpoint import ConstantSetpoint
 from greenflux.control.pi_controller import PIControllerParameters
@@ -55,9 +48,7 @@ from greenflux.projects.builder import (
     GreenhouseUnitWeatherControls,
     _resolve_forcing_source,
     greenhouse_unit_weather_input_schedule,
-    resolve_project_weather,
 )
-from greenflux.projects.store import load_project
 from greenflux.provenance import RunProvenance
 from greenflux.simulators.forward import ForwardRecord, simulate_forward
 from greenflux.studies.params import AnomalyStudyParams, PlanningStudyParams
@@ -66,7 +57,6 @@ from greenflux.studies.planning_common import (
     _calibrate_macro,
     _degree_days,
     _initial_crop_state,
-    _mean_air_temperature_c,
     _planning_forward,
     _measure_yield_response,
     _planning_inputs,
