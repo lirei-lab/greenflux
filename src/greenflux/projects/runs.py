@@ -514,6 +514,7 @@ def run_project_greenhouse_unit_forward_case(
         dt_s=case.dt_s,
         solver=solver,
         ivp_options=ivp_options if solver == "ivp" else None,
+        control_dt_s=resolved.control_dt_s,
     )
 
     sim_result = forward_result_to_simulation_result(unit, forward_result)

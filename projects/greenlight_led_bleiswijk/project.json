@@ -1,5 +1,6 @@
 {
   "forward_control": {
+    "control_dt_s": 60.0,
     "heating": {"rated_capacity_w_m2": 200.0, "efficiency": 0.9, "proportional_gain": 75.0, "integral_gain": 0.2},
     "heating_setpoint": {"mode": "day_night", "day_value": 18.0, "night_value": 17.0},
     "ventilation": {"temperature_proportional_gain": 1.0, "temperature_integral_gain": 0.02, "humidity_proportional_gain": 0.1, "humidity_integral_gain": 0.0, "forced_ventilation_flow_m3_s": 5.0, "fan_specific_power_w_per_m3_s": 600.0},

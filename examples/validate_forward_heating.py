@@ -40,6 +40,10 @@ DATA_ROOT = Path("data/raw/greenlight_led_hps")
 PROFILE_NAME = "measured_replay_physical"
 CO2_SETPOINT_GAIN = 0.03
 OUTPUT_PATH = Path("outputs/forward/validate_forward_heating.json")
+#: How often the controllers act. The first published run held each command for the whole 300 s
+#: recording step, which limit-cycles at these gains; every window is now run both ways, so the
+#: record keeps what that configuration measured beside what a regulating loop measures.
+CONTROL_DT_S = 60.0
 
 
 def _build_schedule(project, profile, window_records):
@@ -111,24 +115,36 @@ def _run_window(project, unit, profile, kw, window):
     )
     schedule = _build_schedule(project, profile, window_records)
 
-    forward = simulate_forward(
-        unit,
-        input_schedule=schedule,
-        setpoint=setpoint,
-        heating_actuator=actuator,
-        initial_state=state0,
-        start_s=window_records[0].time_s,
-        stop_s=window_records[-1].time_s,
-        dt_s=300.0,
-        solver="ivp",
-    )
-
-    errors = []
-    for record, fwd in zip(window_records, forward.records):
-        errors.append(
-            (kelvin_to_celsius(fwd.state.air_temperature_k) - record.indoor_temperature_c) ** 2
+    def run(control_dt_s):
+        return simulate_forward(
+            unit,
+            input_schedule=schedule,
+            setpoint=setpoint,
+            heating_actuator=actuator,
+            initial_state=state0,
+            start_s=window_records[0].time_s,
+            stop_s=window_records[-1].time_s,
+            dt_s=300.0,
+            solver="ivp",
+            control_dt_s=control_dt_s,
         )
-    forward_t_rmse = statistics.mean(errors) ** 0.5
+
+    def tracking_rmse(result):
+        errors = [
+            (kelvin_to_celsius(fwd.state.air_temperature_k) - record.indoor_temperature_c) ** 2
+            for record, fwd in zip(window_records, result.records)
+        ]
+        return statistics.mean(errors) ** 0.5
+
+    def step_stdev(temperatures_c):
+        # regulation quality: a tracking RMSE against a moving setpoint can look acceptable on a
+        # loop that oscillates every interval, so the step-to-step variability is recorded as well
+        steps = [b - a for a, b in zip(temperatures_c, temperatures_c[1:])]
+        return statistics.pstdev(steps) if len(steps) > 1 else 0.0
+
+    single = run(None)
+    forward = run(CONTROL_DT_S)
+    forward_t_rmse = tracking_rmse(forward)
 
     return {
         "replay_t_rmse": replay_t_rmse,
@@ -139,6 +155,14 @@ def _run_window(project, unit, profile, kw, window):
         "heating_hours_at_capacity": forward.ledger.heating_hours_at_capacity,
         "saturated_step_count": forward.saturated_step_count,
         "rated_w_m2": rated,
+        "control_dt_s": CONTROL_DT_S,
+        "forward_step_stdev_k": step_stdev([kelvin_to_celsius(r.state.air_temperature_k) for r in forward.records]),
+        "measured_step_stdev_k": step_stdev([r.indoor_temperature_c for r in window_records]),
+        "single_step_t_rmse": tracking_rmse(single),
+        "single_step_step_stdev_k": step_stdev([kelvin_to_celsius(r.state.air_temperature_k) for r in single.records]),
+        "single_step_heat_kwh_m2": single.ledger.heat_delivered_kwh_m2,
+        "single_step_gas_kwh_m2": single.ledger.fuel_gas_kwh_m2,
+        "single_step_hours_at_capacity": single.ledger.heating_hours_at_capacity,
     }
 
 
@@ -183,7 +207,17 @@ def main() -> int:
     print(f"  forward gas (kWh/m2, 1d)      : {avg_forward_gas:8.3f}")
     print(f"  forward gas (~200d season)    : {avg_forward_gas * 200:8.3f}")
     print(f"  avg hours at capacity         : {avg_hours_cap:8.3f}")
-    print(f"  avg saturated steps           : {avg_saturated:8.3f}")
+    print(f"  avg saturated steps           : {avg_saturated:8.3f}  (control intervals)")
+    mean_of = lambda key: statistics.mean(r[key] for r in rows)  # noqa: E731
+    print(f"  control interval              : {CONTROL_DT_S:8.0f} s")
+    print(f"  T step stdev, measured        : {mean_of('measured_step_stdev_k'):8.3f} K")
+    print(f"  T step stdev, forward         : {mean_of('forward_step_stdev_k'):8.3f} K")
+    print("  --- single-step control (each command held for the 300 s step) ---")
+    print(f"  T step stdev                  : {mean_of('single_step_step_stdev_k'):8.3f} K")
+    print(f"  T RMSE                        : {mean_of('single_step_t_rmse'):8.3f} degC")
+    print(f"  heat (kWh/m2, 1d)             : {mean_of('single_step_heat_kwh_m2'):8.3f}")
+    print(f"  gas (kWh/m2, 1d)              : {mean_of('single_step_gas_kwh_m2'):8.3f}")
+    print(f"  hours at capacity             : {mean_of('single_step_hours_at_capacity'):8.3f}")
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(json.dumps(rows, indent=2, sort_keys=True))

@@ -58,58 +58,69 @@ and prints a comparison table (also written to
 
 ## Validation results and honest caveats
 
-Measured run (HPS, 12 strided windows, `measured_replay_physical`):
+Measured run (HPS, 12 strided windows, `measured_replay_physical`), re-run 2026-09-15 with the
+controller acting both ways — once per 300 s recording step, as this table was first published, and
+every 60 s, as the shipped projects now do:
 
-| metric | value |
-|---|---|
-| replay air-temp RMSE | 2.30 °C |
-| **forward air-temp RMSE** | **0.79 °C** (tracks the measured setpoint tightly) |
-| replay heat (1 day) | 0.64 kWh/m² |
-| forward heat (1 day) | 0.93 kWh/m² (**+46 %**) |
-| forward gas (~200-day season) | ~207 kWh/m² |
-| avg hours at capacity (of 24 h) | 12.7 |
+| metric | control every 300 s (as first published) | control every 60 s |
+|---|---|---|
+| replay air-temp RMSE | 2.30 °C | 2.30 °C |
+| **forward air-temp RMSE** | 0.79 °C | **0.51 °C** |
+| forward air-temp step-to-step stdev | 0.85 K | **0.20 K** |
+| measured air-temp step-to-step stdev | 0.18 K | 0.18 K |
+| replay heat (1 day) | 0.64 kWh/m² | 0.64 kWh/m² |
+| forward heat (1 day) | 0.93 kWh/m² (+45 %) | 0.95 kWh/m² (+50 %) |
+| forward gas (~200-day season) | ~206 kWh/m² | ~212 kWh/m² |
+| hours at capacity (of 24 h) | 5.8 | 2.5 |
+
+The first column reproduces the RMSE and heat first published here — and it was produced by a loop
+that oscillated, its temperature moving almost five times as much from step to step as the greenhouse
+it was tracking. Acting every 60 s, the same gains track the measured temperature more closely, with
+that greenhouse's own variability. The 12.7 hours at capacity first published here does not reproduce
+on the current code under either configuration; its cause has not been investigated.
 
 **The forward driver, controller, actuator, ledger and schema are correct and unit-tested.**
-The over-delivery and heavy saturation above are **limitations of this particular
-validation setup**, not of the mode:
+The over-delivery above is a **limitation of this particular validation setup**, not of the mode:
 
 1. **Heating-only actuator chasing the full measured temperature.** The measured
    trajectory is the result of *all* fluxes (heating + solar + ventilation). A heating-only
    boiler forced to follow it can only *add* heat, never remove it, so it over-heats on
-   every solar/ventilation-driven rise and saturates. Tracking to 0.79 °C therefore comes
-   at the cost of ~46 % excess heat.
+   every solar/ventilation-driven rise and saturates. Tracking to 0.51 °C therefore comes
+   at the cost of ~50 % excess heat.
 2. **Two calibration-application paths.** The harness builds the unit via the builder path
    (`_apply_profile_to_project`), while the replay applies the profile through the analysis
    path (per-input multipliers). The two units are not identical, so the heat comparison is
    not perfectly apples-to-apples.
 3. **Auto-sized aggressive PI.** `kp = rated/2` saturates on any error > ~2 °C; morning
-   warm-up and cold nights exceed that often.
+   warm-up and cold nights exceed that often. Held for a 300 s control interval, a gain that
+   large also limit-cycles — see below.
 
-!!! warning "Correction, 2026-09-11 — at the shipped gains the heating loop does not converge"
-    The paragraph below describes the intended behaviour, not what the shipped configuration does.
-    With the heating gains both GreenLight projects ship — and that the example in
-    [project_run_forward.md](project_run_forward.md) uses — `proportional_gain` 75 W/m²/K and
-    `integral_gain` 0.2, at the 300 s control interval of their forward case, the loop
-    **limit-cycles**. On the LED project's forward case, air temperature changes by more than 1 K on
-    154 of 288 five-minute steps and reverses direction 176 times; the measured greenhouse on the same
-    day does each once. Step-to-step standard deviation is 2.27 K against a measured 0.18 K, and the
-    mean temperature sits about 0.7 K above what a regulating loop reaches.
+!!! note "Correction, 2026-09-11 — resolved 2026-09-15: the shipped heating loop limit-cycled"
+    With the heating gains both GreenLight projects ship (`proportional_gain` 75 W/m²/K,
+    `integral_gain` 0.2) and a controller acting once per 300 s recording step, the loop did not
+    converge: it limit-cycled. On the LED project's forward case, air temperature moved by more than
+    1 K on 154 of 288 five-minute steps and reversed direction 176 times, against 1 and 1 in the
+    measured greenhouse on the same day (step-to-step standard deviation 2.27 K against 0.18 K), and
+    its mean temperature sat about 0.7 K too high.
 
-    The cause is the controller's discretisation, not the plant: a gain that large, held for 300 s on
-    a fast air node, overshoots every interval. Either change alone removes the oscillation on the same
-    case — gains of 10 / 0.01 at 300 s, or the shipped gains at a 60 s interval (step standard
-    deviation 0.10 K and 0.12 K).
+    The cause was the controller's discretisation, not the plant: a gain that large, held for 300 s
+    on a fast air node, overshoots every interval. `forward_control` now takes `control_dt_s` — the
+    interval the controllers act on, shorter than the recording step — and both projects ship `60.0`.
+    Measured after the change, on the same one-day cases:
 
-    Until the shipped configuration changes, treat forward-mode temperatures from it as unreliable.
-    Fuel and hours-at-capacity were not re-measured, but they are computed from this trajectory. The
-    0.79 °C RMSE above was measured under a different configuration and has not been re-checked
-    against this finding.
+    | forward case | step-to-step stdev | steps moving > 1 K | reversals | measured greenhouse |
+    |---|---|---|---|---|
+    | LED | 0.12 K | 2 / 288 | 0 | 0.18 K, 1, 1 |
+    | HPS | 0.17 K | 2 / 288 | 3 | 0.17 K, 0, 2 |
+
+    A test now asserts regulation quality on the shipped case, not a final temperature: the
+    oscillating loop had still ended at a plausible 19.24 °C.
 
 For its actual purpose — **forward design studies driven by a real setpoint schedule**
-(e.g. `DayNightSetpoint(19 °C / 17 °C)`) — the mode behaves correctly: temperature
-converges to the setpoint within the boiler's capacity, and fuel/hours-at-capacity are
-accounted against the rated equipment. Reproducing a measured dataset's exact energy is the
-replay's job, not the forward mode's.
+(e.g. `DayNightSetpoint(19 °C / 17 °C)`) — the mode behaves correctly **at a control interval
+its gains are stable at**: temperature converges to the setpoint within the boiler's capacity, and
+fuel/hours-at-capacity are accounted against the rated equipment. Reproducing a measured dataset's
+exact energy is the replay's job, not the forward mode's.
 
 ## Next increments (same pattern)
 

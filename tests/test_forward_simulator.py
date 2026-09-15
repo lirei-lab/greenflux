@@ -401,5 +401,92 @@ class ForwardRecordInputsTest(unittest.TestCase):
         )
 
 
+class ForwardControlIntervalTest(unittest.TestCase):
+    """``control_dt_s``: controllers acting faster than the physics is recorded.
+
+    The single-step loop holds each command for a whole recording step. At a proportional gain of
+    80 W/m2/K and 300 s that limit-cycles on the bare unit instead of regulating -- measured
+    2026-09-11, under IVP as well, and on the shipped forward configuration too. These tests assert
+    REGULATION QUALITY (step-to-step variability and where the loop settles), never a final value:
+    an oscillating trajectory ends at a plausible temperature as easily as a regulating one.
+    """
+
+    DT_S = 300.0
+
+    def _run(self, **kwargs):
+        unit = GreenhouseUnit()
+        state0 = GreenhouseUnitState(
+            air_temperature_k=celsius_to_kelvin(19.0),
+            vapour_pressure_pa=1200.0,
+            co2_mg_m3=700.0,
+            crop=StagedTomatoCropModel().initial_state(),
+        )
+        return simulate_forward(
+            unit,
+            input_schedule=_base_inputs,
+            setpoint=ConstantSetpoint(temperature_k=celsius_to_kelvin(19.0)),
+            heating_actuator=_actuator(),
+            initial_state=state0,
+            start_s=0.0,
+            stop_s=16 * 3600.0,
+            dt_s=self.DT_S,
+            solver="fixed",
+            **kwargs,
+        )
+
+    @staticmethod
+    def _variability(result, hours=4.0, dt_s=300.0):
+        """Step-to-step stdev of air temperature, and its mean, over the final ``hours``."""
+
+        count = int(hours * 3600.0 / dt_s)
+        temps = [r.state.air_temperature_k for r in result.records[-count:]]
+        steps = [b - a for a, b in zip(temps, temps[1:])]
+        mean_step = sum(steps) / len(steps)
+        spread = (sum((x - mean_step) ** 2 for x in steps) / len(steps)) ** 0.5
+        return spread, sum(temps) / len(temps)
+
+    def test_without_the_option_the_loop_is_unchanged(self):
+        baseline = self._run()
+        explicit = self._run(control_dt_s=None)
+        one_interval = self._run(control_dt_s=self.DT_S)
+        for other in (explicit, one_interval):
+            self.assertEqual(
+                [r.state.air_temperature_k for r in other.records],
+                [r.state.air_temperature_k for r in baseline.records],
+            )
+            self.assertEqual(other.ledger, baseline.ledger)
+
+    def test_sub_stepped_control_regulates_where_the_single_step_loop_limit_cycles(self):
+        single_spread, _ = self._variability(self._run())
+        spread, mean_k = self._variability(self._run(control_dt_s=30.0))
+        # the control arm: this scenario really does exercise the defect
+        self.assertGreater(single_spread, 1.0)
+        self.assertLess(spread, 0.05)
+        self.assertAlmostEqual(mean_k, celsius_to_kelvin(19.0), delta=0.1)
+
+    def test_records_stay_on_the_recording_grid(self):
+        result = self._run(control_dt_s=30.0)
+        self.assertEqual(len(result.records), len(self._run().records))
+        for record in result.records:
+            self.assertAlmostEqual(record.time_s % self.DT_S, 0.0)
+
+    def test_recorded_heat_integrates_to_the_ledger(self):
+        result = self._run(control_dt_s=30.0)
+        recorded_kwh = sum(
+            r.actuator.delivered_heat_w_m2 * self.DT_S / 3600.0 / 1000.0 for r in result.records[1:]
+        )
+        self.assertAlmostEqual(recorded_kwh, result.ledger.heat_delivered_kwh_m2, places=9)
+        self.assertEqual(
+            [r.inputs.heating_power_w_m2 for r in result.records[1:]],
+            [r.actuator.delivered_heat_w_m2 for r in result.records[1:]],
+        )
+
+    def test_an_invalid_control_interval_is_rejected(self):
+        for bad in (0.0, -30.0, self.DT_S + 1.0):
+            with self.subTest(control_dt_s=bad):
+                with self.assertRaisesRegex(ValueError, "control_dt_s"):
+                    self._run(control_dt_s=bad)
+
+
 if __name__ == "__main__":
     unittest.main()

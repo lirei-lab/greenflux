@@ -9,6 +9,8 @@ with both the fixed-step and IVP integrators without touching parity.
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass, replace
 from typing import Callable
 
@@ -136,6 +138,7 @@ def simulate_forward(
     co2_setpoint: CO2Setpoint | None = None,
     sensor_suite: SensorSuite | None = None,
     sensor_seed: int | None = None,
+    control_dt_s: float | None = None,
 ) -> ForwardResult:
     """Closed-loop forward simulation of heating and (optionally) ventilation control.
 
@@ -153,6 +156,18 @@ def simulate_forward(
     declared sensor has a stochastic stage. Drift and freeze onsets count from ``start_s`` of this
     call, and sensor state does not carry across calls: a run chained from several calls restarts
     its sensors at each one.
+
+    ``control_dt_s`` is how often the controllers act. By default they act once per ``dt_s``,
+    which is also the step the physics is recorded at -- and a controller that holds its command
+    for a whole recording step can be unstable: a proportional gain that is sensible at a few
+    seconds overshoots every interval when held for 300 s on a fast air node, and the loop
+    limit-cycles instead of regulating. Setting ``control_dt_s`` below ``dt_s`` runs the
+    controllers and the physics on that shorter interval while records stay on the ``dt_s``
+    grid. Each record then carries the interval MEAN of the controlled inputs and delivered heat
+    (so the recorded series integrate to the ledger), the first measurement of the interval, and
+    the controller state at its end. The ledger integrates every control interval exactly, and
+    the saturation counts count control intervals. Unset, the run is identical to one without
+    the option.
     """
 
     if dt_s <= 0.0:
@@ -169,6 +184,8 @@ def simulate_forward(
         )
     if co2_actuator is not None and co2_setpoint is None:
         raise ValueError("co2_actuator requires co2_setpoint")
+    if control_dt_s is not None and not 0.0 < control_dt_s <= dt_s:
+        raise ValueError("control_dt_s must be positive and no longer than dt_s")
     if sensor_suite is not None:
         sensor_suite.validate()
         if sensor_suite.has_stochastic_stage and sensor_seed is None:
@@ -201,125 +218,170 @@ def simulate_forward(
 
     while time_s < stop_s:
         step_dt = min(dt_s, stop_s - time_s)
-        setpoint_k = setpoint.setpoint_k(time_s)
-        # what each controller reads: the true state, unless a control-role sensor stands between
-        sample = None
-        read_air_temperature_k = state.air_temperature_k
-        read_vapour_pressure_pa = state.vapour_pressure_pa
-        read_co2_mg_m3 = state.co2_mg_m3
-        if sensor_suite is not None:
-            sample = sensor_suite.measure(
-                state,
-                sensor_state=sensor_state,
-                elapsed_s=time_s - start_s,
-                dt_s=step_dt,
-                rng_bundle=rng_bundle,
-            )
-            sensor_state = sample.sensor_state()
-            read_air_temperature_k = sensor_suite.value_for_control(
-                sample, "air_temperature_k", state.air_temperature_k
-            )
-            read_vapour_pressure_pa = sensor_suite.value_for_control(
-                sample, "vapour_pressure_pa", state.vapour_pressure_pa
-            )
-            read_co2_mg_m3 = sensor_suite.value_for_control(sample, "co2_mg_m3", state.co2_mg_m3)
-        actuator_step = heating_actuator.demand(
-            setpoint_k=setpoint_k,
-            air_temperature_k=read_air_temperature_k,
-            state=controller_state,
-            previous_output_w_m2=previous_output_w_m2,
-            dt_s=step_dt,
-        )
-        base_inputs = input_schedule(time_s, state)
-
-        roof_opening = base_inputs.roof_opening
-        forced_control = base_inputs.forced_ventilation_control
-        vent_step = None
-        if ventilation_actuator is not None:
-            outside_vapour_pressure_pa = water_vapour_pressure(
-                kelvin_to_celsius(base_inputs.outside_temperature_k),
-                base_inputs.outside_relative_humidity_percent,
-            )
-            vent_step = ventilation_actuator.demand(
-                ventilation_setpoint_k=ventilation_setpoint.setpoint_k(time_s),
-                humidity_setpoint_percent=humidity_setpoint.setpoint_percent(time_s),
+        # the controllers act on their own interval; the physics is still recorded every dt_s. With
+        # no control_dt_s one control interval spans the whole step, which is exactly the loop as
+        # it was before the option existed.
+        n_control = 1 if control_dt_s is None else max(1, math.ceil(step_dt / control_dt_s - 1e-9))
+        control_dt = step_dt / n_control
+        control_time_s = time_s
+        first_inputs = None
+        first_sample = None
+        heat_sum = fuel_sum = roof_sum = forced_sum = dose_sum = 0.0
+        heating_saturated_in_interval = False
+        for _ in range(n_control):
+            setpoint_k = setpoint.setpoint_k(control_time_s)
+            # what each controller reads: the true state, unless a control-role sensor stands between
+            sample = None
+            read_air_temperature_k = state.air_temperature_k
+            read_vapour_pressure_pa = state.vapour_pressure_pa
+            read_co2_mg_m3 = state.co2_mg_m3
+            if sensor_suite is not None:
+                sample = sensor_suite.measure(
+                    state,
+                    sensor_state=sensor_state,
+                    elapsed_s=control_time_s - start_s,
+                    dt_s=control_dt,
+                    rng_bundle=rng_bundle,
+                )
+                sensor_state = sample.sensor_state()
+                read_air_temperature_k = sensor_suite.value_for_control(
+                    sample, "air_temperature_k", state.air_temperature_k
+                )
+                read_vapour_pressure_pa = sensor_suite.value_for_control(
+                    sample, "vapour_pressure_pa", state.vapour_pressure_pa
+                )
+                read_co2_mg_m3 = sensor_suite.value_for_control(sample, "co2_mg_m3", state.co2_mg_m3)
+            actuator_step = heating_actuator.demand(
+                setpoint_k=setpoint_k,
                 air_temperature_k=read_air_temperature_k,
-                vapour_pressure_pa=read_vapour_pressure_pa,
-                outside_temperature_k=base_inputs.outside_temperature_k,
-                outside_vapour_pressure_pa=outside_vapour_pressure_pa,
-                temperature_state=vent_temp_state,
-                humidity_state=vent_hum_state,
-                floor_area_m2=model.parameters.floor_area_m2,
-                dt_s=step_dt,
+                state=controller_state,
+                previous_output_w_m2=previous_output_w_m2,
+                dt_s=control_dt,
             )
-            roof_opening = vent_step.roof_opening
-            forced_control = vent_step.forced_ventilation_control
+            base_inputs = input_schedule(control_time_s, state)
 
-        co2_injection = base_inputs.co2_injection_mg_m2_s
-        co2_step = None
-        if co2_actuator is not None:
-            co2_step = co2_actuator.demand(
-                co2_setpoint_ppm=co2_setpoint.setpoint_ppm(time_s),
-                current_co2_ppm=co2_mg_m3_to_ppm(read_co2_mg_m3),
+            roof_opening = base_inputs.roof_opening
+            forced_control = base_inputs.forced_ventilation_control
+            vent_step = None
+            if ventilation_actuator is not None:
+                outside_vapour_pressure_pa = water_vapour_pressure(
+                    kelvin_to_celsius(base_inputs.outside_temperature_k),
+                    base_inputs.outside_relative_humidity_percent,
+                )
+                vent_step = ventilation_actuator.demand(
+                    ventilation_setpoint_k=ventilation_setpoint.setpoint_k(control_time_s),
+                    humidity_setpoint_percent=humidity_setpoint.setpoint_percent(control_time_s),
+                    air_temperature_k=read_air_temperature_k,
+                    vapour_pressure_pa=read_vapour_pressure_pa,
+                    outside_temperature_k=base_inputs.outside_temperature_k,
+                    outside_vapour_pressure_pa=outside_vapour_pressure_pa,
+                    temperature_state=vent_temp_state,
+                    humidity_state=vent_hum_state,
+                    floor_area_m2=model.parameters.floor_area_m2,
+                    dt_s=control_dt,
+                )
+                roof_opening = vent_step.roof_opening
+                forced_control = vent_step.forced_ventilation_control
+
+            co2_injection = base_inputs.co2_injection_mg_m2_s
+            co2_step = None
+            if co2_actuator is not None:
+                co2_step = co2_actuator.demand(
+                    co2_setpoint_ppm=co2_setpoint.setpoint_ppm(control_time_s),
+                    current_co2_ppm=co2_mg_m3_to_ppm(read_co2_mg_m3),
+                    roof_opening=roof_opening,
+                    state=co2_state,
+                    dt_s=control_dt,
+                )
+                co2_injection = co2_step.co2_injection_mg_m2_s
+
+            inputs = replace(
+                base_inputs,
+                heating_power_w_m2=actuator_step.delivered_heat_w_m2,
                 roof_opening=roof_opening,
-                state=co2_state,
-                dt_s=step_dt,
+                forced_ventilation_control=forced_control,
+                co2_injection_mg_m2_s=co2_injection,
             )
-            co2_injection = co2_step.co2_injection_mg_m2_s
+            state = _advance_state(
+                model,
+                state,
+                inputs,
+                dt_s=control_dt,
+                time_s=control_time_s,
+                solver=solver,
+                ivp_options=ivp_options,
+            )
 
-        inputs = replace(
-            base_inputs,
-            heating_power_w_m2=actuator_step.delivered_heat_w_m2,
-            roof_opening=roof_opening,
-            forced_ventilation_control=forced_control,
-            co2_injection_mg_m2_s=co2_injection,
-        )
-        state = _advance_state(
-            model,
-            state,
-            inputs,
-            dt_s=step_dt,
-            time_s=time_s,
-            solver=solver,
-            ivp_options=ivp_options,
-        )
+            hours = control_dt / 3600.0
+            heat_kwh += actuator_step.delivered_heat_w_m2 * hours / 1000.0
+            fuel_kwh += actuator_step.fuel_gas_w_m2 * hours / 1000.0
+            # Capacity saturation is the under-capacity signal: the PI output is clamped
+            # to rated capacity, so the boiler never sees a request above capacity. When
+            # the greenhouse needs more heat than capacity, the actuator saturates and the
+            # deficit shows up as a persistent setpoint-tracking error in the state trajectory.
+            if actuator_step.saturated:
+                capacity_hours += hours
+                saturated_step_count += 1
 
-        hours = step_dt / 3600.0
-        heat_kwh += actuator_step.delivered_heat_w_m2 * hours / 1000.0
-        fuel_kwh += actuator_step.fuel_gas_w_m2 * hours / 1000.0
-        # Capacity saturation is the under-capacity signal: the PI output is clamped
-        # to rated capacity, so the boiler never sees a request above capacity. When
-        # the greenhouse needs more heat than capacity, the actuator saturates and the
-        # deficit shows up as a persistent setpoint-tracking error in the state trajectory.
-        if actuator_step.saturated:
-            capacity_hours += hours
-            saturated_step_count += 1
+            if vent_step is not None:
+                fan_kwh += vent_step.fan_electric_power_w_m2 * hours / 1000.0
+                if vent_step.roof_opening > 0.0 or vent_step.forced_ventilation_control > 0.0:
+                    vent_open_hours += hours
+                if vent_step.saturated:
+                    vent_capacity_hours += hours
+                    ventilation_saturated_step_count += 1
+                vent_temp_state = vent_step.temperature_controller_state
+                vent_hum_state = vent_step.humidity_controller_state
 
-        if vent_step is not None:
-            fan_kwh += vent_step.fan_electric_power_w_m2 * hours / 1000.0
-            if vent_step.roof_opening > 0.0 or vent_step.forced_ventilation_control > 0.0:
-                vent_open_hours += hours
-            if vent_step.saturated:
-                vent_capacity_hours += hours
-                ventilation_saturated_step_count += 1
-            vent_temp_state = vent_step.temperature_controller_state
-            vent_hum_state = vent_step.humidity_controller_state
+            if co2_step is not None:
+                co2_dosed_kg += co2_step.co2_injection_mg_m2_s * control_dt / 1e6
+                co2_fuel_kwh += co2_step.fuel_power_w_m2 * hours / 1000.0
+                if co2_step.co2_injection_mg_m2_s > 0.0:
+                    co2_dosing_hours += hours
+                if co2_step.saturated:
+                    co2_saturated_step_count += 1
+                co2_state = co2_step.controller_state
 
-        if co2_step is not None:
-            co2_dosed_kg += co2_step.co2_injection_mg_m2_s * step_dt / 1e6
-            co2_fuel_kwh += co2_step.fuel_power_w_m2 * hours / 1000.0
-            if co2_step.co2_injection_mg_m2_s > 0.0:
-                co2_dosing_hours += hours
-            if co2_step.saturated:
-                co2_saturated_step_count += 1
-            co2_state = co2_step.controller_state
+            controller_state = actuator_step.controller_state
+            previous_output_w_m2 = actuator_step.delivered_heat_w_m2
+            if first_inputs is None:
+                first_inputs, first_sample = inputs, sample
+            if n_control > 1:
+                heat_sum += actuator_step.delivered_heat_w_m2
+                fuel_sum += actuator_step.fuel_gas_w_m2
+                roof_sum += roof_opening
+                forced_sum += forced_control
+                dose_sum += co2_injection
+                heating_saturated_in_interval = heating_saturated_in_interval or actuator_step.saturated
+            control_time_s += control_dt
 
-        controller_state = actuator_step.controller_state
-        previous_output_w_m2 = actuator_step.delivered_heat_w_m2
         time_s += step_dt
+        if n_control == 1:
+            record_actuator, record_inputs, record_sample = actuator_step, inputs, sample
+        else:
+            # interval means for what the controllers set, so the recorded series integrate to the
+            # ledger; the forcing is the interval's opening value, as it is for an undivided step
+            record_actuator = HeatingActuatorStep(
+                delivered_heat_w_m2=heat_sum / n_control,
+                fuel_gas_w_m2=fuel_sum / n_control,
+                saturated=heating_saturated_in_interval,
+                controller_state=actuator_step.controller_state,
+            )
+            record_inputs = replace(
+                first_inputs,
+                heating_power_w_m2=heat_sum / n_control,
+                roof_opening=roof_sum / n_control,
+                forced_ventilation_control=forced_sum / n_control,
+                co2_injection_mg_m2_s=dose_sum / n_control,
+            )
+            record_sample = first_sample
         records.append(
             ForwardRecord(
-                time_s=time_s, state=state, actuator=actuator_step, inputs=inputs, measurement=sample
+                time_s=time_s,
+                state=state,
+                actuator=record_actuator,
+                inputs=record_inputs,
+                measurement=record_sample,
             )
         )
 

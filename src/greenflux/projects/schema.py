@@ -816,6 +816,7 @@ class ResolvedForwardControl:
     co2_actuator: object | None
     co2_setpoint: object | None
     forced_ventilation_flow_m3_s: float
+    control_dt_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -834,6 +835,10 @@ class ForwardControlDefinition:
     humidity_setpoint: SetpointDefinition | None = None
     co2: CO2ActuatorDefinition | None = None
     co2_setpoint: SetpointDefinition | None = None
+    # How often the controllers act, in seconds, when that must be shorter than the case's
+    # recording step. A PI gain held for a whole 300 s recording step can limit-cycle on a fast
+    # air node instead of regulating; unset, the controllers act once per recording step.
+    control_dt_s: float | None = None
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any]) -> "ForwardControlDefinition":
@@ -857,6 +862,8 @@ class ForwardControlDefinition:
         )
 
     def validate(self) -> None:
+        if self.control_dt_s is not None and self.control_dt_s <= 0.0:
+            raise ValueError("forward_control.control_dt_s must be positive")
         self.heating.validate()
         self.heating_setpoint.validate()
         if self.ventilation is not None:
@@ -894,6 +901,7 @@ class ForwardControlDefinition:
             co2_actuator=co2_actuator,
             co2_setpoint=self.co2_setpoint.to_co2_setpoint() if self.co2_setpoint is not None else None,
             forced_ventilation_flow_m3_s=self.ventilation.forced_ventilation_flow_m3_s if self.ventilation is not None else 0.0,
+            control_dt_s=self.control_dt_s,
         )
 
 

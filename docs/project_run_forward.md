@@ -39,6 +39,7 @@ comes from `equipment.co2`.
 
 ```json
 "forward_control": {
+  "control_dt_s": 60.0,
   "heating": {"rated_capacity_w_m2": 200.0, "efficiency": 0.9,
               "proportional_gain": 75.0, "integral_gain": 0.2},
   "heating_setpoint": {"mode": "day_night", "day_value": 18.0, "night_value": 17.0},
@@ -51,6 +52,12 @@ comes from `equipment.co2`.
   "co2_setpoint": {"mode": "day_night", "day_value": 800.0, "night_value": 420.0}
 }
 ```
+
+`control_dt_s` is how often the controllers act, in seconds. It is there because gains like the
+ones above are not stable when each command is held for a whole 300 s recording step — that loop
+limit-cycles instead of regulating. Set it below the case's `dt_s`: records stay on the `dt_s` grid
+and carry the interval means of what the controllers set. Unset, the controllers act once per
+recording step.
 
 The block is optional — projects without it (and the whole replay path) are byte-for-byte
 unchanged.
