@@ -29,3 +29,16 @@ def require_pandas() -> ModuleType:
             "pip install 'greenflux[data]'"
         ) from exc
     return pandas
+
+
+def require_dowhy() -> ModuleType:
+    """Import DoWhy or raise a clear install hint (extra: greenflux[causal])."""
+
+    try:
+        import dowhy
+    except ImportError as exc:  # pragma: no cover - exercised only when extra missing
+        raise ImportError(
+            "DoWhy is required to estimate causal effects. Install it with: "
+            "pip install 'greenflux[causal]'"
+        ) from exc
+    return dowhy

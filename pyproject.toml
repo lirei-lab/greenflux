@@ -83,6 +83,9 @@ all = [
     "tomli>=2; python_version < '3.11'",
     "xarray>=2024.1",
 ]
+causal = [
+    "dowhy>=0.14",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

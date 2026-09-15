@@ -279,6 +279,8 @@ component inventory and a full interval time series.
 - `simulation`: SciPy-backed adaptive ODE integration and bounded calibration.
 - `optimization`: Optuna-backed bounded parameter search.
 - `planning`: cvxpy convex solver for the `stochastic_planning` and `stochastic_mpc` study types.
+- `causal`: DoWhy for graph-based effect estimation over a causal frame. Deliberately not in
+  `all`: it pulls scikit-learn, statsmodels and numba, and that weight is not yet checked in CI.
 - `data`: xarray/pandas result export.
 - `config`: Pydantic settings for strict external configuration.
 - `scenarios`: YAML scenario loading.
