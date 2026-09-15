@@ -347,7 +347,7 @@ when replayed elsewhere in the season; the thermal-mass node fixed a night-time 
 divergence and the moisture-buffer node fixed a day-wet/night-dry humidity swing. That history is
 why accuracy here is always quoted across windows.
 
-The latest full local run completed **1060 unit/integration tests** (1 skipped, 76 subtests) and
+The latest full local run completed **1161 unit/integration tests** (1 skipped, 85 subtests) and
 `uv build` successfully.
 
 The implementation is intentionally modular: equations, flows, equipment,
